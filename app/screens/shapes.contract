@@ -211,7 +211,8 @@ type Line = { id: string, chapter: Chapter?, mark: number }
 // `from` is the one you opened.
 type Run = { up: Open[5], on: Open[1], down: Open[5], from: string }
 // One row of a strip: a page, or the stop at the end of a chapter. `near` is for the chapters either side of yours.
-type Strip = { id: string, page: Page?, near: bool, absent: bool, done: string, next: string }
+// `head` and `foot` say which edges of a page are beside a stop. A stop’s own row is absent when its last page is.
+type Strip = { id: string, page: Page?, near: bool, absent: bool, head: bool, foot: bool, done: string, next: string, missing: number, last: number }
 type LocalPage = { caption: string, release: string, page: number, available: bool, revision: number, alternative: Linked? }
 type MarkPage = { items: Mark[200], next: string }
 // Something you starred. Page 0 is the whole chapter.

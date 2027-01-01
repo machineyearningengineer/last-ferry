@@ -1,14 +1,15 @@
 use Gaps, Open, Run, Strip, many, Page from "./shapes.contract"
 use Dial from "../look/choice.contract"
 use MenuRow, MenuTear, row_tall from "../look/menu.contract"
-use chevron, Dashes, Drawn, Go, Pale, Picture, Pill, Round, Stop from "../look/parts.contract"
+use chevron, Drawn, Go, Pale, Picture, Pill, Round from "../look/parts.contract"
 use Question, Answer from "../look/notice.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Count, pageAtPercent from "./count.contract"
 use Drawer, Under, bar_tall, nightly from "./drawer.contract"
 use Readout, near_part from "./zoom.contract"
+use AfterReading, EndStop from "./end.contract"
 use book_keys from "./keys.contract"
-use { book-pages, give, long-page, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
+use { book-pages, give, long-page, page-edge, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
 
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
@@ -694,8 +695,10 @@ members App:
       scrollIntoView("strip", `${onto} 1`, behavior="smooth")
 
 // A row of a strip is called by its chapter and its page, so it stays the same row when you read on into it.
+fn release_of(key: string) -> string = first(key.split(" ")) ?? ""
 fn row_page(key: string) -> number? = parseNumber(key.split(" ").at(-1) ?? "")
-fn rows_of(o: Open, near: bool, absent: number[5000]) -> Strip[5001] = o.all.map(p => Strip(id=`${o.release ?? ""} ${p.at}`, page=some(p), near=near, absent=absent.includes(p.at), done="", next="")).concat([Strip(id=`${o.release ?? ""} end`, page=none, near=near, absent=false, done=(o.label == "" ? o.title : o.label), next=(match o.after { case some(e) => e.label == "" ? e.title : e.label, case none => "" }))])
+// `over` says there's a stop above it, so the top of its first page is beside one. The last page always is.
+fn rows_of(o: Open, near: bool, over: bool, absent: number[5000]) -> Strip[5001] = o.all.map(p => Strip(id=`${o.release ?? ""} ${p.at}`, page=some(p), near=near, absent=absent.includes(p.at), head=(over && p.at == 1), foot=(p.at == o.all.length), done="", next="", missing=0, last=0)).concat([Strip(id=`${o.release ?? ""} end`, page=none, near=near, absent=(absent.includes(o.all.length) || o.all.slice(-1).every(p => !p.opens)), head=false, foot=false, done=(o.label == "" ? o.title : o.label), next=(match o.after { case some(e) => e.label == "" ? e.title : e.label, case none => "" }), missing=o.missing, last=o.all.length)])
 
 // Which way a tap scrolls a strip: back from the top third of the screen, on from the bottom third. A key or VoiceOver
 // presses a page without touching it anywhere, which comes as 0, and that's the middle.
@@ -757,7 +760,7 @@ component Reader:
     if it.way == "down":
       strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), presses=presses, step=step, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true, near_ask=near_ask, near_asks=near_asks, neared=neared)
       list(id=list, virtualized=true, scrollbar-width="none", listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
-        for s in above.map(o => rows_of(o, true, o.gaps)).flat().concat(rows_of(it, false, absent)).concat(below.map(o => rows_of(o, true, o.gaps)).flat()) key=s.id:
+        for s in above.map(o => rows_of(o, true, o.release != (first(above) ?? it).release, o.gaps)).flat().concat(rows_of(it, false, !above.isEmpty(), absent)).concat(below.map(o => rows_of(o, true, true, o.gaps)).flat()) key=s.id:
           column(width="100%"):
             match s.page:
               some(p):
@@ -775,65 +778,18 @@ component Reader:
                       Picture(src=`${at}/f/${p.print}`, wide=600, tall=(600 * p.tall / p.wide), whole=true, corner="0px", behind="transparent", says=`Page ${p.at} didn’t load. Trying again.`, color=look.mist, edged=true)
                   if !s.near && kept_on.includes(p.at):
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
+                  // A page beside a stop goes into the colour round it, over a thin strip of its edge.
+                  if s.head:
+                    page-edge(foot=false, shade=(paper == "white" ? look.pale : look.night), position="absolute", top=0, height=32, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`head-edge-${p.at}`)
+                  if s.foot:
+                    page-edge(foot=true, shade=(paper == "white" ? look.pale : look.night), position="absolute", bottom=0, height=32, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`foot-edge-${p.at}`)
                   button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
               none:
-                EndStop(done=s.done, next=s.next, missing=(s.near ? 0 : it.missing), near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
+                EndStop(release=release_of(s.id), done=s.done, next=s.next, missing=s.missing, last=s.last, writes=(!s.absent && list == "strip"), near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
       book-pages(keys=(hushed ? "" : book_keys()), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, near_ask=near_ask, near_asks=near_asks, neared=neared, position="absolute", inset=0, testId="book")
-
-// The end of a chapter in a strip, drawn as what it is: a stop on the way. The line you came along is solid, and dashes carry
-// on to the next. Nothing here has to be pressed, because reading on goes straight through it.
-component EndStop:
-  props:
-    done: string
-    next: string
-    missing: number
-    // It belongs to the chapter before or after yours.
-    near: bool
-    // The next chapter is right under it.
-    joined: bool
-    go: action
-    discuss: action
-  inject:
-    look: Look
-  view:
-    column(width="100%", align-items="center", padding="0 24px", box-sizing="border-box", testId=(near ? "near-end" : "end")):
-      column(width="100%", max-width="20rem"):
-        row(width="100%", gap=16, min-height=148, align-items="stretch"):
-          column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
-            column(width=2, height=64, background-color=look.ink)
-            Stop(is="done", size=20)
-            if next != "":
-              Dashes(color=look.ink, down=true, up=false)
-          column(flex=1, min-width=0, gap=2):
-            // Level with the stop beside it.
-            column(height=59)
-            text(done, class=Strong, color=look.ink)
-            text(next == "" ? "Finished. That’s the last one here." : "Finished", class=Small, color=look.sub)
-          if !near:
-            column(flex-shrink=0):
-              column(height=50)
-              button(press=discuss, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Discuss this chapter", testId="end-discussion"):
-                Drawn(name="icon.talk", size=22, color=look.sub)
-        if next != "":
-          button(press=go, appearance="none", width="100%", aria-label=`Go on to ${next}`, testId=(near ? "near-on" : "go-on")):
-            row(width="100%", gap=16, min-height=(missing > 0 ? 156 : 132), align-items="stretch"):
-              column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
-                column(height=48, width=2):
-                  Dashes(color=look.ink, down=false, up=true)
-                Stop(is=(joined ? "next" : "here"), size=20)
-                if joined:
-                  Dashes(color=look.ink, down=true, up=false)
-              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
-                column(height=40)
-                text(next, class=Name, color=look.ink)
-                if missing > 0:
-                  text(`${many(missing, "chapter")} missing before this`, class=Small, color=look.sub)
-      // Room for the controls, unless the next chapter is right there.
-      if !joined:
-        column(height=(next == "" ? 140 : 120), flex-shrink=0)
 
 // One page to go to, as its picture with its number under it.
 component PageCard:
@@ -1064,7 +1020,8 @@ component Bars:
         elif offering && back_to == 0:
           Question(says="How big should the window be?", all=[Answer(id="page", says="Just the page", shape="page"), Answer(id="window", says="Whole window", shape="window")], is=(just_page ? "page" : "window"), pick=keepJust, over=overBars, id="offer")
         elif !(it.release ?? "").startsWith("online.") && it.way != "down" && last == total && total > 0 && back_to == 0:
-          Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
+          column(width=min(narrow, 340), box-sizing="border-box", padding="12px 16px 4px", border-radius=look.card_corner, background-color=look.night, pointer-events="auto", hover=overBars, testId="end-card"):
+            AfterReading(release=(it.release ?? ""), label=chapter_name, writes=(can_share || can_share_last), discuss=discuss, called="end")
         elif back_to > 0:
           Pill(says=`Back to page ${back_to}`, label=`Back to page ${back_to}`, press=go_back, on="over", off=false, id="go-back")
         elif on == it.start && it.elsewhere != none:

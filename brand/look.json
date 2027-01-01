@@ -50,7 +50,7 @@
     "dock": { "time": 240, "curve": [0.2, 0.7, 0.1, 1], "says": "It’s arriving", "for": "Way on at once, engines cut early, and a long drift in. It never stops dead" },
     "cast": { "time": 200, "curve": [0.5, 0, 0.9, 0.55], "says": "It’s leaving", "for": "A moment to get going, and then it’s gone. Quicker than arriving, because you’ve finished with it" },
     "cross": { "time": 240, "curve": [0.45, 0, 0.1, 1], "says": "It’s the same thing, somewhere else", "for": "It sets off, crosses and comes to rest. Everything it moves aside goes with it" },
-    "swell": { "time": 2600, "curve": [0.33, 0, 0.67, 1], "says": "The sea has hold of it", "for": "Only for a boat, and the water under it. It gathers way and loses it as slowly" },
+    "swell": { "time": 2600, "curve": [0.33, 0, 0.67, 1], "says": "The sea has hold of it", "for": "Only for a boat, and the water under it. It gathers way and loses it as slowly. In a strip your scrolling is its clock" },
     "tide": { "time": 1000, "curve": [0.4, 0, 0.3, 1], "says": "There’s more of it now", "for": "It rises, slowly, and only when something came" }
   },
   "touch": 48,

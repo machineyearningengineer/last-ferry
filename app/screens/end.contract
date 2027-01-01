@@ -1,0 +1,168 @@
+// The end of a chapter, and what you might do there: say something, write a note, keep it. None of it has to be pressed.
+use Dashes, Drawn, Stop, Stub from "../look/parts.contract"
+use Look, Name, Small, Strong from "../look/style.contract"
+use many, Open from "./shapes.contract"
+use { ferry-crossing, page-edge } from "local/ferry"
+
+// What was said about a chapter when you last had its discussion open. Nothing is asked for to draw this.
+type Talked = { release: string, count: number, name: string, say: string }
+
+members App:
+  state talked: Talked[20] = []
+  task talk_heard when talk_ready key=`${talk_visit} ${talk_release} ${talk_scope}`:
+    after(1, keepTalk)
+  action keepTalk:
+    if talk_ready:
+      let said = talk_posts.messages
+      talked = talked.filter(t => t.release != talk_release).concat(said.slice(0, 1).map(m => Talked(release=talk_release, count=said.length, name=m.name, say=m.say))).slice(-20)
+  // The stop above you belongs to the chapter before, so a note there goes back to it first.
+  state write_for = ""
+  action noteAfter(id: string):
+    if id == release:
+      openDesk(total)
+    else:
+      match first(up_run.concat(down_run).filter(o => o.release == some(id))):
+        some(o):
+          write_for = id
+          ride(o, o.all.length)
+        none:
+          write_for = ""
+  task write_after when write_for != "" && (write_for != release || (ready && (written.release == release || failed(written)))) key=`${write_for} ${release}`:
+    after(1, writeNow)
+  // A stop that isn't yours goes to the chapter under it, and not the one after yours.
+  action walkPast(id: string):
+    let all = up_run.concat([it]).concat(down_run)
+    let to = all.map(o => o.release ?? "").indexOf(id) + 1
+    match first(all.slice(to, to + 1)):
+      some(o):
+        scrollIntoView("strip", `${o.release ?? ""} 1`, behavior="smooth")
+      none:
+        next()
+  action writeNow:
+    let yours = write_for == release
+    write_for = ""
+    if yours:
+      openDesk(total)
+
+// A quiet way on to something: a small picture and a word.
+component Deed:
+  props:
+    icon: string
+    says: string
+    label: string
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", min-height=48, display="flex", gap=8, align-items="center", aria-label=label, testId=id):
+      Drawn(name=icon, size=20, color=look.sub)
+      text(says, class=Small, font-weight=600, color=look.sub)
+
+// What you might do once you’ve read it. It reads like the end of a conversation, with the next line left for you.
+component AfterReading:
+  props:
+    release: string
+    // What the chapter calls itself: a chapter, a volume, an issue, or its own name.
+    label: string
+    // Its last page is here to write on.
+    writes: bool
+    discuss: action
+    // It starts the name of each, because the chapters on either side have their own.
+    called: string
+  inject:
+    look: Look
+    talked: Talked[20]
+    starred_all: string[500]
+    starIt: action
+    noteAfter: action
+  derive said = first(talked.filter(t => t.release == release))
+  derive starred = starred_all.includes(release)
+  derive online = release.startsWith("online.")
+  view:
+    column(width="100%", gap=4):
+      match said:
+        some(t):
+          column(width="100%", gap=2, padding="0 0 8px", testId=`${called}-said`):
+            text(`“${t.say}”`, class=Small, color=look.ink, line-clamp=2)
+            text(`${t.name}, ${many(t.count, "comment")}`, class=Small, color=look.sub, line-clamp=1)
+        none:
+          column(height=0)
+      Stub(tall=48, id=`${called}-field`):
+        button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=`Say something about ${label}`, testId=`${called}-discussion`):
+          Drawn(name="icon.talk", size=20, color=look.sub)
+          text(`Say something about ${label}`, class=Small, color=look.sub, flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+      if !online:
+        row(width="100%", gap=20):
+          if writes:
+            Deed(icon="icon.marker", says="Write a note", label=`Write a note on the last page of ${label}`, press=noteAfter(release), id=`${called}-write`)
+          Deed(icon=(starred ? "icon.starred" : "icon.star"), says=(starred ? "Starred" : "Star"), label=(starred ? `Take the star off ${label}` : `Star ${label}`), press=starIt(release, starred), id=`${called}-star`)
+
+// The end of a chapter in a strip, drawn as what it is: a stop on the way. The line you came along is solid, and dashes carry
+// on to the next. Nothing here has to be pressed, because reading on goes straight through it. It's as tall for the chapters
+// on either side as for yours, so it never moves under you as one becomes the other.
+component EndStop:
+  props:
+    release: string
+    done: string
+    next: string
+    missing: number
+    // It belongs to the chapter before or after yours.
+    near: bool
+    // The next chapter is right under it.
+    joined: bool
+    writes: bool
+    // Its last page.
+    last: number
+    go: action
+    discuss: action
+  inject:
+    look: Look
+    reduced: bool
+    toDiscussion: action
+    walkPast: action
+  action talk:
+    if near:
+      toDiscussion(release, done, last)
+    else:
+      discuss()
+  action onward:
+    if near:
+      walkPast(release)
+    else:
+      go()
+  view:
+    column(width="100%", align-items="center", padding="0 24px", box-sizing="border-box", testId=(near ? "near-end" : "end")):
+      column(width="100%", max-width="20rem"):
+        row(width="100%", gap=16, min-height=148, align-items="stretch", position="relative", z-index=1):
+          column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
+            column(width=2, height=64, background-color=look.ink)
+            Stop(is="done", size=20)
+            if next != "":
+              Dashes(color=look.ink, down=true, up=false)
+          column(flex=1, min-width=0, gap=2):
+            // Level with the stop beside it.
+            column(height=59)
+            text(done, class=Strong, color=look.ink)
+            text(next == "" ? "Finished. That’s the last one here." : "Finished", class=Small, color=look.sub)
+            column(height=14)
+            AfterReading(release=release, label=done, writes=writes, discuss=talk, called=(near ? "near" : "end"))
+          // Your scrolling sails it, so it goes back when you do. It has the one light here.
+          ferry-crossing(ink=look.ink, lamp=look.lamp, sails=(next != ""), joined=joined, calm=reduced, position="absolute", left=-8, top=90, bottom=-42, width=36, pointer-events="none", aria-hidden=true, testId=(near ? "near-ferry" : "ferry"))
+        if next != "":
+          button(press=onward, appearance="none", width="100%", aria-label=`Go on to ${next}`, testId=(near ? "near-on" : "go-on")):
+            row(width="100%", gap=16, min-height=(missing > 0 ? 156 : 132), align-items="stretch"):
+              column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
+                column(height=48, width=2):
+                  Dashes(color=look.ink, down=false, up=true)
+                Stop(is="next", size=20)
+                if joined:
+                  Dashes(color=look.ink, down=true, up=false)
+              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
+                column(height=40)
+                text(next, class=Name, color=look.ink)
+                if missing > 0:
+                  text(`${many(missing, "chapter")} missing before this`, class=Small, color=look.sub)
+      // Room for the controls, unless the next chapter is right there.
+      if !joined:
+        column(height=(next == "" ? 140 : 120), flex-shrink=0)

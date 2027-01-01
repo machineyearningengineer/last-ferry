@@ -26,7 +26,7 @@ nonisolated struct Move: Sendable {
   static let dock = Move(time: 0.24, a: 0.2, b: 0.7, c: 0.1, d: 1)
   /// You touched it. It gives under your finger, and is back at once.
   static let give = Move(time: 0.09, a: 0.2, b: 0.6, c: 0.35, d: 1)
-  /// The sea has hold of it. Only for a boat, and the water under it. It gathers way and loses it as slowly.
+  /// The sea has hold of it. Only for a boat, and the water under it. It gathers way and loses it as slowly. In a strip your scrolling is its clock.
   static let swell = Move(time: 2.6, a: 0.33, b: 0, c: 0.67, d: 1)
   /// There’s more of it now. It rises, slowly, and only when something came.
   static let tide = Move(time: 1, a: 0.4, b: 0, c: 0.3, d: 1)
