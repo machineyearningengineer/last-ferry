@@ -164,11 +164,14 @@ final class Table: Sheet {
     keys.map(NSEvent.removeMonitor)
     keys = nil
     NSAnimationContext.runAnimationGroup { ($0.duration, $0.timingFunction) = (Move.cast.time, Move.cast.curve); animator().alphaValue = 0 } completionHandler: {
-      MainActor.assumeIsolated {
-        self.board.isPaused = true
-        self.removeFromSuperview()
-      }
+      MainActor.assumeIsolated { self.go() }
     }
+    // A window nobody can see may never say its animation ended.
+    Task { try? await Task.sleep(for: .seconds(Move.cast.time + 0.2)); go() }
+  }
+  private func go() {
+    board.isPaused = true
+    removeFromSuperview()
   }
   /// What it was a picture of has changed shape.
   override func resizeSubviews(withOldSize old: NSSize) { if giving { super.resizeSubviews(withOldSize: old) } else { pressed() } }

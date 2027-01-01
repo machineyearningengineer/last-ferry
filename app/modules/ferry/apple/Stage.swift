@@ -7,7 +7,8 @@ extension Stage {
   func press(_ key: BookKey, repeated: Bool = false) {
     guard !repeated || BookKey.holds.contains(key.act) else { return }
     if key.act == "leave", unzoom() { return }
-    if !does(key.act), still { shortcut(key.act == "tenth" ? key.chord : key.act) }
+    // Leaving never waits for a page that's turning.
+    if !does(key.act), still || key.act == "leave" { shortcut(key.act == "tenth" ? key.chord : key.act) }
   }
   /// What a page can do by itself, or no.
   func does(_ act: String) -> Bool {

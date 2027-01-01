@@ -69,10 +69,13 @@ final class Table: UIView {
   }
   func leave() {
     isUserInteractionEnabled = false
-    UIView.animate(withDuration: Move.cast.time) { self.alpha = 0 } completion: { _ in
-      self.board.isPaused = true
-      self.removeFromSuperview()
-    }
+    UIView.animate(withDuration: Move.cast.time) { self.alpha = 0 } completion: { _ in self.go() }
+    // It goes even if its animation never says it ended.
+    Task { try? await Task.sleep(for: .seconds(Move.cast.time + 0.2)); go() }
+  }
+  private func go() {
+    board.isPaused = true
+    removeFromSuperview()
   }
   /// What it was a picture of has changed shape.
   override func layoutSubviews() {

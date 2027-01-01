@@ -235,6 +235,9 @@ Every gap is one of these.
 
 ### Where a choice opens
 
+- One thing is in front of the page at a time: nothing, a menu, a sheet or the reader’s drawer. `front` in app.contract says which, and it alone decides what’s drawn, what the keys go to and what closes. A menu takes the place of another menu. A sheet opened from a menu closes it. A sheet’s next step is a stage inside it, never a second sheet, and no menu opens over one.
+- What lies over what is fixed. From the bottom: the page and its second side, a series, a server or the reader, a notice, the marks for a drag or the keys, then a menu. Sheets are the system’s, above all of it. App draws every menu, last, so nothing can be drawn over one. `cargo gate` keeps it that way.
+- Leaving never waits for anything, and a chapter that hasn’t come yet still has Back. While you’re typing, Esc first leaves what you’re typing in. Then it takes away one thing at a time: what’s in front, the desk, a chapter’s details, the second side, the left drawer, the right rail, filters, an open pile, then the page. Clicking away from something closes it and does nothing else.
 - A menu holds short commands. Open it by its button, clear of Search, and close it before opening the destination. Group related rows with a thin solid rule. Allow 36 points per row on Mac and 48 on touch. Let longer labels wrap. Keep imports under Add and shelf actions under More.
 - The left rail chooses where you are. What’s yours is at the top, with no heading over it: tabs, piles, people. Under the tear is Browse, which is somewhere else you can look. A server has its own mark, never a tab’s stop.
 - The right rail, on a Mac, is about the one thing you picked from a list: a book on the shelf, or a chapter of its series. The list stays in use beside it and nothing dims. There’s one at a time. Picking something else swaps what’s in it, and its own button, its cross or Esc puts it away. What you do there leaves you where you were.

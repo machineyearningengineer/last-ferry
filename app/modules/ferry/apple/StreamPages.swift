@@ -3,6 +3,7 @@ import Foundation
   import FerryDoor
 #endif
 import ImageIO
+import os
 
 /// Work that waits for a disk or a server. Swift's own threads are few and shared by everything, so nothing may wait on one.
 enum Waiting {
@@ -12,6 +13,28 @@ enum Waiting {
   }
   static func run<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { done in queue.async { done.resume(returning: work()) } }
+  }
+  /// The answer, or nothing once it's late. Late work carries on by itself and nobody hears from it. A task group wouldn't do,
+  /// because it waits for everything it started.
+  static func within<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async -> T) async -> T? {
+    await withCheckedContinuation { done in
+      let waiting = OSAllocatedUnfairLock(initialState: true)
+      let say: @Sendable (T?) -> Void = { answer in
+        let first = waiting.withLock { yes in
+          defer { yes = false }
+          return yes
+        }
+        if first { done.resume(returning: answer) }
+      }
+      let clock = Task {
+        try? await Task.sleep(for: limit)
+        say(nil)
+      }
+      Task {
+        say(await work())
+        clock.cancel()
+      }
+    }
   }
 }
 

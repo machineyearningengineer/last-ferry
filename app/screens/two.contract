@@ -228,10 +228,8 @@ members App:
       twoNext()
     elif id == "previous":
       twoPrevious(0)
-    elif id == "page-first":
-      twoGo(1)
-    elif id == "page-last":
-      twoGo(two_total)
+    elif id == "page-first" || id == "page-last":
+      twoGo(id == "page-first" ? 1 : two_total)
     elif id == "bookmark":
       twoMark()
     elif id == "bars":

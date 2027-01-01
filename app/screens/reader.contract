@@ -407,20 +407,23 @@ members App:
       previous(0)
     else:
       previous(5000)
+  // A turn still on its way when you go back doesn't open another chapter in place of the one that's closing.
   action next:
-    match it.after:
-      some(e):
-        fresh(0)
-        nav = replace(reading, path("read", e.release ?? ""))
-      none:
-        bars = true
+    if !put_away:
+      match it.after:
+        some(e):
+          fresh(0)
+          nav = replace(reading, path("read", e.release ?? ""))
+        none:
+          bars = true
   action previous(from: number):
-    match it.before:
-      some(e):
-        fresh(from)
-        nav = replace(reading, path("read", e.release ?? ""))
-      none:
-        bars = true
+    if !put_away:
+      match it.before:
+        some(e):
+          fresh(from)
+          nav = replace(reading, path("read", e.release ?? ""))
+        none:
+          bars = true
   // Copy only the signed name. Sharing the picture itself stays on the long press.
   state linking_for = ""
   state linking_opening = 0
@@ -742,6 +745,7 @@ component Reader:
     stars: number[5000]
     slid: action
   inject:
+    hushed: bool
     look: Look
   view:
     if it.way == "down":
@@ -770,7 +774,7 @@ component Reader:
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
-      book-pages(keys=book_keys(), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
+      book-pages(keys=(hushed ? "" : book_keys()), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
 
 // The end of a chapter in a strip, drawn as what it is: a stop on the way. The line you came along is solid, and dashes carry
 // on to the next. Nothing here has to be pressed, because reading on goes straight through it.
@@ -902,6 +906,24 @@ keyframes barsOut:
   to opacity=0
 
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
+keyframes waitIn:
+  from opacity=0
+  to opacity=1
+
+// The way back while a chapter is still coming, in the place it has once you're reading. Most chapters are here before it shows.
+component Waiting:
+  props:
+    top: number
+    left: number
+    back: action
+  inject:
+    mac: bool
+    berth: number
+    reduced: bool
+  view:
+    row(padding=`${top + (mac ? 2 : 8)}px 0 0 ${left + 12 + max(0, berth - 12)}px`, animation=(reduced ? "none" : "waitIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) 500ms both"), testId="waiting"):
+      Round(icon="icon.back", says="Back", press=back, off=false, id="wait-back")
+
 component Bars:
   slot
   props:
@@ -1012,7 +1034,8 @@ component Bars:
       if drawer != "":
         // Pressing the page puts the drawer away, and doesn’t turn it.
         button(press=shut, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label="Close", testId="drawer-away")
-      column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
+      // In front of that, so Back and the rest still take one press.
+      column(position="relative", gap=8, width="100%", align-items="flex-start", pointer-events="none"):
         row(gap=8, width="100%", box-sizing="border-box", padding=`0 0 0 ${max(0, berth - 12)}px`, align-items="center", pointer-events="none"):
           Round(icon="icon.back", says="Back", press=back, off=false, id="back")
           column(flex=1, pointer-events="none")

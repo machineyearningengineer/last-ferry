@@ -100,6 +100,72 @@ test "on an open screen, nothing sits on the crease or under the buttons":
   expect layout "series-3" right <= 866
   expect layout "series-4" left == 85
 
+// The first answer has nothing in it, which is how the page looks before the real one. Rating it asks again.
+test "Read works before the series has loaded":
+  size 466x678
+  clock data
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":null,"sending":false,"now":null,"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  expect state release == ""
+  expect state eager == "1"
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "rate-liked"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state eager == ""
+
+test "Read tries again when the series couldn’t be loaded":
+  size 466x678
+  clock data
+  fail call "about" as unavailable times 1
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "begin" == "Read"
+  expect tree has "load-retry"
+  expect state eager == ""
+  // It fails again, so the press is forgotten and nothing opens by itself later.
+  fail call "about" as unavailable times 1
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect tree has "load-retry"
+  expect state eager == ""
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state eager == ""
+
+test "leaving a series before it has loaded forgets that you pressed Read":
+  size 466x678
+  clock data
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":null,"sending":false,"now":null,"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  expect state release == ""
+  expect state eager == "1"
+  tap "back"
+  clock settle
+  clock data
+  expect state eager == ""
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "begin" == "Continue Chapter 2, page 5"
+  expect state release == ""
+
 test "a series says what it is, how far you are and where to go on":
   size 466x678
   clock data
@@ -746,9 +812,16 @@ test "a note you were writing is kept when the chapter changes":
   tap "reader-write"
   clock data
   type "desk-note" "Come back"
+  // A link can come while you write, and it's the only thing that changes the chapter then.
+  type "app" "/join?link=ferry%3Akey%2Frelease%3Fpage%3Dprint"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  answer call "openComic" with {"release":"s1","page":1}
   // This only passes if the note is sent, and sent again.
   fail call "jot" as unavailable times 1
-  tap "next"
+  tap "copy-go"
   clock data
   expect tree missing "desk"
   expect state desk_tries == 3
@@ -827,8 +900,11 @@ test "the bar opens into chapters, a page and everything else, one at a time":
   tap "options"
   expect state drawer == ""
   expect state menu_open == "how"
-  tap "contents"
+  // One thing at a time: the menu goes first.
+  tap "dismiss-menu"
   expect state menu_open == ""
+  clock settle
+  tap "contents"
   expect state drawer == "chapters"
   // A press on the page only puts it away.
   tap "drawer-away"
@@ -1262,7 +1338,7 @@ test "a menu left open in the reader doesn't hold the shelf still":
   expect state release == ""
   expect state menu_open == ""
   expect state drawer_on == false
-  expect state menu_there == false
+  expect state front == "bare"
   expect state keys_at == "home"
   tap "series-1"
   clock settle

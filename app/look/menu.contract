@@ -1,6 +1,5 @@
-// The one menu. Every list of things to do, and every panel that hangs from a button, is this. It's drawn by the screen it's
-// on, so it looks the same everywhere and no device puts its own around it. App keeps which one is open, so there's only
-// ever one.
+// The one menu. Every list of things to do, and every panel that hangs from a button, is this. App draws it, last
+// in the window, so it looks the same everywhere and nothing is over it. App keeps which one is open, so there's only ever one.
 use Screen from "../screens/shapes.contract"
 use Dashes, Stop, Drawn from "./parts.contract"
 use Look, Small from "./style.contract"
@@ -38,19 +37,20 @@ component Menu:
   inject:
     look: Look
     reduced: bool
-    screen: Screen
+    // It lies over the whole window, and not only the page its button is on.
+    window: Screen
     near: Near
     closeMenu: action
-  derive floor = screen.height - screen.safeAreaBottom - 16
+  derive floor = window.height - window.safeAreaBottom - 16
   derive over = flips(near, tall, floor)
   // A phone that folds keeps its own buttons down one side.
-  derive edge = screen.width - max(12, screen.safeAreaRight) - wide
+  derive edge = window.width - max(12, window.safeAreaRight) - wide
   derive under = near.y + near.height + 6
   view:
-    button(press=closeMenu, contextmenu=closeMenu, appearance="none", position="absolute", inset=0, pointer-events="auto", aria-label="Close menu", testId="dismiss-menu")
+    button(press=closeMenu, contextmenu=closeMenu, appearance="none", position="absolute", z-index=4, inset=0, pointer-events="auto", aria-label="Close menu", testId="dismiss-menu")
     // The edge is ink, like an open pill's, so it holds against any cover behind it. Something that clips its rows clips its own
     // edge too, so the rows are clipped one in from it. A scroll has no edge of its own on a Mac.
-    column(id="menu-panel", position="absolute", box-sizing="border-box", left=max(max(12, screen.safeAreaLeft), min(near.x, edge)), top=(over ? "auto" : `${under}px`), bottom=(over ? `${screen.height - near.y + 6}px` : "auto"), width=wide, max-height=max(48, over ? near.y - 22 : floor - under), background-color=look.panel, border-radius=look.card_corner, border-width=2, border-color=look.ink, border-style="solid", pointer-events="auto", -exact-return-presses="descendants", role="group", aria-label=says, animation=(reduced ? "none" : over ? "menuUp 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "menuIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : over ? "menuDown 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "menuOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), testId=id):
+    column(id="menu-panel", position="absolute", z-index=4, box-sizing="border-box", left=max(max(12, window.safeAreaLeft), min(near.x, edge)), top=(over ? "auto" : `${under}px`), bottom=(over ? `${window.height - near.y + 6}px` : "auto"), width=wide, max-height=max(48, over ? near.y - 22 : floor - under), background-color=look.panel, border-radius=look.card_corner, border-width=2, border-color=look.ink, border-style="solid", pointer-events="auto", -exact-return-presses="descendants", role="group", aria-label=says, animation=(reduced ? "none" : over ? "menuUp 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "menuIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : over ? "menuDown 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "menuOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), testId=id):
       column(width="100%", flex="0 1 auto", min-height=0, overflow="hidden", border-radius=look.card_corner):
         scroll(width="100%", flex="0 1 auto", min-height=0):
           children
