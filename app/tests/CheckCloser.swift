@@ -101,6 +101,9 @@ extension NSScrollView {
       drawn()
     } }
     CFRunLoopAddObserver(CFRunLoopGetMain(), after, .commonModes)
+    // The real list also hears when it's scrolled. On a slow Mac one step of a zoom can go past every page it has.
+    pages.contentView.postsBoundsChangedNotifications = true
+    NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: pages.contentView, queue: nil) { _ in MainActor.assumeIsolated { mount() } }
     pages.contentView.scroll(to: NSPoint(x: 0, y: 9000))
     mount()
     let first = under(middle)
