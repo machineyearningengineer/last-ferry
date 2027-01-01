@@ -36,25 +36,35 @@ final class FerryModule: ExactModule {
   let discussions = LocalDiscussions()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
-    let answer = await open()
+    let answer: Result<String, Error>
+    do { answer = .success(try await open()) } catch { answer = .failure(error) }
     await Opened.shared.finish()
-    return answer
+    return try answer.get()
   }
-  private func open() async -> String {
+  private func open() async throws -> String {
     try? await StreamPages.shared.prepare()
     let called = device.called
     device.clear()
     guard let comics = Device.comics else { return Device.lost }
-    return await Self.say {
-      ferry_open(comics.path(percentEncoded: false), Device.home.path(percentEncoded: false), called)
+    let home = Device.home
+    return try await Self.patiently("open") {
+      await Self.say { ferry_open(comics.path(percentEncoded: false), home.path(percentEncoded: false), called) }
     }
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
     await Opened.shared.wait()
-    if args.name == "online-reader" { return try await OnlinePlaces.shared.answer(args.told) }
-    if args.name == "online-shapes" { return try Shapes.shared.answer(args.told) }
-    if args.name == "online-shape" { return try await StreamPages.shared.shape(args.told) }
-    return await Self.say { ferry_ask(args.name, args.told) }
+    let (name, told) = (args.name, args.told)
+    return try await Self.patiently(name) {
+      switch name {
+      case "online-reader": try await OnlinePlaces.shared.answer(told)
+      case "online-shapes": try Shapes.shared.answer(told)
+      case "online-shape": try await StreamPages.shared.shape(told)
+      default: await Self.say { ferry_ask(name, told) }
+      }
+    }
+  }
+  private static func patiently(_ name: String, _ work: @escaping @Sendable () async throws -> String) async throws -> String {
+    try await Patience.wait(name, limit: Patience.limit(name), late: { NotificationCenter.default.post(name: .ferryImported, object: nil) }, work)
   }
   /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared ones.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
