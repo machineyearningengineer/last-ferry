@@ -6,7 +6,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{hex, many, now},
-    devices, disk, hear, opds,
+    devices, disk, hear, komga, opds,
     share::Site,
     shelf::Shelf,
     sync,
@@ -14,7 +14,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ferry_core::{Print, name};
-use ferry_integrations::{apps, sync as place};
+use ferry_integrations::{apps, komga as mihon, sync as place};
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use std::{io, path::Path, time::Duration};
@@ -54,6 +54,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 enum Wants {
     Catalogue(apps::Asked),
     Place(place::Asked),
+    Mihon(mihon::Asked),
 }
 /// A question from an app that may ask it.
 pub(crate) struct Heard {
@@ -66,12 +67,14 @@ impl Heard {
         match &self.wants {
             Wants::Catalogue(asked) => asked.stay,
             Wants::Place(asked) => asked.stay,
+            Wants::Mihon(asked) => asked.stay,
         }
     }
     pub(crate) fn answer(&self, site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>) -> io::Result<()> {
         match &self.wants {
             Wants::Catalogue(asked) => opds::serve(site, s, asked, &self.app),
             Wants::Place(asked) => sync::serve(site, s, kept, asked, &self.app),
+            Wants::Mihon(asked) => komga::serve(site, s, kept, asked, &self.app),
         }
     }
 }
@@ -115,10 +118,14 @@ fn fresh() -> R<String> {
     }
     Ok(out)
 }
-/// What's kept of a password. KOReader only ever sends the MD5 of one when it syncs your place, so that comes first. MD5
-/// protects nothing here: the password is too long to guess, and only its SHA-256 is written down.
+/// What KOReader sends instead of the password when it syncs your place, and what Mihon's tracker gets as a cookie. MD5
+/// protects nothing here: the password is too long to guess.
+pub(crate) fn token(password: &str) -> String {
+    hex(&Md5::digest(password.as_bytes()))
+}
+/// What's kept of a password: only the SHA-256 of that is written down.
 fn kept(password: &str) -> Print {
-    synced(&hex(&Md5::digest(password.as_bytes())))
+    synced(&token(password))
 }
 fn synced(md5: &str) -> Print {
     Print::of(md5.as_bytes())
@@ -135,9 +142,17 @@ pub(crate) fn asked(site: &Site, head: &[u8]) -> Option<Heard> {
     if site.pass.app && site.pass.out.is_none() {
         return None;
     }
-    let (key, wants) = match apps::asked(head) {
-        Some(asked) => (kept(&typed(&asked.basic)?), Wants::Catalogue(asked)),
-        None => place::asked(head).map(|asked| (synced(&asked.key), Wants::Place(asked)))?,
+    let (key, wants) = if let Some(asked) = apps::asked(head) {
+        (kept(&typed(&asked.basic)?), Wants::Catalogue(asked))
+    } else if let Some(asked) = place::asked(head) {
+        (synced(&asked.key), Wants::Place(asked))
+    } else {
+        let asked = mihon::asked(head)?;
+        let key = match &asked.key {
+            mihon::Key::Password(password) => kept(password),
+            mihon::Key::Token(token) => synced(token),
+        };
+        (key, Wants::Mihon(asked))
     };
     Some(Heard { wants, app: App::with(site, key.to_string())? })
 }
@@ -146,7 +161,7 @@ const NAME: Need =
     Need { name: "name", kind: Kind::Text, must: true, says: "Which app or device it's for. Only you see this" };
 pub(crate) const PASSWORD: Action = Action {
     name: "password",
-    says: "Make a password for reading this shelf in another app, such as KOReader, until you end it",
+    says: "Make a password for reading this shelf in another app, such as KOReader or Mihon, until you end it",
     needs: &[NAME, may("private", Kind::Yes, "Show it what you keep private too")],
     does: Does::Keys,
     run: password,

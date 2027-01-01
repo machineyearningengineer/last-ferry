@@ -51,7 +51,7 @@ T("one app has one password", /has a password already/.test(run("password", "Kob
 const basic = password => "Basic " + Buffer.from(`ferry:${password}`).toString("base64")
 const ask = (path, { password = made.password, method = "GET", headers, body } = {}) => new Promise((ok, no) => {
   const q = request({ host: lan, port: door, path, method, headers: headers ?? { "accept-encoding": "identity", authorization: basic(password), "user-agent": "KOReader/2026.07" } }, s => {
-    const all = []; s.on("data", d => all.push(d)); s.on("end", () => ok({ code: s.statusCode, kind: s.headers["content-type"], name: s.headers["content-disposition"], long: Number(s.headers["content-length"]), body: Buffer.concat(all), text: Buffer.concat(all).toString() }))
+    const all = []; s.on("data", d => all.push(d)); s.on("end", () => ok({ code: s.statusCode, kind: s.headers["content-type"], name: s.headers["content-disposition"], cookie: s.headers["set-cookie"]?.[0], long: Number(s.headers["content-length"]), body: Buffer.concat(all), text: Buffer.concat(all).toString() }))
   })
   // Ferry hangs up on a stranger, maybe just as this picks that line again. An app asks once more on a new one, and so does this.
   q.on("error", e => q.reusedSocket && e.code === "ECONNRESET" ? ask(path, { password, method, headers, body }).then(ok, no) : no(e)); q.end(body)
@@ -112,7 +112,43 @@ T("a book that isn't from here changes nothing, and doesn't hold up the rest", s
   look(0); const no = await push(two, 1, 0.25); look(1); index.close(); const was = works()[1].page, yes = await push(two, 1, 0.25)
   T("a place that comes while its series is being looked at is asked for again", no.code === 404 && was === 3 && yes.code === 200 && works()[1].page === 2, `${no.code} ${was} ${yes.code}`) }
 
+// Mihon, through the Komga extension and its own Komga tracker. These are the requests both of them send.
+for (const n of ["10.1", "10.2", "11"]) put(`${shelf}/Night Buses/Chapter ${n}.cbz`, zip([["1.png", picture()]]))
+run("look", shelf)
+const mihon = (path, { password = made.password, cookie, method = "GET", body } = {}) => ask(`/opds${path}`, { method, body, headers: { "user-agent": "Mihon v0.21.3 (app.mihon)", ...(cookie ? { cookie } : { "x-api-key": password }), ...(body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {}) } })
+const find = ({ any = [], words = null, page = 0, ...more } = {}) => mihon(`/api/v1/series/list?page=${page}&sort=metadata.titleSort%2Casc`, { method: "POST", body: JSON.stringify({ condition: { allOf: [{ deleted: { operator: "isFalse" } }, ...any.map(a => ({ anyOf: a }))] }, fullTextSearch: words }), ...more })
+const names = r => JSON.parse(r.text).content.map(s => s.metadata.title).join(), status = value => ({ readStatus: { operator: "is", value } })
+const mine = await find(), [harbour, buses, volumes] = JSON.parse(mine.text).content, at = s => `/api/v1/series/${s.id}`
+T("Mihon lists your series, without what's private", names(mine) === "Harbour Lights,Night Buses,Two Volumes" && JSON.parse(mine.text).last === true, mine.text)
+T("and sees private ones only if you said so", names(await find({ password: open.password })) === "Harbour Lights,Night Buses,Quiet Things,Two Volumes")
+T("it can search and filter", names(await find({ words: "night" })) === "Night Buses" && names(await find({ words: "quiet" })) === "" && names(await find({ any: [[status("UNREAD"), status("IN_PROGRESS")], [{ libraryId: { operator: "is", value: JSON.parse((await mihon("/api/v1/libraries")).text)[0].id } }]] })) === "Harbour Lights,Night Buses,Two Volumes" && names(await find({ any: [[status("READ")]] })) === "")
+T("what Ferry has no answer for finds nothing", names(await find({ any: [[{ seriesStatus: { operator: "is", value: "ENDED" } }]] })) === "" && names(await find({ page: 1 })) === "")
+const booksOf = async s => JSON.parse((await mihon(`${at(s)}/books?unpaged=true&media_status=READY&deleted=false`)).text).content
+const ofBuses = await booksOf(buses), ofLights = await booksOf(harbour), ofVolumes = await booksOf(volumes)
+T("chapters have their own numbers", ofBuses.map(b => b.metadata.numberSort).join() === "10.1,10.2,11" && ofLights.length === 3, JSON.stringify(ofBuses.map(b => b.metadata)))
+T("unless they start again in each volume", ofVolumes.map(b => `${b.metadata.numberSort} ${b.metadata.title}`).join() === "1 Volume 1, Chapter 1,2 Volume 2, Chapter 1", JSON.stringify(ofVolumes.map(b => b.metadata)))
+const leaves = JSON.parse((await mihon(`/api/v1/books/${ofLights[0].id}/pages`)).text), sheets = []
+for (const leaf of leaves) sheets.push(await mihon(`/api/v1/books/${ofLights[0].id}/pages/${leaf.number}`))
+T("its pages come in order", leaves.map(l => `${l.number} ${l.mediaType}`).join() === "1 image/png,2 image/png,3 image/png" && sheets.every((p, i) => p.kind === "image/png" && sha(p.body) === sha(pages[i])))
+const face = await mihon(`${at(harbour)}/thumbnail`); T("and it has the cover", face.code === 200 && face.kind === "image/png")
+
+const cookie = mine.cookie?.split(";")[0], path = s => `/api/v2/series/${s.id}/read-progress/tachiyomi`, state = async s => JSON.parse((await mihon(path(s), { cookie })).text)
+const reach = (s, n, more = { cookie }) => mihon(path(s), { method: "PUT", body: JSON.stringify({ lastBookNumberSortRead: n }), ...more })
+T("the cookie for its tracker isn't the password, and only goes back to this", /; Path=\/opds\/api; .*HttpOnly; SameSite=Strict$/.test(mine.cookie) && !mine.cookie.includes(made.password), mine.cookie)
+T("the tracker starts at nothing read", JSON.stringify(await state(buses)) === JSON.stringify({ booksCount: 3, booksReadCount: 0, booksUnreadCount: 3, booksInProgressCount: 0, lastReadContinuousNumberSort: 0, maxNumberSort: 11 }), JSON.stringify(await state(buses)))
+const doneIn = s => J("shelf", "--series", J("series").series.find(o => o.title === s).id).works.map(w => w.done).join()
+// It keeps numbers as floats, so this is how 10.1 comes back.
+await reach(buses, 10.1000003814697); T("finishing 10.1 in Mihon finishes it in Ferry, and not 10.2", doneIn("Night Buses") === "true,false,false", doneIn("Night Buses"))
+await reach(buses, 0); T("and nothing it says makes it unread", doneIn("Night Buses") === "true,false,false")
+await reach(volumes, 2); T("finishing the second volume's first chapter finishes both", doneIn("Two Volumes") === "true,true", doneIn("Two Volumes"))
+run("read", J("shelf", "--series", J("series").series.find(o => o.title === "Night Buses").id).works[1].release, shelf)
+T("finishing one in Ferry tells Mihon", (await state(buses)).lastReadContinuousNumberSort === 10.2 && (await mihon(at(buses), { cookie })).code === 200)
+T("what isn't an answer changes nothing", (await mihon(path(buses), { method: "PUT", body: "{", cookie })).code === 404 && (await reach(buses, "11")).code === 200 && doneIn("Night Buses") === "true,true,false")
+
 // What's private can't be reached by its address either.
+const veiled = JSON.parse((await find({ password: open.password })).text).content[2], within = JSON.parse((await mihon(`${at(veiled)}/books?unpaged=true`, { password: open.password })).text).content[0]
+const shut = []; for (const p of [at(veiled), `${at(veiled)}/books?unpaged=true`, `${at(veiled)}/thumbnail`, path(veiled), `/api/v1/books/${within.id}/pages`, `/api/v1/books/${within.id}/pages/1`]) shut.push([(await mihon(p)).code, (await mihon(p, { password: open.password })).code])
+await reach(veiled, 1); T("Mihon can't get to what's private", shut.every(([no, yes]) => no === 404 && yes === 200) && doneIn("Quiet Things") === "false", JSON.stringify(shut))
 const q = await ask(`/opds/series/${hrefs(everything.text, "subsection").find(h => !list.text.includes(h)).split("/").at(-1)}`, { password: open.password })
 const hidden = [...hrefs(everything.text, "subsection"), ...hrefs(everything.text, "image"), ...hrefs(q.text, "acquisition"), ...hrefs(q.text, "stream").map(h => h.replace("{pageNumber}", 0))].filter(h => !list.text.includes(h) && !books.text.includes(h))
 const seen = []; for (const h of hidden) seen.push([(await ask(h)).code, (await ask(h, { password: open.password })).code])
@@ -127,6 +163,8 @@ const nothing = await ask("/nothing", { headers: {} }), same = r => r.code === 4
 T("nobody else hears that there's a catalogue", same(await ask("/opds", { headers: {} })) && same(await ask("/opds", { password: "a".repeat(16) })) && same(await ask(files[0], { headers: {} })) && same(await ask("/opds", { headers: { authorization: "Bearer x" } })))
 T("nor that places are kept", same(await sync("/opds/users/auth", { key: "0".repeat(32) })) && same(await push(one, 1, 0.3, { key: "0".repeat(32) })) && same(await sync(`/opds/syncs/progress/${one}`, { key: "0".repeat(32) })) && same(await sync("/opds/users/create", { method: "POST", body: "{}" })))
 T("what syncs your place can't open the catalogue", same(await sync("/opds")) && same(await sync(files[0])))
+T("nor that Mihon could read here", same(await find({ password: "a".repeat(16) })) && same(await find({ cookie: "ferry-place=" + "0".repeat(32) })) && same(await ask("/opds/api/v1/libraries", { headers: {} })) && same(await reach(buses, 11, { password: "a".repeat(16) })))
+T("its cookie opens your place and nothing else", same(await find({ cookie })) && same(await mihon(`${at(buses)}/books?unpaged=true`, { cookie })) && same(await mihon(`/api/v1/books/${ofLights[0].id}/pages/1`, { cookie })) && same(await ask("/opds", { headers: { cookie } })))
 T("the password opens nothing but the catalogue", same(await ask("/")) && same(await ask("/opds/../")) && same(await ask("/opds", { method: "POST" })) && same(await ask("/opds/")))
 { const ben = await guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, "Ben"))
   T("somebody you invited doesn't get it by being invited", (await ben.ask("/opds")).startsWith("HTTP/1.1 404")); ben.end() }
@@ -142,7 +180,7 @@ const halfway = (path, password, said, then) => new Promise((ok, no) => {
   const fine = await halfway(at, slow, { document: "0".repeat(32), ...there }, () => {}), code = await halfway(at, slow, { document: two, ...there }, () => run("revoke", "Slow", shelf))
   T("a place that's still coming when its password ends isn't kept", fine === 200 && code === 404 && JSON.stringify(works()) === was, `${fine} ${code} ${works()[1].page}`) }
 const ended = run("revoke", "Kobo", shelf)
-T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
+T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await find()) && same(await mihon(path(buses), { cookie })) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")
 T("and a stolen key ends them all", /other app's password has ended/.test(back.said) && readFileSync(`${data}/apps.json`, "utf8").trim() === "[]", back.said)
 process.exit(bad ? 1 : 0)

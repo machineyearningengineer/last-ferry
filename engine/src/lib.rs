@@ -39,6 +39,7 @@ mod invite;
 mod keep;
 mod keeping;
 mod known;
+mod komga;
 mod liking;
 mod limit;
 mod line;
