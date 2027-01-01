@@ -4,7 +4,7 @@ use Tags from "./tags.contract"
 use Heap, Inside, Labelled, Member, Series, Shelfful, aloud, many, partly, under, Way, leads from "./shapes.contract"
 use Switch from "../look/choice.contract"
 use Deeds, MenuRow from "../look/menu.contract"
-use NameField, NoteField, Cover, Dashes, Drawn, Field, Go, Lit, Plain, Route from "../look/parts.contract"
+use Cover, Dashes, Drawn, Field, Go, Lit, NameField, NoteField, Picture, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong, Touch from "../look/style.contract"
 
 fn held(h: Heap) -> string = h.here < h.count ? `${h.here} of ${h.count} here` : h.count == 0 ? "Empty" : many(h.count, "item")
@@ -36,17 +36,20 @@ component Stack:
         if inked:
           cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
-          image(`${at}/f/${c}`, position="absolute", left="13%", top="4%", width="82%", aspect-ratio="600 / 880", rotate="5deg", border-radius=corner, object-fit="cover", background-color=look.rule, alt="")
+          column(position="absolute", left="13%", top="4%", width="82%", rotate="5deg"):
+            Picture(src=`${at}/f/${c}`, wide=150, tall=220, whole=false, corner=corner, behind=look.rule, says="", color=look.sub, edged=true)
       for c in covers.slice(1, 2) key=c:
         if inked:
           cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
-          image(`${at}/f/${c}`, position="absolute", left="8%", top="8%", width="82%", aspect-ratio="600 / 880", rotate="2deg", border-radius=corner, object-fit="cover", background-color=look.rule, alt="")
+          column(position="absolute", left="8%", top="8%", width="82%", rotate="2deg"):
+            Picture(src=`${at}/f/${c}`, wide=150, tall=220, whole=false, corner=corner, behind=look.rule, says="", color=look.sub, edged=true)
       for c in covers.slice(0, 1) key=c:
         if inked:
           cover-art(cover=`${at}/f/${c}`, round=corner, whole=false, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
-          image(`${at}/f/${c}`, position="absolute", left="3%", top="12%", width="82%", aspect-ratio="600 / 880", border-radius=corner, object-fit="cover", background-color=look.rule, alt="")
+          column(position="absolute", left="3%", top="12%", width="82%"):
+            Picture(src=`${at}/f/${c}`, wide=150, tall=220, whole=false, corner=corner, behind=look.rule, says="", color=look.sub, edged=true)
 
 // Round whatever you're about to drop on.
 component Ring:

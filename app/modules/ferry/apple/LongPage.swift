@@ -21,17 +21,31 @@ private final class TiledPage: ExactNativeView {
   /// Says how wide a server's page is for its height, once it's here.
   var measured: (String, Double) -> Void = { _, _ in }
   private var source = ""
-  private var drawing: CALayer?
+  private var drawing: CALayer?, lost: LostMark?
   #if os(macOS)
     private var raster: StripRaster?
   #endif
   private var pending: Task<Void, Never>?
+  /// Its place says it didn't come, until it does.
+  private func lose() {
+    guard lost == nil else { return }
+    #if os(macOS)
+      wantsLayer = true
+      let (mark, on) = (LostMark(LostMark.page, dark: true, scale: window?.backingScaleFactor ?? 2), layer)
+    #else
+      let (mark, on) = (LostMark(LostMark.page, dark: true, scale: traitCollection.displayScale), Optional(layer))
+    #endif
+    mark.frame = bounds
+    on?.addSublayer(mark)
+    lost = mark
+  }
   func show(_ address: String) {
     guard source != address else { return }
     source = address
     pending?.cancel()
     drawing?.removeFromSuperlayer()
-    drawing = nil
+    lost?.removeFromSuperlayer()
+    (drawing, lost) = (nil, nil)
     #if os(macOS)
       raster = nil
     #endif
@@ -39,14 +53,18 @@ private final class TiledPage: ExactNativeView {
     pending = Task { [weak self] in
       let online = StripLayer.online(url)
       var found = await StripLayer.load(url), pause = 1
-      // Our own engine says when a page comes. A server is asked again for as long as its page is wanted, less and less often.
-      while found == nil, online != nil, !Task.isCancelled, self != nil {
-        pause = min(30, pause * 3)
+      // It's asked for again for as long as it's wanted, less and less often. A server is given longer than our own engine.
+      while found == nil, !Task.isCancelled, self != nil {
+        // A page that's still on its way hasn't failed.
+        if online == nil, case .coming = await Asked.once(url) {} else { self?.lose() }
+        pause = min(online == nil ? 8 : 30, pause * (online == nil ? 2 : 3))
         try? await Task.sleep(for: .seconds(pause))
         if !Task.isCancelled, self != nil { found = await StripLayer.load(url) }
       }
       guard let picture = found, !Task.isCancelled, let self, self.source == address else { return }
       Bubbles.shared.read(picture.original, of: address, on: self)
+      self.lost?.removeFromSuperlayer()
+      self.lost = nil
       if let online {
         Shapes.shared.add(online, wide: picture.original.width, tall: picture.original.height)
         self.measured(online, Double(picture.original.width) / Double(picture.original.height))
@@ -64,6 +82,7 @@ private final class TiledPage: ExactNativeView {
           surface.contents = raster.image
           surface.contentsGravity = online != nil ? .resizeAspect : .resize
           drawing = surface
+          Curtain.shared.drawn = true
           layer?.addSublayer(surface)
           return
         }
@@ -73,6 +92,7 @@ private final class TiledPage: ExactNativeView {
       tiles.frame = bounds
       #if os(macOS)
         wantsLayer = true
+        Curtain.shared.drawn = true
         tiles.contentsScale = window?.backingScaleFactor ?? 2
         layer?.addSublayer(tiles)
       #else
@@ -87,6 +107,7 @@ private final class TiledPage: ExactNativeView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     drawing?.frame = bounds
+    lost?.frame = bounds
     CATransaction.commit()
   }
   #if os(macOS)

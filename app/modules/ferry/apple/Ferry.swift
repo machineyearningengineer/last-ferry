@@ -67,6 +67,14 @@ final class FerryModule: ExactModule {
   private static func patiently(_ name: String, _ work: @escaping @Sendable () async throws -> String) async throws -> String {
     try await Patience.wait(name, limit: Patience.limit(name), late: { NotificationCenter.default.post(name: .ferryImported, object: nil) }, work)
   }
+  func reach(context: CallContext, args: LocalFerry_ReachArgs) async throws -> Bool {
+    // There's nothing at this address, and being told so is enough. Twice, because a busy computer can miss one.
+    guard let url = URL(string: "\(args.at)/f/x") else { return false }
+    for go in 0..<2 {
+      if case .lost = await Asked.once(url, within: 4) { if go == 0 { try await Task.sleep(for: .milliseconds(500)) } } else { return true }
+    }
+    return false
+  }
   /// The engine reads files and waits for servers, so it never does that on the thread that draws, or on Swift's few shared ones.
   private static func say(_ ask: @escaping @Sendable () -> UnsafeMutablePointer<CChar>?) async -> String {
     await Waiting.run {
@@ -114,6 +122,10 @@ final class FerryModule: ExactModule {
     return await Taken.put(args.cover)
   }
   func hug(context: CallContext, args: LocalFerry_HugArgs) async throws -> Bool { await device.hug(args.shape) }
+  func unveil(context: CallContext, args: LocalFerry_UnveilArgs) async throws -> Bool {
+    await device.unveil(reading: args.reading)
+    return true
+  }
   func fill(context: CallContext, args: LocalFerry_FillArgs) async throws -> Bool {
     device.fill()
     return true

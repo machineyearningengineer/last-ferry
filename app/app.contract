@@ -5,7 +5,7 @@ use Laid, Way, apart, art, kind_of, which_of, way, Begun, Sharing, Reading, Abou
 use Boat from "./look/boat.contract"
 use Edge from "./look/edge.contract"
 use Notice from "./look/notice.contract"
-use BarButton, BarSeek, SeekBar, Seek, TopBar, Field, Go, Head, Plain, Problem, Secret, Stage, fadeOut, stageOn, Drawn from "./look/parts.contract"
+use BarButton, BarSeek, Drawn, fadeOut, Field, Go, Head, Picture, Plain, Problem, Secret, Seek, SeekBar, Stage, stageOn, TopBar from "./look/parts.contract"
 use because, trouble, way_out from "./look/trouble.contract"
 use Look, Name, Small, Strong, Title, wear from "./look/style.contract"
 use Flow, Rack, racks, standing, stands from "./screens/ways.contract"
@@ -249,6 +249,7 @@ component App:
   members "./screens/two.contract"
   members "./screens/panes.contract"
   members "./screens/rail.contract"
+  members "./screens/pictures.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -272,6 +273,10 @@ component App:
     toServers
     back
     inked
+    pictures_held
+    picture_turn
+    picture_since
+    pictureLost
     addFrom
     look
     screen
@@ -1548,10 +1553,16 @@ component App:
   state laid_shape = ""
   state laid_part = ""
   state gliding = false
-  derive glides = !reduced && unfolded == "" && !drawn && resizing == ""
+  // The first covers are put where they go. What you're reading comes a moment after the shelf, and it mustn't push the rest along.
+  state settled_in = false
+  task settle_in when opened && !settled_in && !pending(shelves) && !pending(continuing):
+    after(32, settleIn)
+  action settleIn:
+    settled_in = true
+  derive glides = settled_in && !reduced && unfolded == "" && !drawn && resizing == ""
   // Flow and Spines are one drawing each, so a different part of the shelf docks in whole.
   derive part_now = `${part} ${sort} ${shape}`
-  derive redrawn = !reduced && unfolded == "" && drawn && laid_part != part_now && laid_cells != cells
+  derive redrawn = settled_in && !reduced && unfolded == "" && drawn && laid_part != part_now && laid_cells != cells
   derive resettled = glides && cells_was != cells_now && (laid_shape != shape || laid_as.each != each || apart(laid_as.slot, slot) > 6 || laid_cells != cells)
   task set_off when resettled || redrawn key=cells_now:
     after(16, setOff)
@@ -1567,11 +1578,14 @@ component App:
   action comeToRest:
     gliding = false
   // A window being pulled wider moves everything a little at a time already.
-  task keep_up when glides && !resettled && cells_was != cells_now key=cells_now:
+  task keep_up when (glides || !settled_in) && !resettled && cells_was != cells_now key=cells_now:
     after(1, keepUp)
   action keepUp:
     cells_was = cells_now
+    laid_cells = cells
     laid_as = laid
+    laid_shape = shape
+    laid_part = part_now
   derive glide = gliding && !resettled && !redrawn ? "translate 240ms cubic-bezier(0.45, 0, 0.1, 1), scale 240ms cubic-bezier(0.45, 0, 0.1, 1), opacity 240ms cubic-bezier(0.2, 0.7, 0.1, 1)" : "none"
   // The spine that has slid out to show its cover.
   state out = ""
@@ -1976,6 +1990,9 @@ component App:
       fresh(0)
       bars = true
       nav = chapter != "" ? push(under, path("read", chapter)) : under
+  // A Mac's window opens once what you left is in it, at the size it's going to be.
+  derive in_place = top(nav).name == "read" ? (chapter_wrong != "" || (ready && !pending(shelf_fits))) : top(nav).name != "home" || broken || greeting || (opened && !pending(shelves) && !pending(continuing))
+  resource unveiling = unveiled(release != "") as shape bool else empty() when mac && picked_up && in_place
   task leave_mark when picked_up key=`${open_now} ${in_now} ${id_now}`:
     after((came_back != "" && came_back == (open_now != "" ? open_now : id_now) ? 2000 : 1), leaveMark)
   action leaveMark:
@@ -2583,7 +2600,8 @@ component App:
                     for m in marked_pages.items key=`${m.release ?? ""}-${m.page}`:
                       button(press=toMark(m.release ?? "", m.page), appearance="none", width="100%", testId=`mark-${m.release ?? ""}-${m.page}`):
                         row(gap=12, padding=`8px ${20 + gutter}px 8px 20px`, align-items="center", width="100%", box-sizing="border-box"):
-                          image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, alt="")
+                          column(width=48, flex-shrink=0):
+                            Picture(src=`${at}/f/${m.print}`, wide=48, tall=70, whole=false, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
                           column(flex=1, min-width=0, align-items="flex-start"):
                             text(m.series ?? m.title, class=Strong, line-clamp=1)
                             text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)
@@ -2769,6 +2787,8 @@ component App:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, undo=false, press=clearImport, stays=true, hide=clearImport, over=waitUndo, behind=(front == "menu"), id="import-error")
       elif undoable != "" && ["home", "series"].includes(top(below).name) && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, undo=true, press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, behind=(front == "menu"), id="undo-bar")
+      elif pictures_held && !held_hidden && !greeting:
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, undo=false, press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))

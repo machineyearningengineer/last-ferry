@@ -1,6 +1,6 @@
 // Only pages already saved on this device. The shelf keeps the page's fingerprint, not another picture.
 use Look, Name, Small, Strong from "../look/style.contract"
-use BarButton, Drawn, Quiet from "../look/parts.contract"
+use BarButton, Drawn, Picture, Quiet from "../look/parts.contract"
 use Screen, many, said from "./shapes.contract"
 
 type Candidate = { print: string, title: string, label: string, wide: number, tall: number, small: bool, page: number, pages: number, release: string }
@@ -54,7 +54,7 @@ component Sample:
     column(flex=1, min-width=0, testId=`cover-card-${p.release}-${p.page}`):
       button(press=pick(p.print), appearance="none", display="flex", flex-direction="column", width="100%", gap=8, align-items="flex-start", aria-pressed=now, aria-label=`Use ${p.title}, page ${p.page} as the cover${p.small ? ", small picture" : ""}`, testId=`pick-${p.release}-${p.page}`):
         column(width="100%", position="relative"):
-          image(`${at}/f/${p.print}`, border-radius=look.cover_corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, alt="")
+          Picture(src=`${at}/f/${p.print}`, wide=150, tall=220, whole=false, corner=look.cover_corner, behind=look.rule, says="Didn’t load", color=look.sub, edged=true)
           if now:
             column(position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="solid", border-color=look.ink, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true)
             row(position="absolute", top=8, right=8, width=28, height=28, box-sizing="border-box", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=look.on, background-color=look.lamp, justify-content="center", align-items="center", pointer-events="none", aria-hidden=true, testId=`current-${p.release}-${p.page}`):

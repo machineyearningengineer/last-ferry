@@ -90,6 +90,7 @@ import UniformTypeIdentifiers
   }
   /// Just the page: the window takes its shape while you read, and gives the shelf its own back after.
   @discardableResult func hug(_ shape: Double) async -> Bool { await Hug.shared.hold(shape, in: front) }
+  func unveil(reading: Bool) async { await Curtain.shared.open(reading: reading) }
   func fill() { Hug.shared.fill(front) }
   private var reading = false, near: Any?
   private var front: NSWindow? { NSApp.windows.first { $0.styleMask.contains(.titled) && $0.sheetParent == nil && $0.titleVisibility == .hidden } }

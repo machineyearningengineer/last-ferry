@@ -144,6 +144,8 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Route` | How far you are, drawn the way maps draw a ferry: solid behind you, dashes ahead. It's always about the person reading, and it never moves by itself. Sharing has the lamp. |
 | `Drawn` | One of our own pictures, in any colour. The words beside it say what it means. |
 | `Lamp` | Other people. An outline when it's shared, lit while somebody is being sent it. It sits on a cover's corner, away from the route. |
+| `Lost` | The edge of a picture that isn't there, and words if there's room for them. Dashed, like everything still ahead. |
+| `Picture` | Any picture that comes from the engine, as wide as what it's in. One that doesn't come leaves its edge, and it's asked for again, a little later each time. Nobody has to press anything. Ferry's own views do the same in `Lost.swift`. |
 | `Cover` | Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the bottom like the tide, and only moves when a page arrives. |
 | `Hush` | Pauses one thing that's arriving, or carries on with it, inside a ring that shows how much is here. It sits beside the words, so it never gets in the way of opening. |
 | `Cross` | Takes something out of a list, or stops it. |
@@ -160,7 +162,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Seek` | Somewhere to type what you're looking for. `now` puts the keyboard up as it arrives. |
 | `Stage` | What a sheet shows now. Going further in comes from the right and a step back comes from the left, the way pages do. What was there fades where it stood first, so you never read two things at once. `way` is read once, as it arrives. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
-| `Bend` | One corner of a field. Only `Stub` needs it. It's solid, because a Mac can't dash a shape that follows the theme. |
+| `Bend` | One corner of a dashed edge. Only `Stub` and `Lost` need it. It's solid, because a Mac can't dash a shape that follows the theme. |
 | `Lit` | Round whatever you're typing in, and nothing else marks it: one solid line, where a field that's waiting has dashes or a thin edge. Every field has one, in place of the blue box a Mac would draw. |
 | `Hug` | A field as wide as what's in it, for a word or two. The words lie under it unseen and give it its width; past `most` it scrolls. Put the input in it, at `position="absolute", left=0, top=0, width="100%"`, and let what's around it glide. |
 | `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead, and they close into one line while you're typing in it. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
@@ -217,6 +219,8 @@ A shape says what something is, before anybody reads it. Nothing gets one for lo
 One main button at a time, in yellow. One other, outlined, straight under it. A third is rare: it’s `Quiet`, in the middle under both, and it only opens more or takes something back. If two things do the same job, keep one. If something needs more than that, it needs another stage. A sheet never opens another sheet: it moves on a stage, with Back at its top.
 
 Dashes mark the route ahead, the perforated edge of something that slides or a place waiting for content. A cover still arriving and an empty pile can show that placeholder. The dashes belong to the missing content, never to the tap target. A plus already says what you can add.
+
+Every picture is drawn with `Picture`, so a missing one always looks the same: dashes round where it would be, and a few words only when it’s big enough to hold them. It’s asked for again by itself. If none of them can come, one notice says why, and it goes when they’re back.
 
 Every gap is one of these.
 
@@ -353,6 +357,8 @@ Everything of ours moves like a ferry, and each move means one thing. You should
 Pick the move by what happened, never by how it looks. A panel that pushes the page aside crosses with it, both ways, so the two never part. Something that only fades in has docked. A move can take longer when it goes further, from the times above, and its curve stays the same. Hold on to one meaning for each: if none of them fits, ask whether anything should move. `cargo gate` refuses any other curve, in a screen and in Swift. They’re defined in [brand/look.json](brand/look.json), and the same ones are made for screens and for what’s drawn natively.
 
 Open from the control that was touched. Reverse the same path on close. A second tap reverses from the current position. Keep neighbours in the same transition, without bounce, stagger or a jump at the end. Keep the same editor mounted as its width changes. Focus belongs in the field while editing and returns to the trigger on dismissal. Move with the keyboard. Reduce Motion settles the layout immediately. Apply these rules to tags, filters, ratings, piles, search, corrections, reader bars and panels. Check rapid reversal and intermediate frames as well as the result.
+
+On a Mac the window opens once. It waits out of sight until the shelf, or the page you were reading, is in it and it’s the size it’s going to be. Then it fills out from a short line in the middle in 240 ms, and nothing inside it moves. It never waits more than 0.9 seconds: after that it opens with what’s there. Covers that come later fade in where they already belong. The first start has its own way in, and with Reduce Motion the window is simply there.
 
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
 

@@ -9,7 +9,7 @@ use Person, View, Way from "./rail.contract"
 use About, Chapter, Heap, Mark, MarkPage, NotePage, Screen, Series, Shelf, across, art, beside_at, chapter_says, halves, kind_of, name_of, which_of, online, rowsOf, still, told_of, where, leads from "./shapes.contract"
 use Edge from "../look/edge.contract"
 use Near from "../look/menu.contract"
-use BarButton, Cover, Drawn, Go, Plain, Problem, Round, Stub, chevron, stageOn from "../look/parts.contract"
+use BarButton, chevron, Cover, Drawn, Go, Picture, Plain, Problem, Round, stageOn, Stub from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { steer } from "local/ferry"
 
@@ -418,7 +418,8 @@ component PaneStars:
       for m in all key=`${m.release ?? ""}-${m.page}`:
         button(press=open(m.release ?? "", m.page), appearance="none", width="100%", testId=`pane-mark-${m.release ?? ""}-${m.page}`):
           row(gap=12, padding="8px 16px", align-items="center", width="100%", box-sizing="border-box"):
-            image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, alt="")
+            column(width=48, flex-shrink=0):
+              Picture(src=`${at}/f/${m.print}`, wide=48, tall=70, whole=false, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
             column(flex=1, min-width=0, align-items="flex-start"):
               text(m.series ?? m.title, class=Strong, line-clamp=1)
               text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)

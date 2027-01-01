@@ -1,0 +1,46 @@
+// Pictures come through a door of the engine's own, and words don't. So a firewall can leave a shelf with every name and no
+// covers, and only this knows why.
+use { reach } from "local/ferry"
+
+members App:
+  state pictures_held = false
+  state held_hidden = false
+  derive held_says = mac ? "Ferry can’t show your pictures. A firewall or security app on this computer may be stopping it. They’ll come back by themselves once it’s allowed." : "Ferry can’t show your pictures. They’ll come back by themselves. If they don’t, close Ferry and open it again."
+  mutation reached as shape bool then reachedOrNot
+  action askPictures:
+    if at != "" && !pending(reached):
+      send reached = reach(at=at)
+  action reachedOrNot:
+    let open_again = reached ?? true
+    if open_again && pictures_held:
+      picture_since = picture_turn + 1
+      picture_turn = picture_turn + 1
+      picture_pause = 1000
+      held_hidden = false
+    pictures_held = !open_again
+  // Goes up when everything that's lost should be asked for again. `picture_since` is where it was when the door last opened.
+  state picture_turn = 0
+  state picture_since = 0
+  state picture_lost = false
+  state picture_pause = 1000
+  // One picture can go missing by itself, so this asks before it says anything.
+  action pictureLost:
+    picture_lost = true
+    askPictures()
+  action turnPictures:
+    picture_lost = false
+    picture_turn = picture_turn + 1
+    picture_pause = min(30000, picture_pause * 2)
+  action calmPictures:
+    picture_pause = 1000
+  // A little later each time. While nothing can come, there's only the door to ask.
+  task turn_pictures when picture_lost && !pictures_held key=picture_turn:
+    after(picture_pause, turnPictures)
+  task calm_pictures when !picture_lost && picture_pause > 1000 key=picture_turn:
+    after(40000, calmPictures)
+  action hideHeld:
+    held_hidden = true
+  task first_reach when opened key=`${at} ${wakes}`:
+    after(1, askPictures)
+  task reach_again when pictures_held:
+    every(4000, askPictures)
