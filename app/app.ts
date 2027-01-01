@@ -804,7 +804,7 @@ export async function outside(_visit: number): Promise<{ on: boolean; open: bool
   return { on, open, now };
 }
 export async function letIn(how: string, link: string): Promise<boolean> {
-  await act("outside", how === "off" ? { off: true } : how === "helper" ? { helper: link } : how === "router" ? { router: true } : {});
+  await act("outside", how === "stop" ? { off: true } : how === "helper" ? { helper: link } : how === "router" ? { router: true } : {});
   return true;
 }
 export async function uninvite(name: string): Promise<boolean> {

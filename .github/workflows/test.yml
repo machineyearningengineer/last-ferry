@@ -165,6 +165,9 @@ jobs:
         run: |
           ferry/linux.sh "$TARGET"; export FERRY="$PWD/target/$TARGET/release/ferry"
           node ferry/line.test.mjs && node ferry/script.test.mjs
+      - name: Two homes behind routers of their own can share
+        timeout-minutes: 8
+        run: research/homes/run.sh "target/$TARGET/release/ferry"
       - if: github.event_name != 'pull_request' && steps.built.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: *built, key: "${{ steps.built.outputs.cache-primary-key }}" }

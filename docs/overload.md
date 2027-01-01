@@ -16,6 +16,10 @@
 | Fake pages | The fingerprint is wrong, so it’s thrown away and that ferry is dropped | **Tested** |
 | Somebody in the middle | They’d have two lines, and the ferry signs only its own. The other end hangs up | **Tested** |
 | A tunnel or a web server on your computer passes strangers’ calls to Ferry | They’re strangers. Your own page needs the secret in its link, which `ferry share` prints | **Tested** |
+| Strangers find the way in from other homes | They get 96 places of their own, so they can’t take one from anybody near. Half are only for people who’ve been invited. Nothing is said in the open, and typed codes don’t work there | **Tested** |
+| Something on your network pretends to be your router | It gets a few seconds and 128 KB, and can only send Ferry to itself. The worst it can do is not help, or send your guests to somebody who can’t prove they’re you | **Tested** |
+| A helper is flooded | 256 callers in all, 64 for each home and 32 from each address. Somebody who hasn’t shown who they are has 10 seconds. A line with nothing on it is closed after a minute. It never calls anybody, so it can’t be used to reach something else | **Tested** for who gets in and who doesn’t. No live flood |
+| A helper sends nonsense, or asks for too much | Every message is 64 bytes and exactly one of six. A home calls back at most 32 at once | **Tested** |
 | Another account on your computer looks in Ferry’s own folder, to see what you read | Only you can open it, and one an older version left open is shut. A folder you named with `--data` is left as you had it, so shut that one yourself with `chmod 700` | **Tested** |
 | Several Ferry programs start in a new folder at once | They take turns making what’s in it | **Tested** |
 | Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |

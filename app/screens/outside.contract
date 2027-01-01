@@ -33,7 +33,7 @@ members App:
     outside_wrong = ""
   action flipWay(on: bool):
     outside_wrong = ""
-    send outside_set = letIn(on ? "on" : "off", "")
+    send outside_set = letIn(on ? "start" : "stop", "")
   action useHelper:
     if outside_link.trim() != "":
       outside_wrong = ""

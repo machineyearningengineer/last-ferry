@@ -28,6 +28,7 @@ ferry share --network ~/Comics        # your own devices can reach it now. Nobod
 ferry invite Ben ~/Comics             # prints a link for one person
 ferry guests ~/Comics                 # who you’ve invited
 ferry uninvite Ben ~/Comics           # that link stops working at once
+ferry outside ~/Comics                # people you’ve invited can come in from another home
 ferry shown ~/Comics                  # what they can see
 ferry password Kobo ~/Comics          # lets KOReader read your shelf. `passwords` lists them, `revoke Kobo` ends one
 ferry private SERIES ~/Comics         # keep one series to yourself and your own devices
@@ -35,6 +36,8 @@ ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf�
 ```
 
 **Nobody sees your shelf until you invite them.** Anybody else who calls gets the same refusal, whatever they ask. `ferry public` lets everybody in, and then your address and shared titles are visible to whoever can reach your computer. Private series stay hidden. Ending an invitation doesn’t take back what somebody has copied, and neither does keeping a series private.
+
+`ferry outside` asks your router to let in the people you’ve invited. If it can’t, someone you trust can run `ferry helper`. [How both work](../docs/fitting-in.md#someone-in-another-home).
 
 ```sh
 ferry copy 'LINK' ~/Comics            # stop it whenever you like

@@ -13,6 +13,8 @@
 | Shelf | Your library, as a list you can share | Collection manifest |
 | Fleet | Everyone carrying the same release | Swarm |
 | Release | One chapter, exactly as published | Immutable artifact |
+| Helper | A computer that passes sealed bytes to a home nobody can call | Relay, proxy, tunnel |
+| Other homes | People who aren’t on your network | Remote peers, WAN |
 
 ## Privacy choices
 

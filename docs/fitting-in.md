@@ -106,7 +106,31 @@ Send the `ferry://` invitation privately. Anyone with it can copy what it covers
 
 If the same shelf has a second reachable address, give Sam that address separately. For example, `ferry copy 'LINK' ~/Comics --fallback 192.0.2.8:7077` tries the address from the invitation first. Replace the example with the actual IP address and port. This also works with `--opened` or `--later`. The JSON field `fallback_used` describes the initial shelf connection.
 
-Ferry tries the second address only when it cannot connect to the first. It still checks the same publisher key and invitation. A refusal or a failed identity check stops the request. The working address and its alternative stay with the invitation for queued pages and repairs. To remove the alternative, successfully copy from the working invitation again without `--fallback`. Both addresses must already be reachable by the reader when in use. This does not set up a router or a relay.
+Ferry tries the second address only when it cannot connect to the first. It still checks the same publisher key and invitation. A refusal or a failed identity check stops the request. The working address and its alternative stay with the invitation for queued pages and repairs. To remove the alternative, successfully copy from the working invitation again without `--fallback`. Both addresses must already be reachable by the reader when in use. A second address doesn’t set anything up. The next part does.
+
+### Someone in another home
+
+An invitation normally works on your own network, because your router turns away whoever calls from outside. To let in the people you’ve invited, turn on **Let in other homes** where you invite someone in the app, or run this while `ferry share --network ~/Comics` is running.
+
+```sh
+ferry outside ~/Comics         # asks your router to let them in
+ferry guests ~/Comics          # says whether they can get in, and what to do if they can’t
+ferry outside --off ~/Comics   # only your own network again
+```
+
+Then invite them. An invitation made before you turned this on still leads to your own network, so end it and make another. If other homes can’t reach you, Ferry says so and won’t make a link that leads nowhere.
+
+**If your router can’t do it,** someone you trust can help. They need a computer that’s always on and that other homes can reach, like a small rented server or one behind a router they’ve set up. They run `ferry helper` and send you its link privately.
+
+```sh
+ferry helper                                # on their computer. It prints a link for the people they help
+ferry outside --helper 'LINK' ~/Comics      # on yours
+ferry outside --router ~/Comics             # go back to asking your router
+```
+
+The helper passes on sealed bytes. [What it can see](privacy.md#when-another-home-calls) is who called, when and how much. Nobody runs one for you, and Ferry never picks one by itself. Anyone with a helper’s link can use its connection, so the person running it should only give it to people they want to help. `ferry helper --new` makes a new link and ends the old one.
+
+It may still not work if your router says yes and something further out says no. If you’re both on the same Wi-Fi, a link for other homes may not work either, because some routers can’t call themselves. Ask them to try from where they’ll use it.
 
 Already have the same chapter? Send just the [bookmark fragment](#open-a-bookmarked-picture). To share titles without giving access, [send a reading list](#give-someone-a-reading-list).
 
