@@ -52,11 +52,17 @@ final class LeafController: UIViewController {
         } else {
           // The number holds its place until it's here.
           Task { [weak self, weak sheet, pages] in
-            var number: UILabel?
-            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: white < 0.5) } })
+            var number: UILabel?, mark: UIView?
+            let image = await pages.get(page.print, waits: { sheet != nil }, late: { if let sheet { number = Self.words("\(page.at)", on: sheet, dark: white < 0.5) } },
+              lose: {
+                guard let sheet else { return }
+                number?.removeFromSuperview()
+                mark = Self.lost(page.at, on: sheet, dark: white < 0.5)
+              })
             guard let image else { return }
             self?.show(image, i)
             number?.removeFromSuperview()
+            mark?.removeFromSuperview()
           }
         }
       }
@@ -72,6 +78,12 @@ final class LeafController: UIViewController {
       marks[i] = over
     }
     view.setNeedsLayout()
+  }
+  private static func lost(_ page: Int, on sheet: UIView, dark: Bool) -> UIView {
+    let over = LostPlace(LostMark("Page \(page) didn’t load.\nTrying again.", dark: dark, scale: sheet.traitCollection.displayScale))
+    (over.frame, over.autoresizingMask) = (sheet.bounds, [.flexibleWidth, .flexibleHeight])
+    sheet.addSubview(over)
+    return over
   }
   private static func words(_ words: String, on sheet: UIView, dark: Bool) -> UILabel {
     let label = UILabel(frame: sheet.bounds)
@@ -93,4 +105,17 @@ final class LeafController: UIViewController {
       marks[i]?.fit(slot, in: sheet.bounds)
     }
   }
+}
+
+/// Keeps the mark as big as the page it stands in for.
+private final class LostPlace: UIView {
+  private let mark: LostMark
+  init(_ mark: LostMark) {
+    self.mark = mark
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    layer.addSublayer(mark)
+  }
+  required init?(coder: NSCoder) { nil }
+  override func layoutSubviews() { super.layoutSubviews(); mark.frame = bounds }
 }

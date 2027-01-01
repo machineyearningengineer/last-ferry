@@ -14,6 +14,9 @@ import QuartzCore
   var hovered: (Int) -> Void = { _ in }
   /// The page a pointer or a handle is over, and where that is. Nothing, once it has gone.
   var ahead: (Int?, CGFloat) -> Void = { _, _ in }
+  /// What's drawn over the route at a point, in its measure.
+  enum Spot: Equatable { case page(Int, middle: CGFloat), between, away }
+  var above: (CGPoint) -> Spot = { _ in .away }
   var calm: () -> Bool = { false }
   /// The handle has come to rest.
   var rested: () -> Void = {}
@@ -182,6 +185,21 @@ import QuartzCore
     over = page
     hovered(page)
   }
+  /// A pointer has gone up from the route, onto the pages over it. The one it's on is the one you're looking at, and between
+  /// two of them nothing changes.
+  func reach(_ at: CGPoint) {
+    guard over > 0 else { return }
+    switch above(at) {
+    case .away: hover(nil)
+    case .between: break
+    case .page(let page, let middle):
+      guard page != over else { return }
+      over = page
+      ahead(page, middle)
+      hovered(page)
+    }
+  }
+  var looking: Bool { over > 0 }
   /// Taking the handle leaves it where it is. Pressing the route brings it to you. `reach` is how near counts as the handle.
   func press(_ at: CGFloat, reach: CGFloat) {
     guard works, held == nil else { return }

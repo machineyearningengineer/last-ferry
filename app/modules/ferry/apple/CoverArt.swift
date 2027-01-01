@@ -68,13 +68,17 @@ private final class Art: ExactNativeView {
 /// A cover in the theme's two colours. In its own colours it's an ordinary picture.
 final class CoverArt: LocalFerry_CoverArt {
   private let art = Art()
-  private var cover = "", drawn = "", tint: CoverTint?, most = 0, load: Task<Void, Never>?
+  private var cover = "", drawn = "", tint: CoverTint?, most = 0, load: Task<Void, Never>?, lost: LostMark?
   private let watch = TintWatch()
   override var view: ExactNativeView { art }
   override init(events: ExactNativeEvents) {
     super.init(events: events)
     watch.again = { [weak self] in self?.show() }
-    art.placed = { [weak self] in self?.show() }
+    art.placed = { [weak self] in
+      guard let self else { return }
+      lost?.frame = art.print.bounds
+      show()
+    }
   }
   override func update(_ props: Props) {
     art.print.cornerRadius = CGFloat(Double(props.round.dropLast(2)) ?? 0)
@@ -93,13 +97,29 @@ final class CoverArt: LocalFerry_CoverArt {
     if ready != nil || !same { draw(ready) }
     guard ready == nil, new != "" else { return }
     load = Task { [weak self] in
-      let ready = await Prints.shared.get(new, most: size, tint: now)
+      var ready = await Prints.shared.get(new, most: size, tint: now), pause = 1
+      // Asked for again for as long as it's on the screen, less and less often.
+      while ready == nil, !Task.isCancelled, self != nil {
+        if !same { self?.lose() }
+        pause = min(30, pause * 2)
+        try? await Task.sleep(for: .seconds(pause))
+        if !Task.isCancelled, self != nil { ready = await Prints.shared.get(new, most: size, tint: now) }
+      }
       guard !Task.isCancelled, let self else { return }
       self.load = nil
       if let ready { self.draw(ready.image) }
     }
   }
+  private func lose() {
+    guard lost == nil else { return }
+    let mark = LostMark("", dark: true, scale: 2)
+    mark.frame = art.print.bounds
+    art.print.addSublayer(mark)
+    lost = mark
+  }
   private func draw(_ image: CGImage?) {
+    lost?.removeFromSuperlayer()
+    lost = nil
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     art.print.contents = image

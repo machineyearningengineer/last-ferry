@@ -1,6 +1,6 @@
 use { cover-art } from "local/ferry"
 use Sharing, Series, aloud, leads, told_of, arriving, art, filled, online, partly, said, there, under, waits, where, job_of, Way from "./shapes.contract"
-use Cover, Hush, Lamp, Pill, Plain, Route, Cross, edge from "../look/parts.contract"
+use Cover, Cross, edge, Hush, Lamp, Picture, Pill, Plain, Route from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Ring from "./piles.contract"
 
@@ -29,6 +29,7 @@ component Book:
   inject:
     reduced: bool
     look: Look
+    pictures_held: bool
   state pointed = ""
   action hoverBook(on: bool):
     pointed = on ? s.id : ""
@@ -46,7 +47,7 @@ component Book:
           column(width="100%", align-items="flex-start"):
             // The fore edge stays put as the cover moves. Nothing shifts under the pointer.
             column(width="100%", position="relative", border-radius=look.cover_corner, overflow="hidden"):
-              if peek && s.cover != none && s.coming == none:
+              if peek && !pictures_held && s.cover != none && s.coming == none:
                 column(position="absolute", inset=0, background-color=look.panel, border-width=2, border-style="solid", border-color=look.rule, border-radius=look.cover_corner, aria-hidden=true)
               column(width="100%", translate=(lifted ? "-12px 0" : "0 0"), transition=(reduced ? "none" : "translate 250ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
                 Cover(src=art(at, s.cover), sending=s.sending, part=filled(s), small=false)
@@ -213,7 +214,8 @@ component Carry:
                   column(position="absolute", right=4, bottom=4, width="40%", padding=2, background-color=look.panel, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true, testId=`preview-${s.id}`):
                     cover-art(cover=`${at}/f/${preview}`, round=look.cover_corner, whole=true, width="100%", aspect-ratio="600 / 880", aria-hidden=true)
                 else:
-                  image(`${at}/f/${preview}`, position="absolute", right=4, bottom=4, width="40%", aspect-ratio="600 / 880", object-fit="contain", background-color=look.panel, border-radius=look.cover_corner, border-width=2, border-style="solid", border-color=look.panel, pointer-events="none", aria-label="", testId=`preview-${s.id}`)
+                  column(position="absolute", right=4, bottom=4, width="40%", padding=2, box-sizing="border-box", background-color=look.panel, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true, testId=`preview-${s.id}`):
+                    Picture(src=`${at}/f/${preview}`, wide=60, tall=88, whole=true, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
           column(flex=1, min-width=0, gap=4, align-items="flex-start"):
             text(s.title, class=Name, color=look.ink, line-clamp=2, text-align="left")
             text(online(s) ? under(s) : `${now.label}${now.away == "" ? "" : now.away == "online" ? "" : now.away == "coming" ? ", on its way" : ", not saved here"}`, class=Small, color=look.sub, line-clamp=2, text-align="left")

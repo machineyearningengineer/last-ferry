@@ -59,8 +59,7 @@ final class StripLayer: CATiledLayer, @unchecked Sendable {
       guard let data = try? await StreamPages.shared.bytes(key), !Task.isCancelled else { return nil }
       return StripPicture(data)
     }
-    guard let (data, response) = try? await URLSession.shared.data(from: url),
-          (response as? HTTPURLResponse)?.statusCode == 200, !Task.isCancelled else { return nil }
+    guard let data = await Asked.bytes(url), !Task.isCancelled else { return nil }
     return StripPicture(data)
   }
 }

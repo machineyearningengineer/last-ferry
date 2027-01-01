@@ -1,7 +1,7 @@
 use Gaps, Open, Run, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use MenuRow, MenuTear, row_tall from "../look/menu.contract"
-use Dashes, Drawn, Go, NumberField, Pale, Pill, Round, Stop, chevron from "../look/parts.contract"
+use chevron, Dashes, Drawn, Go, NumberField, Pale, Picture, Pill, Round, Stop from "../look/parts.contract"
 use Question, Answer from "../look/notice.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Drawer, bar_tall, nightly from "./drawer.contract"
@@ -765,7 +765,8 @@ component Reader:
                   elif p.print.startsWith("online/") || (p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4):
                     long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(first(sizes.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)), pointer-events="none", aria-hidden=true, testId=`${s.near ? "near-" : ""}tiles-${p.at}`)
                   else:
-                    image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+                    column(width=`${share}%`, margin="0 auto"):
+                      Picture(src=`${at}/f/${p.print}`, wide=600, tall=(600 * p.tall / p.wide), whole=true, corner="0px", behind="transparent", says=`Page ${p.at} didn’t load. Trying again.`, color=look.mist, edged=true)
                   if !s.near && kept_on.includes(p.at):
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
                   button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
@@ -843,7 +844,7 @@ component PageCard:
     button(press=press, appearance="none", width=wide, flex-shrink=0, display="flex", flex-direction="column", align-items="center", gap=4, padding=0, aria-label=`Page ${it.at}`, aria-current=here, testId=`go-${it.at}`):
       // The one you're on wears the lamp.
       column(width=wide, box-sizing="border-box", padding=2, border-width=2, border-style="solid", border-color=(here ? look.lamp : "transparent"), border-radius=look.cover_corner, overflow="hidden"):
-        image(`${at}/f/${it.print}`, width="100%", aspect-ratio="5 / 7", object-fit="cover", border-radius=look.cover_corner, background-color=look.panel, aria-label="")
+        Picture(src=`${at}/f/${it.print}`, wide=100, tall=140, whole=false, corner=look.cover_corner, behind=look.panel, says="", color=look.sub, edged=true)
       text(`${it.at}`, class=Small, font-variant-numeric="tabular-nums", color=(here ? look.lamp : look.sub))
 
 // How much room the bar has across.
