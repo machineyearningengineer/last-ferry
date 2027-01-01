@@ -20,6 +20,7 @@ import UniformTypeIdentifiers
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {
       (window.titleVisibility, window.titlebarSeparatorStyle) = (.hidden, .none)
       settle(window)
+      if tops[ObjectIdentifier(window)] == nil { tops[ObjectIdentifier(window)] = TopBar.hide(in: window) { [weak self] in self?.settle($0) } }
       ComicDrop.install(in: window) { [weak self] files, pile in self?.drop(files, pile: pile) ?? false }
     }
     Feel.shared.start()
@@ -43,6 +44,7 @@ import UniformTypeIdentifiers
       Task { @MainActor in NSApp.windows.forEach { $0.attachedSheet?.preventsApplicationTerminationWhenModal = false } }
     }
   }
+  private var tops: [ObjectIdentifier: NSKeyValueObservation] = [:]
   private var bars: [any NSObjectProtocol] = [], sheets: (any NSObjectProtocol)?, outside: Any?
   /// Only a sheet of ours. One that asks a question, or picks a file, waits for an answer.
   private static func closes(_ sheet: NSWindow) -> Bool {
@@ -52,7 +54,7 @@ import UniformTypeIdentifiers
   /// The bar across the top is drawn on the page, 52 high, and the window's three buttons sit in the middle of it. The strip
   /// they're in is made as tall as the bar, or the part of them past its foot couldn't be pressed.
   private func settle(_ window: NSWindow) {
-    guard window.styleMask.contains(.titled), window.sheetParent == nil, window.titleVisibility == .hidden, window.toolbar == nil,
+    guard window.styleMask.contains(.titled), window.sheetParent == nil, window.titleVisibility == .hidden, window.toolbar?.isVisible != true,
           !window.styleMask.contains(.fullScreen),
           let first = window.standardWindowButton(.closeButton), let strip = first.superview, let holder = strip.superview, let all = holder.superview else { return }
     let tall: CGFloat = 52
