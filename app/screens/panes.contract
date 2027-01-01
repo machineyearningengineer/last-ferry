@@ -417,7 +417,7 @@ component PaneStars:
       for m in all key=`${m.release ?? ""}-${m.page}`:
         button(press=open(m.release ?? "", m.page), appearance="none", width="100%", testId=`pane-mark-${m.release ?? ""}-${m.page}`):
           row(gap=12, padding="8px 16px", align-items="center", width="100%", box-sizing="border-box"):
-            image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+            image(`${at}/f/${m.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, alt="")
             column(flex=1, min-width=0, align-items="flex-start"):
               text(m.series ?? m.title, class=Strong, line-clamp=1)
               text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)

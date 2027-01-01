@@ -120,7 +120,7 @@ If you maintain your own version of Ferry, [replay a source profile](profiles.md
 
 ## Build it
 
-On Mac, the build uses circular corners for outlined controls. A continuous corner can leave a short vertical stroke at each end of a pill. Tab and Shift-Tab move between fields in notes and feedback. Return adds a line. The Swift adapter compiles temporary copies of Exact’s border renderer and note editor. It leaves the Exact checkout and unoutlined fills alone.
+On Mac, Tab and Shift-Tab move between fields in notes and feedback. Return adds a line. The Swift adapter compiles a temporary copy of Exact’s note editor. It leaves the Exact checkout alone.
 
 You need Xcode, Rust, Node 24.8 or newer and a checkout of [Exact](https://github.com/expo/exact).
 
@@ -138,7 +138,7 @@ node app/tests/online.mjs # which of them the shelf shows
 python3 app/tests/lab.py APP OUT wide-rtl # pages of odd shapes from a made-up server. Also wide-ltr and covers-late
 python3 app/tests/look.py APP OUT # pictures of the shelf, a server and a series, from made-up comics
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
-(cd app && exact test)    # screen tests without a phone
+(cd app && exact test --target macos) # screen tests without a phone
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
 python3 app/tests/keys-mac.py  # work the built Mac app with keys, on a throwaway shelf
 python3 app/tests/walk.py  # press things at random, and fail if anything you can see can't be pressed or Esc can't get you home

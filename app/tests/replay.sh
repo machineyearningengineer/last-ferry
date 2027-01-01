@@ -470,4 +470,4 @@ test "a server address needs a fresh review before the first connection":
   expect state commands == "/destination/destination/destination/destination/connect"
 TEST
 cd "$work"
-"${EXACT:?Set EXACT to the Exact checkout}/target/release/exact" test
+"${EXACT:?Set EXACT to the Exact checkout}/target/release/exact" test --target macos

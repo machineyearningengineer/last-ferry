@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: expo/exact, ref: 7eaf4ee91f96d12dd542bc40ff4677276d8444f6, path: .exact-source, persist-credentials: false }
+        with: { repository: expo/exact, ref: 2f1ea65cef62f162850061ef1aceac55f07ce857, path: .exact-source, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: cargo build --release --locked -p ferry

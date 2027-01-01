@@ -110,7 +110,7 @@ component Cover:
               if inked:
                 cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
               else:
-                image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
+                image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), alt="")
           if part > 0:
             column(position="absolute", inset=0, padding="0 4px", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), gap=4, aria-hidden=true):
               Dashes(color=look.ink, down=false, up=false)
@@ -120,7 +120,7 @@ component Cover:
         if inked:
           cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
-          image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
+          image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, alt="")
       // So its book can be taken from here.
       if src != "":
         cover-place(cover=src, round=corner, position="absolute", inset=0, aria-hidden=true)

@@ -298,7 +298,7 @@ component NotesList:
       for n in all key=n.id:
         button(press=open(n.release, n.page), appearance="none", width="100%", testId=`note-${n.id}`):
           row(gap=12, padding=`8px ${edge}px 8px 20px`, align-items="center", width="100%", height=86, box-sizing="border-box"):
-            image(`${at}/f/${n.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, aria-label="")
+            image(`${at}/f/${n.print}`, width=48, height=70, object-fit="cover", border-radius=look.cover_corner, alt="")
             column(flex=1, min-width=0, align-items="flex-start"):
               text(note_says(n), class=Strong, line-clamp=2, text-align="left")
               text(`${n.title}, page ${n.page}`, class=Small, color=look.sub, line-clamp=1)
