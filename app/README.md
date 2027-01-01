@@ -139,6 +139,7 @@ node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest p
 (cd app && exact test)    # screen tests without a phone
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
 python3 app/tests/keys-mac.py  # work the built Mac app with keys, on a throwaway shelf
+python3 app/tests/reopen-mac.py  # quit in a chapter, and open again while the library is slow
 ```
 
 The fixture check builds three comics in a temporary library, finishes one and runs the app’s own TypeScript against the local Ferry binary. It compares the shelf, series details, chapter list and next chapter with the answers in `app.test.contract`. Only the release IDs change with each temporary signing identity. The check verifies their links before giving them stable names. The default check needs no server or personal library. With `--sharing`, a temporary publisher listens only on loopback. A guest fetches a page, waits for the cover lamp to go out, and verifies requests stop and resume when the app changes sharing.

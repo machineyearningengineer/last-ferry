@@ -35,6 +35,11 @@ final class FerryModule: ExactModule {
   let discussions = LocalDiscussions()
 
   func open(context: CallContext, args: LocalFerry_OpenArgs) async throws -> String {
+    let answer = await open()
+    await Opened.shared.finish()
+    return answer
+  }
+  private func open() async -> String {
     try? await StreamPages.shared.prepare()
     let called = device.called
     device.clear()
@@ -44,6 +49,7 @@ final class FerryModule: ExactModule {
     }
   }
   func ask(context: CallContext, args: LocalFerry_AskArgs) async throws -> String {
+    await Opened.shared.wait()
     if args.name == "online-reader" { return try await OnlinePlaces.shared.answer(args.told) }
     if args.name == "online-shapes" { return try Shapes.shared.answer(args.told) }
     if args.name == "online-shape" { return try await StreamPages.shared.shape(args.told) }
@@ -283,4 +289,26 @@ final class Spine: LocalFerry_BookSpine {
         font: props.family, corner: props.corner))
   }
   override func destroy() { stage.painter.close() }
+}
+
+/// A screen can ask for something before the library has opened, such as the chapter you were in when you quit. It waits
+/// here for the first open, however that ends, and not on a thread. After ten seconds it's let through to hear why not.
+actor Opened {
+  static let shared = Opened()
+  private var over = false, line = [CheckedContinuation<Void, Never>]()
+  func finish() {
+    over = true
+    for one in line { one.resume() }
+    line = []
+  }
+  func wait() async {
+    if over { return }
+    if line.isEmpty {
+      Task {
+        try? await Task.sleep(for: .seconds(10))
+        finish()
+      }
+    }
+    await withCheckedContinuation { line.append($0) }
+  }
 }
