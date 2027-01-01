@@ -206,7 +206,7 @@ class Page:
         zip = s.dir / "next.zip"; files["/zip"] = zip.read_bytes()
         files["/json"] = subprocess.run([OFFER, "sign", NEW, zip], check=True, capture_output=True).stdout
         assets = [dict(name=f"Ferry-macos-arm64.{end}", browser_download_url=f"{at}/{end}") for end in ("json", "zip")]
-        files["/list"] = json.dumps([dict(tag_name="v" + NEW, published_at="2027-01-02T01:00:00Z", body="## What changed\n\n- Pages turn faster\n- A note stays where you left it", assets=assets)]).encode()
+        files["/list"] = json.dumps([dict(tag_name="v" + NEW, published_at="2027-01-02T01:00:00Z", body="## What's Changed\n* Turn pages faster by @someone in https://github.com/a/b/pull/1\n* Keep a note where you left it by @someone in https://github.com/a/b/pull/2\n\n**Full Changelog**: https://github.com/a/b/compare/c...d", assets=assets)]).encode()
 UPDATES = "press:other;wait:500;press:updates-open;wait:1200;"
 def taken(s):
     """All of it from the screen: look, get it, restart."""

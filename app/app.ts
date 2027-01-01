@@ -1236,8 +1236,7 @@ export async function lookForUpdate(channel: string): Promise<Update> {
   try {
     const it = await act("update-look", { channel });
     if (!it.newest) return { ...none, at: it.at };
-    const notes = it.notes.split("\n").map((l: string) => l.replace(/^#+ /, "").replace(/^[*-] /, "• ")).join("\n");
-    return { ...none, newest: version(it.newest), published: Date.parse(it.published) || 0, notes, how: it.how, why: it.why ?? "", at: it.at };
+    return { ...none, newest: version(it.newest), published: Date.parse(it.published) || 0, notes: it.notes, how: it.how, why: it.why ?? "", at: it.at };
   } catch (e) {
     return { ...none, wrong: (e as Error).message, at: (await act("update-state", {})).now };
   }

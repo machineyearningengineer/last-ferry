@@ -205,6 +205,34 @@ fn near(at: &str) -> bool {
     let Ok(at) = at.parse::<Uri>() else { return false };
     at.scheme_str() == Some("http") && at.host() == Some("127.0.0.1")
 }
+/// Notes as a person would read them. GitHub adds its own heading, who did each thing with a link, and a link to all of it.
 fn plain(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control() || *c == '\n').take(MOST_NOTES).collect::<String>().trim().into()
+    let text: String = text.chars().filter(|c| !c.is_control() || *c == '\n').collect();
+    let mut lines: Vec<String> = vec![];
+    for line in text.lines().map(|line| line.trim().replace("**", "")) {
+        let line = line.trim_start_matches('#').trim_start();
+        if line == "What's Changed" || line.starts_with("Full Changelog: ") {
+            continue;
+        }
+        let by = line.rsplit_once(" by @").filter(|(_, who)| who.contains(" in https://github.com/"));
+        let line = by.map_or(line, |(what, _)| what);
+        let point = line.strip_prefix("* ").or_else(|| line.strip_prefix("- "));
+        if !line.is_empty() || lines.last().is_some_and(|last| !last.is_empty()) {
+            lines.push(point.map_or_else(|| line.into(), |what| format!("• {what}")));
+        }
+    }
+    lines.join("\n").chars().take(MOST_NOTES).collect::<String>().trim().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain;
+
+    #[test]
+    fn notes_are_what_changed_and_nothing_else() {
+        let github = "## What's Changed\r\n* Stand by @ the dock by @a-b in https://github.com/a/b/pull/1\r\n- **Two** things\r\n\r\n\r\n\
+            ### More\r\nSent by @a\r\n\r\n**Full Changelog**: https://github.com/a/b/compare/v1...v2";
+        assert_eq!(plain(github), "• Stand by @ the dock\n• Two things\n\nMore\nSent by @a");
+        assert_eq!(plain(&"é".repeat(9000)).chars().count(), super::MOST_NOTES);
+    }
 }

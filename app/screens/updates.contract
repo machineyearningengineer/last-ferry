@@ -122,8 +122,6 @@ component Updates:
               time(datetime=found.published, format="date-long", class=Small, color=look.sub, testId="updates-published")
             if found.why != "":
               text(said(found.why), class=Small, color=look.ink, testId="updates-why")
-            if found.notes != "":
-              text(found.notes, class=Small, color=look.ink, white-space="pre-wrap", testId="updates-notes")
         if wrong != "":
           text(wrong, class=Small, color=look.ink, role="alert", testId="updates-wrong")
         column(gap=8):
@@ -140,3 +138,8 @@ component Updates:
           else:
             text("Never checked", class=Small, color=look.sub, testId="updates-never")
         Switch(says="Tell me about new versions", more="Ferry asks GitHub once a day. GitHub sees your internet address.", on=told, flip=setTold, id="updates-told")
+        // Last, because there can be a lot of it.
+        if shown && found.notes != "":
+          column(gap=8):
+            text("What changed", class=Strong, color=look.ink)
+            text(found.notes, class=Small, color=look.ink, white-space="pre-wrap", testId="updates-notes")
