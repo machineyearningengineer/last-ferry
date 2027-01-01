@@ -6,6 +6,7 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "steer" with true
+answer call "unveil" with false
 answer call "staying" with false
 answer call "hug" with false
 answer call "restyle" with true
@@ -983,6 +984,22 @@ test "Privacy explains local reporting without changing the shelf":
   tap "close"
   clock settle
   expect state draft_preview == ""
+
+test "the field you're typing in is the one that's marked":
+  size 390x844
+  tap "other"
+  tap "feedback-open"
+  clock settle
+  tap "feedback-more"
+  clock settle
+  tap "feedback-observed"
+  clock settle
+  expect tree has "feedback-observed-frame-typing"
+  expect tree has "feedback-expected-frame-waits"
+  tap "feedback-expected"
+  clock settle
+  expect tree has "feedback-observed-frame-waits"
+  expect tree has "feedback-expected-frame-typing"
 
 test "saving a reviewed draft keeps cancellation, failures and success distinct":
   size 390x844
@@ -5378,7 +5395,7 @@ test "adding the first tag keeps the editor in place, ready for another":
   clock data
   tap "tags-add"
   expect layout "tag-frame" top == layout "rate-frame" top
-  expect layout "tag-frame" width >= 200
+  expect layout "tag-frame" width <= 128
   answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Horror"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
   type "new-tag" "hor"
   tap "put-Horror"
@@ -5388,7 +5405,7 @@ test "adding the first tag keeps the editor in place, ready for another":
   expect tree has "new-tag"
   expect tree missing "put-Horror"
   expect layout "tag-frame" top == layout "rate-frame" top
-  expect layout "tag-frame" width >= 200
+  expect layout "tag-frame" width <= 128
   type "new-tag" "har"
   expect tree has "put-Harbour"
   answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":3,"chapters":3,"missing":0,"read":0,"cover":"aa","first":"r1","sending":false,"now":null,"usual":"","blurb":"","also":[],"people":[],"tags":["Horror","Harbour"],"makers":[],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
@@ -5764,9 +5781,13 @@ test "a custom tag stays editable after a failed save on a narrow phone":
   clock data
   tap "tags-add"
   expect tree missing "tag-save"
+  expect layout "tag-frame" width <= 128
+  remember layout "tag-frame" as empty
   type "new-tag" "  Harbour  "
   expect tree missing "tag-save"
   type "new-tag" "Winter"
+  clock settle
+  expect layout "tag-frame" width >= layout empty width + 8
   expect name "tag-save" == "Add tag Winter"
   expect layout "tags-done" right <= layout "new-tag" left
   expect layout "tag-save" left >= layout "new-tag" right

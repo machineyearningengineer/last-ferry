@@ -307,7 +307,15 @@ static BOOL press(NSArray<NSString *> *names) {
 static BOOL reading(void) { NSMutableSet *names = [NSMutableSet new]; look(names); return reads(names); }
 /// Turns past the end of a chapter and presses Esc once, while the last turn is still moving. The next chapter must not open in
 /// place of the one that's closing. The walk presses Esc so often that it would never notice.
+static void sail(void);
+/// A view can go away with the keys, as a book does when it closes, and the window is left holding them. The next key has to work.
 static void flick(void) {
+  note(@"nobody has the keys, and Down");
+  [front() makeFirstResponder:nil];
+  key(125, [NSString stringWithFormat:@"%C", (unichar)NSDownArrowFunctionKey]);
+  until(@"the keys were dead", now(), ^{ return (BOOL)(front().firstResponder != front()); }, ^{ sail(); });
+}
+static void sail(void) {
   // The series comes late, so "Read" is pressed before there's anything to read. It has to open all the same.
   atomic_store(&way, LATE);
   until(@"no series to open", now(), ^{ return press(@[@"series-"]); }, ^{

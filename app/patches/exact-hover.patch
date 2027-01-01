@@ -1,0 +1,39 @@
+diff --git a/host/macos/swift/HoverBox.swift b/host/macos/swift/HoverBox.swift
+index 6117d41f5c..632985aae5 100644
+--- a/host/macos/swift/HoverBox.swift
++++ b/host/macos/swift/HoverBox.swift
+@@ -33,7 +33,7 @@ import AppKit
+   let y = reset ? 0 : local.y - CGFloat(border?.top ?? 0)
+   let flags = event.map { macPointerModifiers($0) } ?? 0
+   let buttons = reset ? 0 : hoverButtons(event)
+-  let force = buttons == 0 ? 0 : event?.pressure ?? 0
++  let force = event.map { buttons != 0 && macMouseFields($0) ? $0.pressure : 0 } ?? 0
+   let pressure = buttons == 0 ? 0 : (force > 0 ? min(force, 1) : 0.5)
+   var sample = "\(x),\(y),\(client.x),\(client.y),"
+   sample += "\(pressure),\(buttons),\(flags)"
+diff --git a/host/macos/swift/Input.swift b/host/macos/swift/Input.swift
+index 96883dbeaf..8ab9a703dc 100644
+--- a/host/macos/swift/Input.swift
++++ b/host/macos/swift/Input.swift
+@@ -515,11 +515,20 @@ func macMouseModifiers(_ event: NSEvent) -> Int {
+     | (f.contains(.option) ? 4 : 0) | (f.contains(.command) ? 8 : 0)
+ }
+ 
++// AppKit raises when an event that is not a mouse event is asked for its subtype or pressure.
++// Tracking areas send three of those while the pointer crosses a view.
++func macMouseFields(_ event: NSEvent) -> Bool {
++  switch event.type {
++  case .cursorUpdate, .mouseEntered, .mouseExited, .keyDown, .keyUp, .flagsChanged: return false
++  default: return true
++  }
++}
++
+ // numericPad identifies the key that sent the event. Apple keyboards have no Num Lock state.
+ func macPointerModifiers(_ event: NSEvent, device: Bool = true) -> Int {
+   var flags = macMouseModifiers(event)
+   if macPointerCaps && event.modifierFlags.contains(.capsLock) { flags |= 64 }
+-  if device && event.subtype == .tabletPoint { flags |= 32 }
++  if device && macMouseFields(event) && event.subtype == .tabletPoint { flags |= 32 }
+   return flags
+ }
+ 

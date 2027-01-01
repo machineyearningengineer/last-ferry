@@ -170,6 +170,7 @@ def shots(narrow=False):
         "menu-reader": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:reader-links;wait:500"), "menu-how": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:options;wait:700"),
         # A series' rating and tags, at rest and part of the way through a move.
         "tags-open": ({}, True, local + "press:tags-add;wait:700"), "tags-opening": ({}, True, local + "press:tags-add;wait:80"),
+        "tags-long": ({}, True, local + "press:tags-add;wait:500;type:new-tag:Stories set in the far north in winter;wait:700"),
         "tags-typed": ({}, True, local + "press:tags-add;wait:500;type:new-tag:Winter;wait:300"), "tags-added": ({}, True, local + "press:tags-add;wait:400;type:new-tag:Winter;wait:200;submit:new-tag;wait:900;type:new-tag:By the sea;wait:200;submit:new-tag;wait:900"),
         "tags-held": ({}, True, local + "press:tags-add;wait:400;type:new-tag:Winter;wait:200;submit:new-tag;wait:900;press:tags-done;wait:400;press:tag-Winter;wait:600"),
         "rate-first": ({}, True, local + "press:rate-loved;wait:900"), "rate-moving": ({}, True, local + "press:rate-loved;wait:900;press:rate-no;wait:120"), "rate-moved": ({}, True, local + "press:rate-loved;wait:900;press:rate-no;wait:900"),

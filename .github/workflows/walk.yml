@@ -12,18 +12,32 @@ concurrency: { group: "walk-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   walk:
     runs-on: macos-26
-    timeout-minutes: 60
+    # Building Exact has taken from 18 to 43 minutes here, depending on the machine.
+    timeout-minutes: 120
     env: { CARGO_INCREMENTAL: 0, EXACT: "${{ github.workspace }}/.exact-source" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: expo/exact, ref: 7eaf4ee91f96d12dd542bc40ff4677276d8444f6, path: .exact-source, persist-credentials: false }
+        with: { repository: expo/exact, ref: 2f1ea65cef62f162850061ef1aceac55f07ce857, path: .exact-source, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: cargo build --release --locked -p ferry
-      - run: cargo build --release --locked -p exact-cli --bin exact
+      # Without this, Exact closes the app when the pointer enters some views.
+      - run: git -C .exact-source apply "$PWD/app/patches/exact-hover.patch"
+      # Exact itself, kept until its version, our patch or this file changes.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: exact
+        with:
+          path: .exact-source/target/release/exact
+          key: exact-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/walk.yml', 'app/patches/*') }}
+      - if: steps.exact.outputs.cache-hit != 'true'
+        run: cargo build --release --locked -p exact-cli --bin exact
         working-directory: .exact-source
+      # Never from a pull request, so nobody else's code can leave something behind for main.
+      - if: github.event_name != 'pull_request' && steps.exact.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: .exact-source/target/release/exact, key: "${{ steps.exact.outputs.cache-primary-key }}" }
       # Exact builds the app offline, so everything it may need has to be here first.
       - run: cargo fetch --locked
         working-directory: .exact-source

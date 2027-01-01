@@ -216,7 +216,6 @@ component App:
   derive search_out = mac && screen.width >= 760
   resource pointer = pointedAt(menu == "place" ? `place ${place_at}` : held_id, held_no) as shape Near else empty() when mac && at_pointer
   derive menu_width = min(248, screen.width - 32)
-  derive edges = mac ? "none" : "auto"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
   derive side = beside ? max(16, screen.safeAreaRight) : 16
   // Closed, the camera and clock take a strip down the right.
@@ -2343,14 +2342,14 @@ component App:
           else:
             PaneChoose(here=inside, here_name=(story.title == "" ? called : story.title), going=going, all=views(tallied, ""), kept=views_kept, piles=stacks, people=people, at=at, pick=paneGo)
       for e in stack(nav) key=e.id:
-        // Every page here says itself that it's off while another is in front. Exact turns off whatever loads or changes on a covered
-        // page, and when you come back it turns on only the page and not what's in it, so the whole window stops answering.
-        // Fixed in expo/exact#11739. Once we build with that, this and the gate's check for it can go.
+        // Every page here says itself that it's off while another is in front. Exact once turned off whatever loaded or changed on a
+        // covered page, and when you came back it turned on only the page and not what was in it, so the whole window stopped
+        // answering. That's fixed in expo/exact#11739, but a page that says so itself can't be left off by mistake.
         if e.name == "home" && greeting:
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationBar="none", -exact-safe-area="none", position="absolute", z-index=0, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationBar="none", -exact-safe-area-ignore="container", position="absolute", z-index=0, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg):
             First(step=stage, progress=file_progress, wrong=import_wrong, adding=pending(added), shown=shown, risen=risen, live=live, leaving=landing, covers=boarding.map(s => s.cover ?? "").filter(c => c != "").slice(0, 12), all=onboard, at=at, screen=screen, mac=mac, sharing=!traffic.paused, waiting=(pending(traffic) || pending(sharing_changed)), unknown=failed(traffic), problem=(change_screen == active_screen ? change_wrong : ""), flip=firstSharing, retry=checkSharing, aboard=comeAboard, copy=toCopy, done=land)
         elif e.name == "home":
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(shape == "flow" ? "" : "shelf"), navigationBar="none", -exact-safe-area=edges, position="absolute", z-index=0, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(shape == "flow" ? "" : "shelf"), navigationBar="none", -exact-safe-area-ignore=(mac ? "container" : "none"), position="absolute", z-index=0, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg):
             // Keeps the shelf drawn until a series covers it. It has to come first.
             cover-place(cover="", round="0px", position="absolute", left=0, top=0, width=1, height=1, aria-hidden=true)
             if !search_out && (sought_here || asked != ""):
@@ -2483,7 +2482,7 @@ component App:
             if mac && grabbed != "" && !railing:
               column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
         elif e.name == "series":
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll="chapters", navigationBar="none", -exact-safe-area=edges, position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg, opacity=(whole_page ? 1 : 0), animation=(mac && !reduced && whole_page ? "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "none"), -exact-exit-animation=(mac && !reduced ? "pageOff 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "none")):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll="chapters", navigationBar="none", -exact-safe-area-ignore=(mac ? "container" : "none"), position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg, opacity=(whole_page ? 1 : 0), animation=(mac && !reduced && whole_page ? "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "none"), -exact-exit-animation=(mac && !reduced ? "pageOff 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "none")):
             if !search_out && (sought_here || words != ""):
               SeekBar(value=words, typed=seek, send=keysAway, hint="Chapter, volume or name", says="Find a chapter", close=closeSeek, id="seek")
             else:
@@ -2528,7 +2527,7 @@ component App:
                   else:
                     Editions(tall=0, fills=true, starred=aimed_starred, star=starAimed, all=told, editing=correcting, wrong=correction_error, correcting=pending(amended), edit=editDetails, amend=amendDetails, now=aimed, done=aimed_done, flip=flipDone, behind=behind, upto=finishUpTo, roomy=roomy, busy=pending(left), stays=stays_here, take_off=takeOff, all_of_them=removeOne, keep=keepAll, makers=story.makers, maker=(story.maker ?? ""), open=read, stay=stayWith, talks=true, talk=toDiscussion(aimed, side_says, 0))
         elif e.name == "there":
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=`there-${e.params.at}`, navigationBar="none", -exact-safe-area=edges, position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg, animation=(mac && !reduced ? "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "none"), -exact-exit-animation=(mac && !reduced ? "pageOff 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "none")):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=`there-${e.params.at}`, navigationBar="none", -exact-safe-area-ignore=(mac ? "container" : "none"), position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=look.bg, animation=(mac && !reduced ? "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "none"), -exact-exit-animation=(mac && !reduced ? "pageOff 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both" : "none")):
             if sought_here && !search_out:
               SeekBar(value=seeking, typed=typeSeeking, send=seekThere, hint="Search by title", says="Search this server", close=closeSeek, id="seek-there")
             else:
@@ -2544,7 +2543,7 @@ component App:
             There(heading=e.params.name, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, busy=pending(leaves), onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
         elif e.name != "read":
           // Every sheet. What it shows is on a stage, so going further in never opens a second one.
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(showing == "topics" ? "topics-list" : showing == "discussion" ? "talk-list" : ""), navigationBar="none", -exact-safe-area=(e.name == "details" ? "auto" : "none"), position="absolute", left=0, top=0, bottom=(fills ? 0 : "auto"), width=leaf, background-color=look.bg, keydown=pressed_key, role="group", aria-label=heading, testId=`${showing}-sheet`):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(showing == "topics" ? "topics-list" : showing == "discussion" ? "talk-list" : ""), navigationBar="none", -exact-safe-area-ignore=(e.name == "details" ? "none" : "container"), position="absolute", left=0, top=0, bottom=(fills ? 0 : "auto"), width=leaf, background-color=look.bg, keydown=pressed_key, role="group", aria-label=heading, testId=`${showing}-sheet`):
             Head(says=heading, edge=(20 + gutter), inside=deep, step=stepBack, close=back):
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, code="", retry=false, press=clearChange)
@@ -2735,7 +2734,7 @@ component App:
                       text("You already have everything on it.", color=look.ink, role="status", testId="had-all")
                     Go(says=(link_busy ? "Looking…" : comic_link ? (link_failed ? "Copy and open" : "Open") : (portable_name || shelf_copy) ? "Copy shelf" : "Open"), press=fetchAll, off=(link.trim() == "" || link_busy), id="copy-go")
         else:
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationBar="none", -exact-safe-area="none", position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationBar="none", -exact-safe-area-ignore="container", position="absolute", z-index=1, top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // Going back works the same with the controls put away. Nobody sees this one.
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || chapter_failed:

@@ -1,5 +1,5 @@
 // What you say about a comic: whether you liked it, and your tags. Only you see it.
-use chevron, Drawn from "../look/parts.contract"
+use chevron, Drawn, Hug from "../look/parts.contract"
 use Labelled from "./shapes.contract"
 use Face, Look, Small, Touch from "../look/style.contract"
 
@@ -136,12 +136,13 @@ component Tags:
     set_tag(tag, true)
     held = ""
   view:
-    column(width="100%", flex-direction=(above ? "column-reverse" : "column"), testId="tags", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
-      row(width="100%", column-gap=8, flex-wrap="wrap", align-items="center", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
+    column(width="100%", flex-direction=(above ? "column-reverse" : "column"), testId="tags", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
+      row(width="100%", column-gap=8, flex-wrap="wrap", align-items="center", -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
         children
-        // The same outline all along: a button, then the tag you're typing.
-        row(height=48, flex=(adding ? "1 1 176px" : "0 0 auto"), max-width=240, min-width=0, align-items="center"):
-          row(testId="tag-frame", width=(adding ? "100%" : all.isEmpty() ? "auto" : "40px"), height=40, box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(adding ? look.ink : look.rule), -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)")):
+        // The same outline all along: a button, then the tag you're typing. It's as wide as the words, and grows with them.
+        // Everything in the row starts fast and lands softly together, so the edge keeps up with the letters.
+        row(height=48, flex="0 1 auto", max-width="100%", min-width=0, align-items="center"):
+          row(testId="tag-frame", width=(adding || all.isEmpty() ? "auto" : "40px"), max-width="100%", height=40, box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(adding ? look.ink : look.rule), -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
             button(id="tag-toggle", press=begin, appearance="none", height=48, box-sizing="border-box", flex-shrink=0, display="flex", align-items="center", justify-content="center", gap=8, padding="0 8px", min-width=(all.isEmpty() && !adding ? 80 : 36), aria-label=(adding ? "Stop adding tags" : "Add a tag"), testId=(adding ? "tags-done" : "tags-add")):
               row(width=18, height=18, flex-shrink=0, rotate=(adding ? "45deg" : "0deg"), animation=(reduced || !turned ? "none" : adding ? "turnOn 240ms cubic-bezier(0.45, 0, 0.1, 1) both" : "turnBack 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), aria-hidden=true):
                 svg(viewBox="0 0 20 20", width=18, height=18, color=look.ink):
@@ -149,13 +150,14 @@ component Tags:
               if all.isEmpty() && !adding:
                 text("Tag", class=Face, font-weight=600, color=look.ink, testId="tag-caption")
             if adding:
-              row(flex=1, min-width=0, height=36, align-items="center", testId="tag-editor", animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
-                input(id="tag-entry", value=draft, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0", color=look.ink, class=Small, testId="new-tag")
+              row(flex="0 1 auto", min-width=0, height=36, align-items="center", padding-right=(fresh ? 0 : 8), testId="tag-editor", animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
+                Hug(words=(draft == "" ? "New tag" : draft), least=56, most=(above ? 120 : 240)):
+                  input(id="tag-entry", value=draft, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", outline="none", position="absolute", left=0, top=0, width="100%", height=36, padding="0", color=look.ink, class=Small, testId="new-tag")
                 if fresh:
                   button(press=enter, disabled=asking, appearance="none", min-height=48, min-width=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Add tag ${draft.trim()}`, testId="tag-save", animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
                     text("Add", class=Small, font-weight=600, color=look.ink)
         for t in few key=t:
-          row(height=40, margin="4px 0", max-width="100%", box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(t == held ? look.ink : look.rule), background-color=(t == held ? look.ink : look.bg), testId=(t == held ? `held-${t}` : `pill-${t}`), -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
+          row(height=40, margin="4px 0", max-width="100%", box-sizing="border-box", align-items="center", border-radius=look.pill_corner, border-width=2, border-style="solid", border-color=(t == held ? look.ink : look.rule), background-color=(t == held ? look.ink : look.bg), testId=(t == held ? `held-${t}` : `pill-${t}`), -exact-layout-transition=(reduced ? "none" : "240ms cubic-bezier(0.2, 0.7, 0.1, 1)"), animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
             button(press=hold(t), appearance="none", class=Touch, min-width=0, display="flex", align-items="center", padding-left=12, padding-right=(t == held ? 8 : 12), aria-expanded=(t == held), testId=`tag-${t}`):
               text(t, class=Small, font-weight=600, color=(t == held ? look.bg : look.ink), line-clamp=1)
             if t == held:

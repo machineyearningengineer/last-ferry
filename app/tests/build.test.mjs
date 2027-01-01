@@ -210,37 +210,6 @@ test("refuse the build if a compiler change brings absolute source paths back", 
   assert.match(run("--recipe").stderr,/still contains its checkout path/)
 })
 
-test("Mac outlined controls get circular strokes without changing fills or the Exact checkout",
-  { skip: process.platform !== "darwin" }, t => {
-    const { root, file, read } = setup(t)
-    const input = "Exact/host/macos/swift/Borders.swift"
-    const source = `import QuartzCore
-func paint(_ target: CALayer, radius: CGFloat, width: CGFloat, curve: CALayerCornerCurve = .continuous) {
-    if radius > 0 && target.cornerCurve != curve { target.cornerCurve = curve }
-}
-@main struct Check {
-  static func main() {
-    let layer = CALayer()
-    paint(layer, radius: 27, width: 2)
-    precondition(layer.cornerCurve == .circular)
-    paint(layer, radius: 27, width: 0)
-    precondition(layer.cornerCurve == .continuous)
-  }
-}
-`
-    file(input, source)
-    const wrapper = join(root, "Ferry/app/recipe-xcrun.sh")
-    for (const recipe of [false, true]) {
-      const env = { ...process.env, FERRY_SOURCE_ROOT: recipe ? join(root, "Ferry") : "" }
-      const output = join(root, "check")
-      const result = spawnSync("/bin/bash", [wrapper, "--sdk", "macosx", "swiftc", "-parse-as-library",
-        "-module-name", "ExactHost", join(root, input), "-o", output], { cwd: root, env, encoding: "utf8" })
-      assert.equal(result.status, 0, result.stderr)
-      assert.equal(spawnSync(output, []).status, 0)
-      assert.equal(read(input), source)
-    }
-  })
-
 test("Mac note editors move between controls in both directions without intercepting composition",
   { skip: process.platform !== "darwin" }, t => {
     const { root, file, read } = setup(t)

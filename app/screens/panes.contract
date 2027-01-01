@@ -496,6 +496,6 @@ component SidePlace:
   view:
     if open:
       column(width="100%", padding=16, box-sizing="border-box", animation=(reduced ? "none" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
-        Stub(tall=(tall - 32), id="two-place"):
+        Stub(tall=(tall - 32), on=false, id="two-place"):
           column(width="100%", height=(tall - 32), align-items="center", justify-content="center", padding=24, box-sizing="border-box", border-radius=look.card_corner, border-width=(over ? 4 : 0), border-style="solid", border-color=look.lamp, background-color=look.panel):
             text(says, class=Strong, color=look.ink, text-align="center")

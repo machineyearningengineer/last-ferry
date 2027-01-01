@@ -69,7 +69,7 @@ test "on a phone a place's menu is a stage of the same sheet, and putting one aw
   clock settle
   expect state hidden_parts == []
 TEST
-(cd "$work" && "$exact" test)
+(cd "$work" && "$exact" test --target macos)
 sed 's/derive mac = device.platform == "macos"/derive mac = true/' app.contract > "$work/app.contract"
 sed '/^test "/,$d' app.test.contract > "$work/app.test.contract"
 cat >> "$work/app.test.contract" <<'TEST'
@@ -411,4 +411,4 @@ test "a chapter's details in Contents stay on the sheet":
   expect tree missing "chapter-rail"
 TEST
 cd "$work"
-"$exact" test
+"$exact" test --target macos

@@ -163,7 +163,9 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Stage` | What a sheet shows now. Going further in comes from the right and a step back comes from the left, the way pages do. What was there fades where it stood first, so you never read two things at once. `way` is read once, as it arrives. |
 | `Head` | The top of every sheet: what it is, and a way out. It stays put while the rest scrolls. |
 | `Bend` | One corner of a dashed edge. Only `Stub` and `Lost` need it. It's solid, because a Mac can't dash a shape that follows the theme. |
-| `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
+| `Lit` | Round whatever you're typing in, and nothing else marks it: one solid line, where a field that's waiting has dashes or a thin edge. Every field has one, in place of the blue box a Mac would draw. |
+| `Hug` | A field as wide as what's in it, for a word or two. The words lie under it unseen and give it its width; past `most` it scrolls. Put the input in it, at `position="absolute", left=0, top=0, width="100%"`, and let what's around it glide. |
+| `Stub` | The edge of a ticket, round whatever you fill in: dashes are what's still ahead, and they close into one line while you're typing in it. They're drawings, because a Mac paints a dashed border solid. `Field` and the others already have it. |
 | `NoteField` | A note uses the same paper and edge as a short field. Return adds a line. |
 | `NightNote` | The same on the night, beside somebody’s pictures, whatever theme the rest wears. |
 | `Field` | Somewhere to paste or type one thing. Return does the same as the button under it. |
@@ -313,7 +315,7 @@ Gaps and times are there too, but as a list to pick from. A screen writes the nu
 
 Keep the reading surface and side panels opaque. Use the theme’s panel colour, card corners and a two-point dashed rule for text fields, passwords and notes: a blank line on a ticket, waiting for you to fill it in. A solid rule is something you press. Align adjacent field edges. Return adds a line inside a note. In a search or single-line field, preserve its submit action.
 
-Use the system window controls, our own bar and search, menus, file pickers and text selection. What the keyboard is on wears one ring everywhere, `lamp` inside `night`, drawn by `Steer.swift`. Every key comes from the one table in `app/screens/keys.contract`. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
+Use the system window controls, our own bar and search, menus, file pickers and text selection. What the keyboard is on wears one ring everywhere, `lamp` inside `night`, drawn by `Steer.swift`. A field you’re typing in says so itself: its dashes or its thin edge close into one solid line in `ink`, drawn by `Lit`, and the caret is the colour of the words. Nothing wears the blue box a Mac would draw. Every key comes from the one table in `app/screens/keys.contract`. Let the system handle transparency there. Keep Ferry’s own controls and content legible when transparency or motion is reduced.
 
 ### Two sides of the window
 

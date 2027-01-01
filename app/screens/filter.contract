@@ -1,6 +1,6 @@
 // What you're looking for, as pills. Each one is a few words you could have typed in the search box, and it's written there too.
 use Menu, MenuRow, MenuTear, Near, row_tall from "../look/menu.contract"
-use chevron, Drawn, edge from "../look/parts.contract"
+use chevron, Drawn, edge, Hug, Lit from "../look/parts.contract"
 use Face, Look, Small from "../look/style.contract"
 
 type Term = { key: string, text: string, says: string, not: bool }
@@ -54,9 +54,16 @@ component Filters:
     hide: action
   inject:
     look: Look
+    reduced: bool
   // Naming a tab takes the place of the pills, so nothing under it moves. Going anywhere else puts it away.
   state naming_at = ""
   state name = ""
+  // Typing its name.
+  state here = false
+  action arrive:
+    here = true
+  action leave:
+    here = false
   derive naming = naming_at != "" && naming_at == whole
   action startNaming:
     name = (tab.id != "" ? tab.name : was.id != "" ? was.name : within == "" ? called(it) : `${within}, ${called(it)}`)
@@ -75,8 +82,10 @@ component Filters:
   view:
     if naming:
       row(width="100%", box-sizing="border-box", padding=`0 ${side}px 4px`, gap=16, align-items="center", height=(mac ? 44 : 52), role="group", aria-label="Name this tab", testId="tab-naming"):
-        row(flex=1, min-width=0, max-width=360, height=(mac ? 32 : 40), box-sizing="border-box", padding="0 12px", align-items="center", border-width=edge(look), border-style="solid", border-color=look.rule, border-radius=look.pill_corner, background-color=look.panel):
-          input(id="tab-name", value=name, input=typeName, submit=saveTab, autofocus=true, enterkeyhint="done", placeholder="Name this tab", aria-label="Name of this tab", appearance="none", class=Small, flex=1, min-width=0, height="100%", padding=0, border-width=0, border-radius=0, background-color="transparent", color=look.ink, testId="tab-name")
+        row(flex="0 1 auto", min-width=0, height=(mac ? 32 : 40), position="relative", box-sizing="border-box", padding="0 12px", align-items="center", border-width=edge(look), border-style="solid", border-color=look.rule, border-radius=look.pill_corner, background-color=look.panel, -exact-layout-transition=(reduced ? "none" : "160ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
+          Hug(words=(name == "" ? "Name this tab" : name), least=96, most=320):
+            input(id="tab-name", value=name, input=typeName, submit=saveTab, autofocus=true, enterkeyhint="done", placeholder="Name this tab", aria-label="Name of this tab", appearance="none", outline="none", focus=arrive, blur=leave, class=Small, position="absolute", left=0, top=0, width="100%", height="100%", padding=0, border-width=0, border-radius=0, background-color="transparent", color=look.ink, testId="tab-name")
+          Lit(on=here, round=look.pill_corner, out=edge(look), id="tab-name")
         FilterWord(says="Save", strong=true, off=(name.trim() == "" || asking), mac=mac, press=saveTab, id="tab-save")
         if tab.id != "":
           FilterWord(says="Remove", strong=false, off=asking, mac=mac, press=removeTab, id="tab-remove")

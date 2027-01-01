@@ -27,6 +27,7 @@ import ExactAppModules
     guard heard == nil else { return }
     heard = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
       self?.keyed = event.type == .keyDown
+      if event.type == .keyDown { self?.mend() }
       if event.type == .keyDown, self?.tab(event) == true || self?.typed(event) == true { return nil }
       self?.draw()
       return event
@@ -38,6 +39,11 @@ import ExactAppModules
         MainActor.assumeIsolated { window.map { self?.follow($0) } }
       })
     }
+  }
+  /// A view that had the keys can go away with them, as a book does when it closes, and then the window keeps them to itself
+  /// and nothing answers. The page gets them back before the next one lands.
+  private func mend() {
+    if let window, window.firstResponder === window { window.makeFirstResponder(root(window)) }
   }
   private func follow(_ window: NSWindow) {
     guard window === self.window else { return }
@@ -98,8 +104,10 @@ import ExactAppModules
 
   func draw() {
     guard !looking else { return }
+    // The caret is the colour of what you're typing. A Mac's own is its accent, which isn't one of ours.
+    if let words = window?.firstResponder as? NSTextView, let ink = words.textColor, words.insertionPointColor != ink { words.insertionPointColor = ink }
     guard keyed, let view = on, !paint.line.isEmpty else { return ring.leave() }
-    // An editor has a caret. Exact draws the system's own ring round a button, and this one takes its place.
+    // A field marks itself, with `Lit`. Exact draws the system's own ring round a button, and this one takes its place.
     if view.focusRingType != .none { view.focusRingType = .none }
     let place = view.enclosingScrollView?.documentView ?? view.window?.contentView
     guard let place else { return ring.leave() }

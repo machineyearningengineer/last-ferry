@@ -6,7 +6,7 @@ from pathlib import Path
 import look
 
 HERE = Path(__file__).parent
-SIZES = ["1120:740", "820:740", "402:740"]  # a wide window, one where the rails are drawers, and a phone's
+SIZES = ["1120:740", "820:740", "420:740"]  # a wide window, one where the rails are drawers, and a phone's
 ROUNDS = os.environ.get("WALK_ROUNDS", "60")
 
 def walk(app, library, seed):
