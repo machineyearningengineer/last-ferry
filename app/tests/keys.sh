@@ -21,4 +21,6 @@ swiftc -swift-version 6 -D STREAM_TEST modules/ferry/apple/StreamPages.swift mod
 swiftc -swift-version 6 -parse-as-library modules/ferry/macos/TopBar.swift tests/CheckBar.swift -o "$work/bar"
 "$work/bar"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Hug.swift tests/CheckHug.swift -o "$work/hug"
+swiftc -swift-version 6 -parse-as-library modules/ferry/macos/Haul.swift tests/CheckHaul.swift -o "$work/haul"
+"$work/haul"
 "$work/hug"

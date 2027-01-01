@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix='ferrylab.') as d:
         assert count('going')==count('still')!=count('before'),'the count waits for the strip to stop'
     elif scene=='slow':run('slow',f'press:stream-{b[0]};'+YES+f'wait-for:next:5000;press:next;wait:3000')
     else:
-        run('first',f'press:stream-{b[0]};'+YES+f'wait:2000;press:page-entry;wait:600;type:page-number:7;wait:300;press:page-go;wait:1500' if scene=='place' else f'press:stream-{b[0]};'+YES+f'wait:2000;press:on-1;wait:700;press:on-1;wait:700;press:on-2;wait:1200')
+        run('first',f'press:stream-{b[0]};'+YES+f'wait:2000;press:page-entry;wait:600;type:page-number:7;wait:300;press:page-go;wait:1500' if scene=='place' else f'press:stream-{b[0]};'+YES+f'wait:2000;scroll:strip:700;wait:700;scroll:strip:1400;wait:700;scroll:strip:2100;wait:1200')
         for f in Path(home).rglob('online*.json'):print(f.name,oct(f.stat().st_mode)[-3:],f.read_text()[:400])
         run('again',f'press:stream-{b[0]};'+YES+f'wait:2500')
     print(log)
