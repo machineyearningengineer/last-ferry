@@ -5,6 +5,7 @@ use crate::{
     about::Kind,
     answers::{hex, now, unhex},
     apps::App,
+    chapter::shown,
     given::{Body, answer},
     history::day,
     share::Site,
@@ -105,14 +106,19 @@ fn whole(shelf: &Shelf, book: &str, all: bool) -> R<Option<Said>> {
     Ok(Some((Body::Part(file, 0, now.size as u64), CBZ.into(), Some(name))))
 }
 fn title(series: &Series, work: &Work) -> String {
-    let (series, mut out) = (series.display(), work.label.clone());
-    if out.is_empty() {
-        out.clone_from(&work.title);
-    }
+    let (series, out) = (series.display(), called(work));
+    if out.starts_with(series) { out } else { format!("{series}, {out}") }
+}
+/// A chapter's own name. It says the volume too, because some series start again at 1 in each.
+fn called(work: &Work) -> String {
+    let mut out = if work.label.is_empty() { work.title.clone() } else { work.label.clone() };
     if !work.name.is_empty() && work.name != out {
         let _ = write!(out, ": {}", work.name);
     }
-    if out.starts_with(series) { out } else { format!("{series}, {out}") }
+    if let Some(volume) = work.volume.filter(|_| work.number.is_some() && out.starts_with("Chapter ")) {
+        out = format!("Volume {}, {out}", shown(volume));
+    }
+    out
 }
 
 /// One page of the catalogue.
