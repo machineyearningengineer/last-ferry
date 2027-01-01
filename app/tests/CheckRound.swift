@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 @main struct CheckRound {
   static func main() async {
@@ -14,6 +15,9 @@ import Foundation
     let began = ContinuousClock.now
     let all = await Round.go(within: .seconds(1)) { name, _ in name == "coming" ? #"{"coming":[{"paused":false}]}"# : "{}" }
     precondition(!all && ContinuousClock.now - began < .seconds(3))
+    let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+    _ = await Round.go(within: .zero) { name, _ in asked.withLock { $0.append(name) }; return "{}" }
+    precondition(asked.withLock { $0.prefix(2) } == ["look", "sync"], "what's new in the folder is seen before the others are told")
     precondition(Round.most < .seconds(30))
     print("The moment a phone is given is used and given back")
   }

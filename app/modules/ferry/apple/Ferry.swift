@@ -71,7 +71,7 @@ final class FerryModule: ExactModule {
   private static func patiently(_ name: String, _ work: @escaping @Sendable () async throws -> String) async throws -> String {
     try await Patience.wait(name, limit: Patience.limit(name), late: { NotificationCenter.default.post(name: .ferryImported, object: nil) }, work)
   }
-  func round(context: CallContext) async throws -> Bool {
+  func round(context: CallContext, args: LocalFerry_RoundArgs) async throws -> Bool {
     _ = try await open()
     await Opened.shared.finish()
     return await Round.go { name, told in await Self.say { ferry_ask(name, told) } }

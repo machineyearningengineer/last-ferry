@@ -18,6 +18,8 @@ enum Round {
   /// Says whether everything had arrived. If not, the system is asked for another go.
   static func go(within most: Duration = Round.most, ask: @Sendable (String, String) async -> String) async -> Bool {
     let began = ContinuousClock.now
+    // Something may have been put in the folder from outside, and the others only hear of what this phone has seen.
+    _ = await ask("look", "{}")
     _ = await ask("sync", #"{"shelves":true}"#)
     while !Task.isCancelled {
       let busy = moving(coming: await ask("coming", "{}"), state: await ask("state", "{}"))
