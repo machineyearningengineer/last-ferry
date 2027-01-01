@@ -18,6 +18,9 @@ members App:
       if !near_fresh:
         near_fresh = true
         read_on = read_on + 1
+    // Going by panels is too, and the sign needn't say so each time.
+    elif n.percent > 100:
+      read_on = read_on + 1
   task near_done when near_fresh && !near_over key=near_told:
     after(1900, nearDone)
   action nearDone:
@@ -48,6 +51,8 @@ members App:
       if !two_near_fresh:
         two_near_fresh = true
         read_on = read_on + 1
+    elif n.percent > 100:
+      read_on = read_on + 1
   task two_near_done when two_near_fresh && !two_near_over key=two_near_told:
     after(1900, twoNearDone)
   action twoNearDone:

@@ -6187,6 +6187,8 @@ test "A series you've started on a server says where you are and goes on from th
   clock settle
   clock data
   expect state away == "s1.a"
+  // Its place on the shelf is kept under this name.
+  expect state away_title == "Night Garden"
   expect text "start-online" == "Continue Chapter 2, page 7"
   expect text "read" == "1 of 3 read"
   expect name "stream-b1" == "Chapter 1, read"

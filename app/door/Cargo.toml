@@ -1,6 +1,6 @@
 [package]
 name = "ferry-door"
-description = "The way from a phone app into the engine. Three functions, and nothing clever"
+description = "The way from a phone app into the engine. Four functions, and nothing clever"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 ferry-engine = { path = "../../engine" }
+ferry-panels = { path = "../../core/panels" }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 # The only place that may use `unsafe`, because Swift and Kotlin hand over bare pointers.

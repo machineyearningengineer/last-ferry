@@ -22,9 +22,12 @@ private final class Zoom: NSScrollView {
   var felt: (Bool) -> Void = { _ in }
   var twice: (NSPoint) -> Void = { _ in }
   var near: Bool { magnification > 1.01 }
+  /// Going by panels, a swipe goes to the next one. Says no if it isn't.
+  var flicked: (NSEvent) -> Bool = { _ in false }
   private var resting: Task<Void, Never>?
   override func scrollWheel(with event: NSEvent) {
     if event.modifierFlags.contains(.command) { return roll(event) }
+    if flicked(event) { return }
     if near { super.scrollWheel(with: event) } else { swiped(event) }
   }
   private func roll(_ event: NSEvent) {
@@ -63,6 +66,9 @@ final class Stage: NSView {
   /// How close you are now, out of a hundred, and whether to say so.
   var neared: (Int, Bool) -> Void = { _, _ in }
   var told = 0
+  /// Going by panels, and how close the one you're at is.
+  var panels = Panels(), panelNear: CGFloat = 1
+  private var flick: CGFloat?
 
   /// The one that keys go to.
   static weak var front: Stage?
@@ -115,12 +121,14 @@ final class Stage: NSView {
     clip.drawsBackground = false
     zoom.documentView = table
     zoom.swiped = { [weak self] in self?.swiped($0) }
+    zoom.flicked = { [weak self] in self?.flicked($0) ?? false }
     zoom.twice = { [weak self] in self?.magnify($0) }
     zoom.felt = { [weak self] over in
       guard let self else { return }
-      if over, zoom.near, Near.rest(zoom.magnification) == 1 { _ = unzoom() } else { tell(zoom.magnification) }
+      if over, pinchedOut() || zoom.near && Near.rest(zoom.magnification) == 1 { _ = unzoom() } else { tell(zoom.magnification) }
     }
     addSubview(zoom)
+    pages.found = { [weak self] in self?.learned($0) }
     pages.shaped = { [weak self] in _ = self?.pairUp() }
   }
   required init?(coder: NSCoder) { nil }
@@ -138,7 +146,7 @@ final class Stage: NSView {
     rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
     rows = pairing.open(rows, shift: look.shift)
     guard !rows.isEmpty else { return }
-    (pages.base, pages.trims) = (look.base, look.trim)
+    (pages.base, pages.trims, pages.rtl) = (look.base, look.trim, look.rtl)
     leaves = made()
     turn(to: leaf(with: at), animated: false)
     opened(self)
@@ -151,10 +159,15 @@ final class Stage: NSView {
     zoom.near ? nil : open
   }
   /// The same, however close you are.
-  private var open: Spread? {
-    guard leaves.indices.contains(here), case .pages(let slots) = leaves[here].kind else { return nil }
+  private var open: Spread? { spread(at: here) }
+  func spread(at index: Int) -> Spread? {
+    guard leaves.indices.contains(index), case .pages(let slots) = leaves[index].kind else { return nil }
     return Spread(slots: pages.trimmed(slots), leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
   }
+  var leafHere: Int { here }
+  var leafStep: Int { 1 }
+  var nearness: CGFloat { zoom.magnification }
+  func hands() {}
   var there: Bool { window != nil && !isHiddenOrHasHiddenAncestor }
   private var paper: CGColor { CGColor(gray: look.paper == "white" ? 1 : 0, alpha: 1) }
 
@@ -167,6 +180,7 @@ final class Stage: NSView {
     shown?.frame = table.bounds
     // A page that was half way in when the window changed starts from its own place again.
     coming?.frame.size = table.bounds.size
+    arrive(coming?.index ?? here, animated: false)
   }
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
@@ -189,11 +203,13 @@ final class Stage: NSView {
 
   func turn(to index: Int, animated: Bool) {
     guard !leaves.isEmpty else { return }
-    fit()
+    // From one panel to the next, the page turns while you're on your way there.
+    let passing = panels.on && animated
+    if !passing { fit() }
     let index = min(max(0, index), leaves.count - 1)
     guard animated, index != here, shown != nil, let next = make(index) else {
       // At the very first or last leaf there's nowhere to go.
-      if animated { return }
+      if animated { return panels.way = 1 }
       close()
       shown = make(index)
       here = index
@@ -201,7 +217,8 @@ final class Stage: NSView {
     }
     let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     coming = next
-    if look.turn == "none" { return land(index) }
+    if look.turn == "none" || passing && still { return land(index) }
+    if passing { arrive(index, animated: true) }
     if look.turn == "fade" || still {
       next.alphaValue = 0
       move({ next.animator().alphaValue = 1 }) { self.land(index) }
@@ -234,15 +251,15 @@ final class Stage: NSView {
     shown?.removeFromSuperview()
     (shown, coming, here, busy) = (next, nil, index, false)
     (next.frame, next.alphaValue) = (table.bounds, 1)
-    settled()
+    settled(animated: look.turn != "none")
     let more = waiting
     waiting = 0
-    if more != 0 { turn(to: here + more, animated: false) }
+    if more != 0 { if panels.on { skip(more) } else { turn(to: here + more, animated: false) } }
   }
   /// Somebody pressing quickly is never held up. What they pressed while a page was turning happens at once afterwards.
   func step(_ by: Int) {
-    fit()
-    if busy { waiting += by } else if pull == nil { turn(to: here + by, animated: true) }
+    if !panels.on { fit() }
+    if busy { waiting += by } else if pull == nil, !pass(by) { turn(to: here + by, animated: true) }
   }
   /// An online chapter only knows each page's shape when it arrives, so the pages after it may pair up another way. What's in
   /// front of you stays, unless it's two pages that can't share. Says whether the screen changed.
@@ -263,7 +280,7 @@ final class Stage: NSView {
     ahead()
     return false
   }
-  private func settled() {
+  private func settled(animated: Bool = false) {
     if late {
       // Coming back to a pair that can't stay together, you see its second page first.
       let numbers = leaves[here].pages
@@ -272,6 +289,7 @@ final class Stage: NSView {
       if pairUp() { return }
     }
     if case .beyond(let way) = leaves[here].kind { return beyond(way) }
+    arrive(here, animated: animated)
     let numbers = leaves[here].pages
     if let first = numbers.min(), let last = numbers.max() {
       at = first
@@ -285,6 +303,18 @@ final class Stage: NSView {
     pages.around(leaves, here..<here + 1) { [weak self] in self?.here == place && self?.generation == mine }
   }
 
+  /// One swipe is one panel, however far it goes.
+  private func flicked(_ event: NSEvent) -> Bool {
+    guard panels.on, !loose else { return false }
+    if event.phase == .began { flick = 0 }
+    guard event.momentumPhase.isEmpty, let far = flick, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return true }
+    flick = far + event.scrollingDeltaX
+    if let now = flick, abs(now) > 30 {
+      flick = nil
+      step((now < 0) == look.rtl ? -1 : 1)
+    }
+    return true
+  }
   /* Two fingers. The page follows them, and lets go when they do. */
   private func swiped(_ event: NSEvent) {
     // What's left of a push after the fingers have gone.
@@ -363,7 +393,7 @@ final class Stage: NSView {
     let to = event.locationInWindow
     guard hypot(to.x - from.x, to.y - from.y) < 5 else { return }
     if event.modifierFlags.contains(.control) { return ask(table.convert(to, from: nil).x) }
-    let point = convert(to, from: nil), side = zoom.near ? 0 : zone(point.x)
+    let point = convert(to, from: nil), side = zoom.near && !panels.on ? 0 : zone(point.x)
     let second = once && event.clickCount == 2
     once = false
     if side != 0 { return step(look.rtl ? -side : side) }
@@ -375,7 +405,9 @@ final class Stage: NSView {
     once = true
     middle("")
   }
-  private func magnify(_ point: NSPoint) {
+  private func magnify(_ point: NSPoint, first: Bool = false) {
+    if enter(at: first ? nil : point) { return }
+    if unzoom() { return }
     let closer = spread?.closer(in: table.bounds) ?? (by: 1, middle: nil)
     near(closer.by, NSPoint(x: closer.middle ?? point.x, y: point.y))
   }
@@ -430,7 +462,7 @@ final class Stage: NSView {
   }
   /// Moves around a page you've zoomed in on, most of a screen at a time. Says no once there's no more of it that way.
   func pan(_ x: CGFloat, _ y: CGFloat) -> Bool {
-    guard zoom.near else { return false }
+    guard zoom.near, !panels.on else { return false }
     let clip = zoom.contentView, at = clip.bounds
     let to = clip.constrainBoundsRect(at.offsetBy(dx: x * at.width * 0.6, dy: y * at.height * 0.6)).origin
     guard hypot(to.x - at.minX, to.y - at.minY) > 1 else { return false }
@@ -440,7 +472,8 @@ final class Stage: NSView {
   }
   func unzoom() -> Bool {
     // Or it's only just on its way in.
-    guard zoom.near || told > 100 else { return false }
+    let left = panels.leave()
+    guard zoom.near || told > 100 else { return left }
     let clip = zoom.contentView.bounds
     near(1, NSPoint(x: clip.midX, y: clip.midY))
     return true
@@ -452,7 +485,7 @@ final class Stage: NSView {
     near(Near.stop(CGFloat(told) / 100, closer: on, Near.book), NSPoint(x: clip.midX, y: clip.midY))
   }
   /// As close as a double click goes, in the middle.
-  func closest() { magnify(NSPoint(x: table.bounds.midX, y: table.bounds.midY)) }
+  func closest() { magnify(NSPoint(x: table.bounds.midX, y: table.bounds.midY), first: true) }
   /// Moves to a part of a page and fills the screen with it. `part` is from 0 to 1 of the whole drawing, across and down from
   /// its top left. Says no if that page isn't on the screen. The next turn puts the page back as it fits.
   func look(at page: Int, _ part: CGRect, animated: Bool) -> Bool {
@@ -461,5 +494,8 @@ final class Stage: NSView {
     tell(to.near, aloud: false)
     go(to, animated: animated)
     return true
+  }
+  func announce(_ says: String) {
+    NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [.announcement: says, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
   }
 }

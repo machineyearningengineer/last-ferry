@@ -468,6 +468,7 @@ name = "ferry-door"
 version = "0.1.0"
 dependencies = [
  "ferry-engine",
+ "ferry-panels",
  "serde_json",
 ]
 

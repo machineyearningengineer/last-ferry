@@ -17,6 +17,13 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   /// How close you are now, out of a hundred, and whether to say so.
   var neared: (Int, Bool) -> Void = { _, _ in }
   var told = 0
+  /// Going by panels, and how close the one you're at is.
+  var panels = Panels(), panelNear: CGFloat = 1
+  private lazy var flicks = [UISwipeGestureRecognizer.Direction.left, .right].map { way in
+    let flick = UISwipeGestureRecognizer(target: self, action: #selector(flicked))
+    (flick.direction, flick.isEnabled) = (way, false)
+    return flick
+  }
 
   /// The one that keys go to.
   static weak var front: Stage?
@@ -49,6 +56,8 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     zoom.showsHorizontalScrollIndicator = false
     zoom.contentInsetAdjustmentBehavior = .never
     addSubview(zoom)
+    flicks.forEach(zoom.addGestureRecognizer)
+    pages.found = { [weak self] in self?.learned($0) }
     for tap in [once, long] {
       tap.delegate = self
       zoom.addGestureRecognizer(tap)
@@ -67,7 +76,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     close()
     let rows = (try? JSONDecoder().decode([[Page]].self, from: Data(look.rows.utf8))) ?? []
     guard !rows.isEmpty else { return }
-    (pages.base, pages.trims) = (look.base, look.trim)
+    (pages.base, pages.trims, pages.rtl) = (look.base, look.trim, look.rtl)
     leaves = Leaf.all(rows, wide: look.wide, sides: look.sides, rtl: look.rtl, before: look.before, after: look.after)
     let spine: UIPageViewController.SpineLocation = look.sides ? .mid : look.rtl ? .max : .min
     let curl = look.turn == "curl"
@@ -92,14 +101,19 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     zoom.zoomScale == 1 ? shown : nil
   }
   /// The same, however close you are.
-  private var shown: Spread? {
-    guard !leaves.isEmpty else { return nil }
-    let slots = leaves[here..<min(leaves.count, here + (look.sides ? 2 : 1))].flatMap { leaf -> [Leaf.Slot] in
+  private var shown: Spread? { spread(at: here) }
+  func spread(at index: Int) -> Spread? {
+    guard leaves.indices.contains(index) else { return nil }
+    let slots = leaves[index..<min(leaves.count, index + leafStep)].flatMap { leaf -> [Leaf.Slot] in
       if case .pages(let slots) = leaf.kind { return slots }
       return []
     }
     return slots.isEmpty ? nil : Spread(slots: pages.trimmed(look.sides && look.rtl ? slots.reversed() : slots), leaves: leaves, rtl: look.rtl, light: look.paper == "white", base: look.base)
   }
+  var leafHere: Int { here }
+  /// With two sides, a turn is two leaves.
+  var leafStep: Int { look.sides ? 2 : 1 }
+  var nearness: CGFloat { zoom.zoomScale }
   var there: Bool { window != nil }
   private var paper: UIColor { look.paper == "white" ? .white : .black }
   /// UIKit wants to know which screen a book is on.
@@ -123,6 +137,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     zoom.frame = bounds
     zoom.contentSize = bounds.size
     book?.view.frame = zoom.bounds
+    arrive(here, animated: false)
   }
 
   private func make(_ index: Int) -> UIViewController? {
@@ -137,9 +152,12 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   /// Goes to a leaf. With two sides, that's the pair it's in.
   func turn(to index: Int, animated: Bool) {
     guard let book, !leaves.isEmpty else { return }
-    fit()
-    let step = look.sides ? 2 : 1
+    let step = leafStep
     let first = min(max(0, index), leaves.count - 1) / step * step
+    // From one panel to the next, the page turns while you're on your way there.
+    let passing = panels.on && animated
+    if passing, first == here { return panels.way = 1 }
+    if !passing { fit() }
     let pair = (first..<first + step).compactMap(make)
     let forward = first >= here
     let still = UIAccessibility.isReduceMotionEnabled
@@ -149,15 +167,16 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     let settle = { [weak self] in
       guard let self else { return }
       self.busy = false
-      self.settled()
+      self.settled(animated: animated && self.look.turn != "none")
       let more = self.waiting
       self.waiting = 0
-      if more != 0 { self.turn(to: self.here + more * step, animated: false) }
+      if more != 0 { if self.panels.on { self.skip(more) } else { self.turn(to: self.here + more * step, animated: false) } }
     }
     busy = true
-    if animated, look.turn == "fade" || (still && look.turn != "none") {
+    if passing, !still, look.turn != "none" { arrive(first, animated: true) }
+    if animated, look.turn == "fade" || (still && look.turn != "none"), !(passing && still) {
       UIView.transition(with: book.view, duration: Move.dock.time, options: .transitionCrossDissolve, animations: { set(false) {} }, completion: { _ in settle() })
-    } else if animated, look.turn != "none" {
+    } else if animated, look.turn != "none", !(passing && still) {
       set(true, settle)
     } else {
       set(false) {}
@@ -166,14 +185,15 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   /// Somebody tapping quickly is never held up. What they tapped while a page was turning happens at once afterwards.
   func step(_ by: Int) {
-    if busy { waiting += by } else { turn(to: here + by * (look.sides ? 2 : 1), animated: true) }
+    if busy { waiting += by } else if !pass(by) { turn(to: here + by * leafStep, animated: true) }
   }
   func pageViewController(_: UIPageViewController, didFinishAnimating _: Bool, previousViewControllers _: [UIViewController], transitionCompleted done: Bool) {
-    if done { settled() }
+    if done { settled(animated: true) }
   }
-  private func settled() {
-    let shown = (here..<min(leaves.count, here + (look.sides ? 2 : 1)))
+  private func settled(animated: Bool = false) {
+    let shown = (here..<min(leaves.count, here + leafStep))
     if case .beyond(let way) = leaves[here].kind { return beyond(way) }
+    arrive(here, animated: animated)
     let numbers = shown.flatMap { leaves[$0].pages }
     if let first = numbers.min(), let last = numbers.max() {
       at = first
@@ -191,7 +211,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   @objc private func tapped() {
     come()
-    let at = once.location(in: self), now = ProcessInfo.processInfo.systemUptime, side = zoom.zoomScale > 1.01 ? 0 : zone(at.x)
+    let at = once.location(in: self), now = ProcessInfo.processInfo.systemUptime, side = zoom.zoomScale > 1.01 && !panels.on ? 0 : zone(at.x)
     let before = first
     first = nil
     if side != 0 { return step(look.rtl ? -side : side) }
@@ -203,8 +223,12 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     first = (at, now)
     middle("")
   }
+  @objc private func flicked(_ flick: UISwipeGestureRecognizer) {
+    come()
+    step((flick.direction == .left) == look.rtl ? -1 : 1)
+  }
   private func magnify() {
-    if unzoom() { return }
+    if enter(at: once.location(in: self)) || unzoom() { return }
     let closer = spread?.closer(in: bounds) ?? (by: Near.twice, middle: nil), point = once.location(in: book?.view)
     near(closer.by, CGPoint(x: closer.middle ?? point.x, y: point.y))
   }
@@ -224,16 +248,21 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   }
   func viewForZooming(in _: UIScrollView) -> UIView? { book?.view }
   func scrollViewDidZoom(_: UIScrollView) {
-    let near = zoom.zoomScale > 1.01
     // Fingers are on it. What moves by itself has already said where it's going.
     if zoom.pinchGestureRecognizer?.state == .changed { tell(zoom.zoomScale) }
-    zoom.isScrollEnabled = near
-    for g in book?.gestureRecognizers ?? [] where !(g is UITapGestureRecognizer) { g.isEnabled = !near }
-    for case let inside as UIScrollView in book?.view.subviews ?? [] { inside.isScrollEnabled = !near }
+    hands()
+  }
+  /// What a finger moves: the page that turns, the part of it you see, or the story, one panel for each swipe.
+  func hands() {
+    let near = zoom.zoomScale > 1.01, turns = !near && !panels.on
+    zoom.isScrollEnabled = near && (!panels.on || loose)
+    for flick in flicks { flick.isEnabled = panels.on && !zoom.isScrollEnabled }
+    for g in book?.gestureRecognizers ?? [] where !(g is UITapGestureRecognizer) { g.isEnabled = turns }
+    for case let inside as UIScrollView in book?.view.subviews ?? [] { inside.isScrollEnabled = turns }
   }
 
   func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale near: CGFloat) {
-    if near != 1, Near.rest(near) == 1 { _ = unzoom() } else { tell(near) }
+    if pinchedOut() || near != 1 && Near.rest(near) == 1 { _ = unzoom() } else { tell(near) }
   }
 
   override var canBecomeFirstResponder: Bool { true }
@@ -265,7 +294,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   func read(_ by: Int) { if !pan(0, CGFloat(by)) { step(by) } }
   /// Moves around a page you've zoomed in on. Says no once there's no more of it that way.
   func pan(_ x: CGFloat, _ y: CGFloat) -> Bool {
-    guard zoom.zoomScale > 1.01 else { return false }
+    guard zoom.zoomScale > 1.01, !panels.on else { return false }
     let at = zoom.contentOffset, room = CGSize(width: zoom.contentSize.width - bounds.width, height: zoom.contentSize.height - bounds.height)
     let to = CGPoint(x: min(max(0, at.x + x * bounds.width * 0.6), max(0, room.width)), y: min(max(0, at.y + y * bounds.height * 0.6), max(0, room.height)))
     guard hypot(to.x - at.x, to.y - at.y) > 1 else { return false }
@@ -273,7 +302,9 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     return true
   }
   func unzoom() -> Bool {
-    guard zoom.zoomScale > 1.001 else { return false }
+    let left = panels.leave()
+    hands()
+    guard zoom.zoomScale > 1.001 else { return left }
     zoom.setZoomScale(1, animated: !UIAccessibility.isReduceMotionEnabled)
     tell(1)
     return true
@@ -281,16 +312,26 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   private var centre: CGPoint { CGPoint(x: (zoom.contentOffset.x + bounds.midX) / zoom.zoomScale, y: (zoom.contentOffset.y + bounds.midY) / zoom.zoomScale) }
   /// To the next stop that way. The middle of what you're looking at stays there.
   func closer(_ on: Bool) { near(Near.stop(CGFloat(told) / 100, closer: on, Near.book), centre) }
-  func closest() { near(spread?.closer(in: bounds).by ?? Near.twice, centre) }
+  func closest() {
+    if enter(at: nil) { return }
+    near(spread?.closer(in: bounds).by ?? Near.twice, centre)
+  }
   /// Moves to a part of a page and fills the screen with it. `part` is from 0 to 1 of the whole drawing, across and down from
   /// its top left. Says no if that page isn't on the screen. The next turn puts the page back as it fits.
   func look(at page: Int, _ part: CGRect, animated: Bool) -> Bool {
     guard !busy, let place = shown?.place(of: page, part, in: bounds) else { return false }
-    let (by, seen) = Near.look(at: place, in: bounds.size)
-    zoom.zoom(to: seen, animated: animated && !UIAccessibility.isReduceMotionEnabled)
-    tell(by, aloud: false)
+    let to = Near.look(at: place, in: bounds.size)
+    go(to, animated: animated)
+    tell(to.near, aloud: false)
     return true
   }
+  func go(_ to: (near: CGFloat, seen: CGRect), animated: Bool) {
+    guard animated, !UIAccessibility.isReduceMotionEnabled else { return zoom.zoom(to: to.seen, animated: false) }
+    let (time, a, b, c, d) = (Move.cross.time, Move.cross.a, Move.cross.b, Move.cross.c, Move.cross.d)
+    let move = UIViewPropertyAnimator(duration: time, controlPoint1: CGPoint(x: CGFloat(a), y: CGFloat(b)), controlPoint2: CGPoint(x: CGFloat(c), y: CGFloat(d))) { [zoom] in zoom.zoom(to: to.seen, animated: false) }
+    move.startAnimation()
+  }
+  func announce(_ says: String) { UIAccessibility.post(notification: .announcement, argument: says) }
   override func accessibilityScroll(_ way: UIAccessibilityScrollDirection) -> Bool {
     switch way {
     case .left, .next: step(look.rtl && way == .left ? -1 : 1)
