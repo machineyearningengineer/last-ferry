@@ -70,6 +70,8 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |
+| A file over 4 GB is refused, and so is one that unpacks to more than 8 GB | No comic is that big. Bigger files use a second way of writing down where things are (ZIP64), and everything here that reads, mends or writes a comic would have to learn it |
+| The app unpacks a page of over 32 million dots at half its size | It’s still sharper than any screen that shows a whole page. A page scanned at 600 dots an inch is under that, and is shown dot for dot |
 | Read comics inside their CBZ | Unpacking 300 GB would need another 300 GB. Sharing and checking never change your files |
 | Leave 2 GB free, and refuse before starting | A full disk halfway through is the worst time to find out |
 | Sharing is on by default, for things you’ve kept | It’s what keeps everything alive. Explain it at first run with a switch. Private items stay private. Habit and shutdown trials do not delay this default. Strangers must never see a home address. No new stranger access until Owen reviews the measurements. It goes to people you invited, or to anybody if you make the shelf public. **Not built yet:** today nothing is shared until you run `ferry share` |

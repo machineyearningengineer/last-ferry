@@ -99,7 +99,9 @@ struct Leaf {
   private var coming: [String: Task<CGImage?, Never>] = [:]
   /// An online page came, and now its shape is known.
   var shaped: () -> Void = {}
-  init() { ready.countLimit = 12 }
+  /// The unpacked pages kept. Ordinary ones all fit, and only a few enormous scans do.
+  nonisolated static let room = 384 << 20
+  init() { (ready.countLimit, ready.totalCostLimit) = (12, Self.room) }
 
   /// What's kept on each page. Every leaf that's on the screen hears when it changes.
   private(set) var marks: [PageMark] = []
@@ -163,7 +165,7 @@ struct Leaf {
     coming[print] = nil
     if let image {
       lost.remove(print)
-      ready.setObject(image, forKey: print as NSString)
+      ready.setObject(image, forKey: print as NSString, cost: image.bytesPerRow * image.height)
       if Shapes.shared.add(print, wide: image.width, tall: image.height) { shaped() }
     }
     return image
@@ -189,12 +191,28 @@ struct Leaf {
     await Prints.shared.get("\(base)/f/\(print)", most: 360)?.image
   }
   func soon(_ prints: [String]) { for print in prints where now(print) == nil { Task { _ = await get(print) } } }
+  /// What's worth having ready: what's on the screen, then what's next, then what you've just left, for as long as they all
+  /// fit in `room`.
+  nonisolated static func near(_ leaves: [Leaf], _ here: Range<Int>) -> [String] {
+    let last = min(leaves.count, here.lowerBound + 6), next = min(last, here.upperBound + 2)
+    let order = [here, here.upperBound..<next, max(0, here.lowerBound - 2)..<here.lowerBound, next..<max(next, last)]
+    var held = 0.0, all: [String] = []
+    for i in order.joined() {
+      guard case .pages(let slots) = leaves[i].kind else { continue }
+      for page in slots.compactMap(\.page) where page.opens {
+        held += min(page.wide * page.tall, Double(Dots.full)) * 4
+        guard here.contains(i) || held <= Double(room) else { return all }
+        all.append(page.print)
+      }
+    }
+    return all
+  }
   /// Gets what's near the leaves you're on ready. A server's pages only come a few ahead, and after the ones on the screen,
   /// because each is a question to somebody else's computer. `still` says whether you're on the same ones.
   func around(_ leaves: [Leaf], _ here: Range<Int>, still: @escaping () -> Bool) {
     let shown = leaves[here].flatMap(\.prints)
     guard shown.contains(where: StreamPages.online) else {
-      return soon(leaves[max(0, here.lowerBound - 2)..<min(leaves.count, here.lowerBound + 6)].flatMap(\.prints))
+      return soon(Self.near(leaves, here))
     }
     let next = leaves[here.upperBound..<min(leaves.count, here.upperBound + 2 * here.count)].flatMap(\.prints)
     Task {

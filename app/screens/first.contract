@@ -106,12 +106,14 @@ component AddMenu:
     toCopy: action
     openLink: action
     toList: action
+    toUnread: action
+    unread: number
   inject:
     mac: bool
   view:
-    Menu(says="Add to shelf", wide=wide, tall=(25 + 7 * row_tall(mac)), id="shelf-menu"):
+    Menu(says="Add to shelf", wide=wide, tall=(25 + (unread > 0 ? 8 : 7) * row_tall(mac)), id="shelf-menu"):
       column(padding=8):
-        Ways(add=add, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
+        Ways(add=add, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList, toUnread=toUnread, unread=unread)
 
 component Ways:
   props:
@@ -122,6 +124,8 @@ component Ways:
     toCopy: action
     openLink: action
     toList: action
+    toUnread: action
+    unread: number
   view:
     column(width="100%"):
       MenuRow(id="add", says="From this device", icon="icon.folder", picked="", off=false, run=add)
@@ -132,3 +136,5 @@ component Ways:
       MenuRow(id="copy-shelf", says="Copy a shelf", icon="icon.copies", picked="", off=false, run=toCopy)
       MenuRow(id="copy", says="Open a link", icon="icon.link", picked="", off=false, run=openLink)
       MenuRow(id="pile-open", says="Open a list", icon="icon.list", picked="", off=false, run=toList)
+      if unread > 0:
+        MenuRow(id="unread-open", says=(unread == 1 ? "Couldn’t read a file" : `Couldn’t read ${unread} files`), icon="icon.info", picked="", off=false, run=toUnread)

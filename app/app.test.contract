@@ -39,6 +39,7 @@ answer call "mark" with [5]
 answer call "starred" with []
 answer call "writtenIn" with {"release":"r2","raw":"[]","all":[]}
 answer call "jottings" with {"items":[],"next":""}
+answer call "unread" with []
 answer call "notebook" with {"name":"","why":""}
 answer call "chooseNotebook" with true
 answer call "stopNotebook" with true
@@ -2596,6 +2597,21 @@ test "what you removed waits for you, and deleting it now asks first":
   clock data
   expect state sure == false
   expect tree has "none-removed"
+
+test "a comic that can't be read says why where you add more":
+  answer call "unread" with [{"file":"Huge.cbz","name":"Huge.cbz","why":"It unpacks to far more than a comic holds","more":0},{"file":"Torn.cbz","name":"Torn.cbz","why":"Page 3.jpg: damaged","more":2}]
+  size 466x678
+  clock data
+  tap "new"
+  clock data
+  clock settle
+  expect name "unread-open" == "Couldn’t read 2 files"
+  tap "unread-open"
+  clock settle
+  clock data
+  expect tree has "unread"
+  expect text "unread-Huge.cbz" == "It unpacks to far more than a comic holds"
+  expect text "unread-Torn.cbz" == "Page 3.jpg: damaged, and 2 more"
 
 test "you can keep a series private, and it says what went with it":
   size 466x678

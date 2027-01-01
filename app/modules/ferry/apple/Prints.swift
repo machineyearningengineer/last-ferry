@@ -2,22 +2,51 @@ import Foundation
 import CoreGraphics
 import ImageIO
 
+/// How much of a picture is unpacked. A small file can hold a picture that fills a phone's memory.
+nonisolated enum Dots {
+  /// A page scanned at 600 dots an inch fits. Anything bigger is unpacked at just under half its size, which a JPEG
+  /// or PNG can do without unpacking the whole of it first.
+  static let full = 32_000_000
+  /// The engine refuses a comic's page past this, and so do we when a page comes from a server.
+  static let most = 100_000_000
+  /// Only the header is read. It's opened apart from the picture, because ImageIO puts off unpacking one whose header was
+  /// already looked at until it's drawn.
+  static func of(_ data: Data) -> (wide: Int, tall: Int)? {
+    guard let file = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary), let info = CGImageSourceCopyPropertiesAtIndex(file, 0, nil) as? [CFString: Any],
+      let wide = info[kCGImagePropertyPixelWidth] as? Int, let tall = info[kCGImagePropertyPixelHeight] as? Int,
+      wide > 0, tall > 0, wide <= most / tall else { return nil }
+    return (wide, tall)
+  }
+}
+/// Enormous pictures are unpacked one at a time.
+private actor Enormous {
+  static let shared = Enormous()
+  func print(_ data: Data, most: Int) -> CGImage? {
+    CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap { smaller($0, most: most) }
+  }
+}
+
 /// A picture that's ready to draw, no bigger than `most` if you say so. Unpacking one takes a while, so it isn't done on the
 /// thread that draws.
 nonisolated func unpack(_ data: Data, most: Int? = nil) async -> CGImage? {
   await Task.detached(priority: .userInitiated) {
+    guard let (wide, tall) = Dots.of(data) else { return nil }
+    if wide * tall > Dots.full { return await Enormous.shared.print(data, most: min(most ?? .max, (max(wide, tall) - 1) / 2)) }
     guard let file = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     guard let most else { return CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
-    let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-    guard let image = CGImageSourceCreateThumbnailAtIndex(file, 0, small) else { return nil }
-    // A small JPEG comes back with its colours in an order Apple's texture loader misreads: gold sails turned blue. This order it reads right.
-    let order = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-      let paper = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: order)
-    else { return nil }
-    paper.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return paper.makeImage()
+    return smaller(file, most: most)
   }.value
+}
+private nonisolated func smaller(_ file: CGImageSource, most: Int) -> CGImage? {
+  let small = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: most, kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+  guard let image = CGImageSourceCreateThumbnailAtIndex(file, 0, small) else { return nil }
+  // A small JPEG comes back with its colours in an order Apple's texture loader misreads: gold sails turned blue. This order it reads right.
+  let order = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+  guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+    let paper = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: order)
+  else { return nil }
+  paper.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+  return paper.makeImage()
 }
 
 /// Covers that are ready to draw. It keeps the ones you were just looking at, up to a limit, and forgets the rest.

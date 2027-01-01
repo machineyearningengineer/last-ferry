@@ -3,7 +3,7 @@ use crate::{
     Fault, Sure,
     bytes::{le16, le32, part},
 };
-use alloc::{string::String, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 
 /// Anything with bytes in it: a file on a disk, a file on a phone, or memory.
 pub trait Source {
@@ -44,11 +44,10 @@ impl Entry {
         if !self.squeezed {
             return Ok(raw);
         }
-        let size = usize::try_from(self.size).map_err(|_| Fault::TooBig)?;
-        miniz_oxide::inflate::decompress_to_vec_with_limit(&raw, size)
-            .ok()
-            .filter(|out| out.len() == size)
-            .ok_or(Fault::Damaged)
+        // Made once at its full size. One that grows as it goes leaves every smaller one behind it in memory for a while.
+        let mut out = vec![0; usize::try_from(self.size).map_err(|_| Fault::TooBig)?];
+        let long = miniz_oxide::inflate::decompress_slice_iter_to_slice(&mut out, [&raw[..]].into_iter(), false, true);
+        if long == Ok(out.len()) { Ok(out) } else { Err(Fault::Damaged) }
     }
     /// Whether these bytes match the checksum in the CBZ.
     pub fn intact(&self, bytes: &[u8]) -> bool {
@@ -104,6 +103,7 @@ fn end(from: &(impl Source + ?Sized)) -> Sure<End> {
     }
     Err(Fault::NotAnArchive)
 }
+const LIST: u64 = 16 << 20; // the most bytes the list of files may take up. Six thousand long names take about 2 MiB
 fn parse_end(b: &[u8]) -> Option<Sure<End>> {
     if b.get(22..)?.len() != usize::from(le16(b, 20)?) {
         return None;
@@ -111,7 +111,7 @@ fn parse_end(b: &[u8]) -> Option<Sure<End>> {
     let (count, size, at) = (le16(b, 10)?, le32(b, 12)?, le32(b, 16)?);
     Some(if at == u32::MAX || count == u16::MAX {
         Err(Fault::TooLong)
-    } else if usize::from(count) > FILES {
+    } else if usize::from(count) > FILES || u64::from(size) > LIST {
         Err(Fault::TooMany)
     } else {
         Ok(End { count: count.into(), size: size.into(), at: at.into() })

@@ -31,6 +31,7 @@ use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use AddButton, AddMenu, First, Ways from "./screens/first.contract"
 use Bin from "./screens/removed.contract"
+use Unopened, Unread from "./screens/unopened.contract"
 use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use FilterMenu, FilterStart, Filters, Kept, Sought, choices, filtering, filters, joined, noted, recall, section, tagged from "./screens/filter.contract"
@@ -71,6 +72,7 @@ routes nav:
   devices "/devices" modal detents="fit-content,large"
   servers "/servers" modal detents="fit-content,large"
   removed "/removed" modal detents="fit-content,large"
+  unread "/unread" modal detents="fit-content,large"
   elsewhere "/elsewhere" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
@@ -104,7 +106,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Couldn’t read", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -1181,6 +1183,7 @@ component App:
     grown = grown + 1
     changes = changes + 1
   resource bin = removed(visit) as shape Removed[500] else empty() when top(nav).name == "removed"
+  resource unopened = unread(visit + grown) as shape Unread[20] else empty() when menu == "new" || menu == "bring" || top(nav).name == "add" || top(nav).name == "unread"
   state bin_review = ""
   derive sure = bin_review == review_context
   state emptied_screen = ""
@@ -1196,6 +1199,8 @@ component App:
       bin_review = ""
     else:
       bin_review = review_context
+  action toUnread:
+    openSheet("unread", path("unread"), "")
   action toRemoved:
     bin_review = ""
     openSheet("removed", path("removed"), "")
@@ -2590,7 +2595,7 @@ component App:
               Stage(way=stage_way, fills=fills):
                 if showing == "add":
                   column(width="100%", box-sizing="border-box", padding=`0 ${8 + gutter}px 24px 8px`):
-                    Ways(add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
+                    Ways(add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList, toUnread=toUnread, unread=unopened.length)
                 elif showing == "details":
                   Details(it=detail, traffic=traffic, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
                 elif showing == "editions":
@@ -2746,6 +2751,8 @@ component App:
                     if backup_id != "" && list_from == "":
                       Plain(says="Reopen selected import", press=savedBackup("status"), id="backup-last")
                     Elsewhere(history=readJobs, fields=matched_fields, names=heading_names, assign=assignColumn, preview=tryColumns, all=memory.all, count=memory.count, asking=pending(memory), lost=failed(memory), words=memory_words, origin=list_from, trial=(offered ? tried : none), brought=(list_done ? brought_in : none), called=list_name, busy=(pending(backup_result) || pending(named_fields) || pending(tried) || pending(brought_in)), wrong=list_wrong, edge=(20 + gutter), tall=tall, start=startList, choose=chooseList, set_called=setListName, ask=askList, bring=bringList, resolve=resolveList, set_words=setMemoryWords, is_it=isIt, save=saveAll, away=(pending(counts) ? 0 : counts.nocopy), to_find=toFind)
+                elif showing == "unread":
+                  Unopened(tall=tall, all=unopened, edge=(20 + gutter))
                 elif showing == "removed":
                   if failed(bin):
                     Problem(message="Ferry couldn’t load removed items.", code=(match failure(bin) { case some(f) => f.code, case none => "" }), retry=true, press=retryBin)
@@ -2846,7 +2853,7 @@ component App:
       // The one thing in front, and the only place a menu is drawn. It's the last thing in the window, so nothing is ever over it.
       if front == "menu":
         if menu == "new" || menu == "bring":
-          AddMenu(wide=menu_width, add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
+          AddMenu(wide=menu_width, add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList, toUnread=toUnread, unread=unopened.length)
         elif menu == "dress":
           Menu(says="Theme and layout", wide=372, tall=720, id="dress-menu"):
             column(padding-top=16):

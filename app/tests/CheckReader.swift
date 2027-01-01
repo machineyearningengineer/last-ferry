@@ -329,10 +329,23 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     print("Trimming leaves blank pages as they are")
   }
 
+  /// Ordinary pages are all got ready. Enormous scans only as far as they fit, and the ones on the screen whatever their size.
+  static func checkNear() {
+    func near(_ wide: Double, _ tall: Double, _ here: Range<Int>) -> [String] {
+      let rows = (1...20).map { [Page(at: $0, print: "\($0)", wide: wide, tall: tall, opens: true, alt: nil)] }
+      return Pages.near(Leaf.all(rows, wide: false, sides: false, rtl: false, before: false, after: false), here)
+    }
+    precondition(near(2000, 3000, 4..<5) == ["5", "6", "7", "3", "4", "8", "9", "10"])
+    precondition(near(5000, 6400, 4..<5) == ["5", "6", "7"])
+    precondition(near(10_000, 10_000, 4..<9) == ["5", "6", "7", "8", "9"])
+    precondition(near(2000, 3000, 19..<20) == ["20", "18", "19"])
+    print("Pages near you are got ready, as many as fit")
+  }
   @MainActor static func main() async {
     checkBlank()
     let stage = checkReader()
     checkPairs()
+    checkNear()
     precondition(URLProtocol.registerClass(TrimProbe.self))
     defer { URLProtocol.unregisterClass(TrimProbe.self) }
     let unsupported = Stage.Look(rows: """
