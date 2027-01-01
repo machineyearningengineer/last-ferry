@@ -16,8 +16,11 @@ import os
     let all = await Round.go(within: .seconds(1)) { name, _ in name == "coming" ? #"{"coming":[{"paused":false}]}"# : "{}" }
     precondition(!all && ContinuousClock.now - began < .seconds(3))
     let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+    _ = await Round.go(within: .seconds(1)) { name, _ in asked.withLock { $0.append(name) }; return name == "look" ? #"{"error":"no"}"# : "{}" }
+    precondition(asked.withLock { $0.prefix(3) } == ["sync", "look", "sync"], "what's new in the folder is passed on, and a look that fails stops nothing")
+    asked.withLock { $0 = [] }
     _ = await Round.go(within: .zero) { name, _ in asked.withLock { $0.append(name) }; return "{}" }
-    precondition(asked.withLock { $0.prefix(2) } == ["look", "sync"], "what's new in the folder is seen before the others are told")
+    precondition(asked.withLock { $0.prefix(3) } == ["sync", "look", "coming"], "a slow look costs only what it found")
     precondition(Round.most < .seconds(30))
     print("The moment a phone is given is used and given back")
   }
