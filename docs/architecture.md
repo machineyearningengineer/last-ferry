@@ -11,7 +11,15 @@
 | **Door** ([`app/door`](../app/door)) | Nothing. It carries a question in and an answer out | Know what either of them means |
 | [**App**](../app/README.md), command line and agents | How it looks and feels, and what you meant by a tap | Be the only place that knows something |
 
-[`spec/`](../spec/README.md) says what every layer agrees on, and [`gate/`](../gate) refuses a change that breaks it. The apps still work out a few things about chapters you read from a server, such as which comes next. Those are moving into the engine.
+[`spec/`](../spec/README.md) says what every layer agrees on, and [`gate/`](../gate) refuses a change that breaks it.
+
+**The apps still decide some things they shouldn’t.** These belong in the engine, and haven’t moved yet:
+
+- Which server chapter you go on from, and which comes before and after it.
+- Whether a server chapter reads as a strip or as pages.
+- How series from a server and from your shelf are merged and counted.
+- Which maker and language a series is listed under, when its chapters disagree.
+- Who the sharing screen says can see your shelf.
 
 ## The foundations
 
