@@ -8,12 +8,14 @@ final class Slip: ExactNativeView {
   /// Most of it is on the screen, with nothing pushed over it.
   var seen: Bool {
     guard let window, bounds.width > 1 else { return false }
-    var up: UIView? = self
+    let mine = convert(bounds, to: window)
+    var up: UIView? = self, shown = mine.intersection(window.bounds)
     while let here = up {
       if here.isHidden || here.alpha < 0.01 { return false }
+      // A bar that's folded away is still there, just cut off.
+      if here.clipsToBounds { shown = shown.intersection(here.convert(here.bounds, to: window)) }
       up = here.superview
     }
-    let mine = convert(bounds, to: window), shown = mine.intersection(window.bounds)
     return shown.width * shown.height > mine.width * mine.height * 0.6
   }
   override func didMoveToWindow() {
