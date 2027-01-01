@@ -323,7 +323,7 @@ component NotesSeek:
   view:
     column(gap=4, width="100%", box-sizing="border-box", padding=`4px ${edge}px 12px 20px`, flex-shrink=0):
       if any:
-        Seek(value=words, typed=typed, send=send, hint="A word, or a comic", says="Find a note", now=false, id=id)
+        Seek(value=words, typed=typed, send=send, hint=(of == "" ? "A word, or a comic" : "A word"), says="Find a note", now=false, id=id)
       if of != "":
         row(width="100%", gap=16, align-items="center"):
           text(`In ${of}`, class=Strong, color=look.ink, line-clamp=1, flex=1, min-width=0, testId="notes-of")

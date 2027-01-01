@@ -481,7 +481,7 @@ export async function starred(series: string, _visit: number): Promise<string[]>
   const { marks } = await act("marks", { series, most: 500 });
   return marks.filter((m: { page: number | null; release: string | null }) => m.page === null && m.release).map((m: { release: string }) => m.release);
 }
-type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; release?: string; print?: string };
+type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; series?: string | null; release?: string; print?: string };
 const noted = (n: Jotting) => ({ id: n.id, page: n.page, kind: n.line.length ? "pen" : n.boxes.length ? "light" : "page", note: n.note, quote: n.quote, title: n.title ?? "", release: n.release ?? "", print: n.print ?? "" });
 // What you wrote, highlighted and drew in one chapter.
 export async function writtenIn(release: string, _opening: number): Promise<{ release: string; raw: string; all: ReturnType<typeof noted>[] }> {
@@ -505,14 +505,14 @@ export async function jot(release: string, page: number, id: string, how: string
   if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
-// The latest first, with all of these words in it, and only in this series if there is one. However many lines you drew on a
+// The latest first, with all of these words in it, and only in this series if there is one. Otherwise each says its series. However many lines you drew on a
 // page, it's one drawing.
 export async function jottings(_visit: number, before: string, words: string, series: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
   const items: ReturnType<typeof noted>[] = [], drawn = new Set<string>();
   let next: string | null = before;
   do {
     const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(words ? { words } : {}), ...(series ? { series } : {}), ...(next ? { before: next } : {}) });
-    for (const n of more.notes.map(noted)) {
+    for (const n of more.notes.map(n => noted(!series && n.series && !n.title?.startsWith(n.series) ? { ...n, title: `${n.series}, ${n.title}` } : n))) {
       const page = `${n.release} ${n.page}`;
       if (n.kind === "pen" && !n.note && drawn.has(page)) continue;
       if (n.kind === "pen") drawn.add(page);
