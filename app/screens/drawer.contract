@@ -55,7 +55,7 @@ component Drawer:
   action pointed(on: bool):
     near = on
   view:
-    column(position="absolute", left=(right ? across - broad : (across - broad) / 2), width=broad, bottom=0, height=(face == "" ? "100%" : `${tall}px`), overflow="hidden", box-sizing="border-box", border-width=1, border-style="solid", border-color=look.rule, border-radius=bar_corner(look), color=look.pale, color-scheme="dark", pointer-events="auto", hover=over, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), testId="drawer"):
+    column(position="absolute", left=(right ? across - broad : (across - broad) / 2), width=broad, bottom=0, height=(face == "" ? "100%" : `${tall}px`), overflow="hidden", border-radius=bar_corner(look), color=look.pale, color-scheme="dark", pointer-events="auto", hover=over, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), testId="drawer"):
       // Its colour is bigger than the drawer, which cuts it to shape. A Mac gives a box's own colour its new size at once, so a
       // drawer getting smaller would come away from the controls.
       column(position="absolute", left=0, top=0, width=across, height=4000, background-color=look.night, pointer-events="none", aria-hidden=true)
@@ -72,6 +72,11 @@ component Drawer:
         column(position="absolute", left=0, right=0, top=0, height=20, align-items="center", justify-content="center", hover=pointed, role="separator", aria-orientation="horizontal", aria-label="Make this taller or shorter", testId="drawer-edge"):
           column(width=(held || near ? 48 : 40), height=4, border-radius=99, background-color=(held ? look.lamp : near ? look.pale : look.mist), pointer-events="none", aria-hidden=true)
           side-line(flat=true, slid=slid, settled=settled, position="absolute", inset=0)
+      // Its edge, so its shape holds on a page as dark as it is. Something that clips what's in it clips its own edge too, and an edge
+      // that changed size with the drawer would cross it on the way down. So there are two, far longer than it is: one has its top and
+      // the other its bottom.
+      column(position="absolute", left=0, right=0, top=0, height=4000, box-sizing="border-box", border-width=1, border-style="solid", border-color=look.rule, border-radius=bar_corner(look), pointer-events="none", aria-hidden=true)
+      column(position="absolute", left=0, right=0, bottom=0, height=4000, box-sizing="border-box", border-width=1, border-style="solid", border-color=look.rule, border-radius=bar_corner(look), pointer-events="none", aria-hidden=true, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"))
 
 // What a step further in lies over. It keeps its place and what you typed, and nothing reaches it until you're back.
 component Under:

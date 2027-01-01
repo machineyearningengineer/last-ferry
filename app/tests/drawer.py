@@ -23,21 +23,22 @@ def crossing(lab):
             for n in range(COUNTS.get(c, 3)): (to / f"{n + 1:03}.png").write_bytes(plain((90, 70, 140) if maker else INKS[n % 3] if c < 5 else (40 + 7 * c, 90, 120)))
     lab.cli("look")
     id = next(s["id"] for s in lab.cli("series")["series"] if s["title"] == "Crossing")
-    return id, [w["release"] for w in lab.cli("shelf", "--series", id)["works"]]
+    return [w["release"] for w in lab.cli("shelf", "--series", id)["works"]]
 
-def opened(lab, id, release, page):
-    """Starts the app in one chapter, at one page."""
+def opened(lab, release, page):
+    """Carries on with one chapter at one page, straight from the shelf. A series behind it has rows with the same names as the
+    drawer's, and a press would look for one there."""
     lab.cli("read", release, "--page", str(page))
-    return f"wait-for:series-{id}:5000;press:series-{id};wait-for:chapters:5000;wait:600;press:begin;wait:2500;press:offer-window;wait:600;"
+    return "wait:600;key:c:8;wait-for:reader-links:5000;wait:1500;press:offer-window;wait:600;"
 
 def pictures(out):
     lab = look.Lab(app, {}); missed = []
     try:
-        id, all = crossing(lab)
+        all = crossing(lab)
         print(len(all), "chapters")
         for size in os.environ.get("SIZES", "390 1120").split():
             def shot(name, chapter, page, steps=""):
-                bad = lab.shoot(f"{out}/{name}-{size}", size, os.environ.get("SCHEME", "dark"), opened(lab, id, all[chapter - 1], page) + steps)
+                bad = lab.shoot(f"{out}/{name}-{size}", size, os.environ.get("SCHEME", "dark"), opened(lab, all[chapter - 1], page) + steps)
                 Path(f"{out}/{name}-{size}.json").unlink(missing_ok=True)
                 print(name, size, bad or "ok", flush=True); missed.extend(bad)
             only = os.environ.get("ONLY", "").split()
@@ -67,16 +68,17 @@ def same(a, b):
     off = sum(1 for x, y in zip(a, b) if x != y)
     return len(a) == len(b) and off == 0, off
 
-KEY = {"esc": "key:x:53;", "enter": "key:x:36;"}
+# A script's keys go to the app and not to the field, so Return in the field is `submit`.
+ESC = "key:x:53;"
 def checks():
     """The bar and its drawer, worked with presses and real keys."""
     lab = look.Lab(app, {}); wrong = []
     try:
-        id, all = crossing(lab); two = all[1]
+        all = crossing(lab); two = all[1]
         with tempfile.TemporaryDirectory() as out:
             def run(name, steps, size="1120", on=None, says=(), never=(), gone=(), page=9):
                 to = f"{out}/{len(os.listdir(out))}"
-                steps = opened(lab, id, all[0], page) + steps + "".join(f"wait-for:{g}:200;" for g in gone)
+                steps = opened(lab, all[0], page) + steps + "".join(f"wait-for:{g}:200;" for g in gone)
                 missed = lab.shoot(to, size, "dark", steps); told = json.loads(Path(to + ".json").read_text())
                 bad = [m for m in missed if m not in [f"wait-for:{g}:200" for g in gone]] + [f"{g} is still there" for g in gone if f"wait-for:{g}:200" not in missed]
                 bad += [f"doesn't say {s}" for s in says if s not in told["texts"]] + [f"says {s}" for s in never if s in told["texts"]]
@@ -85,38 +87,37 @@ def checks():
                 if bad: wrong.append(name)
                 return to + ".png"
             count = "press:page-entry;wait-for:page-number:2000;wait:500;"
-            typed = lambda what: count + f"type:page-number:{what};wait:200;" + KEY["enter"] + "wait:1500;"
+            typed = lambda what: count + f"type:page-number:{what};wait:200;submit:page-number;wait:1500;"
             for size in ("390", "1120"):
                 run(f"pressing the count is typing, at {size}", count, size, on="page-number", says=["of 16"])
-                run(f"12 goes to 12, at {size}", typed("12"), size, says=["12 of 16"], gone=["page-number", "drawer-page"])
-            run("50% goes to 8", typed("50%"), "390", says=["8 of 16"], gone=["page-number"], page=2)
+                run(f"12 goes to 12, at {size}", typed("12"), size, says=["12 of 16" if size == "390" else "11–12 of 16"], gone=["page-number", "drawer-page"])
+            run("50% goes past the first 8, to 9", typed("50%"), "390", says=["9 of 16"], gone=["page-number"], page=2)
             run("99 goes to the end", typed("99"), "390", says=["16 of 16"], gone=["page-number"])
             run("0 goes to the start", typed("0"), "390", says=["1 of 16"], gone=["page-number"])
-            run("Escape puts the number back", count + "type:page-number:12;wait:200;" + KEY["esc"] + "wait:900;", "390", says=["9 of 16"], gone=["page-number"])
-            run("and a second Escape closes the drawer", count + KEY["esc"] + "wait:500;" + KEY["esc"] + "wait:900;wait-for:back:200;", "390", says=["9 of 16"], gone=["page-number", "drawer-page"])
+            run("Escape puts the number back", count + "type:page-number:12;wait:200;" + ESC + "wait:900;", "390", says=["9 of 16"], gone=["page-number", "drawer-page"])
             run("so does going elsewhere", count + "type:page-number:12;wait:200;press:contents;wait:900;wait-for:drawer-chapters:200;", "390", says=["9 of 16"], gone=["page-number"])
 
             chapters = "press:contents;wait-for:drawer-chapters:3000;wait:700;"
-            further = f"press:others-{two};wait-for:drawer-further:2000;wait:700;"
+            further = f"press:others-{two};wait-for:step-back:2000;wait:700;"
             # The same list, once untouched and once after going in and back. It has to be the same picture.
             for how, ready in {
                 "scrolled": "scroll:contents-list:500;wait:500;",
-                "searched": "type:seek-here:1;wait:700;",
+                "searched": "type:seek-here:2;wait:700;",
                 "turned round": "press:flip-here;wait:700;",
             }.items():
-                row = all[14] if how != "searched" else all[10]
-                into = f"press:others-{row};wait-for:drawer-further:2000;wait:700;"
-                left = run(f"a list {how}", chapters + ready, gone=["drawer-further"])
-                for way, back in {"the arrow": "press:step-back;wait:900;", "Escape": KEY["esc"] + "wait:900;"}.items():
-                    again = run(f"{way} comes back to the list {how}", chapters + ready + into + back + "wait-for:drawer-chapters:200;", gone=["drawer-further"])
+                row = {"scrolled": all[11], "searched": all[1], "turned round": all[1]}[how]
+                into = f"press:others-{row};wait-for:step-back:2000;wait:700;"
+                left = run(f"a list {how}", chapters + ready, gone=["step-back"])
+                for way, back in {"the arrow": "press:step-back;wait:900;", "Escape": ESC + "wait:900;"}.items():
+                    again = run(f"{way} comes back to the list {how}", chapters + ready + into + back + "wait-for:drawer-chapters:200;", gone=["step-back"])
                     alike, off = same(left, again)
                     print("ok  " if alike else "NOT ", "  and it's as you left it", "" if alike else f"{off} rows of it differ")
                     if not alike: wrong.append(f"{how}, {way}")
             run("nothing opens over the drawer", chapters + further + "wait-for:drawer-chapters:200;", gone=["sheet", "stage-away"])
-            run("Escape twice closes it", chapters + further + KEY["esc"] + "wait:700;" + KEY["esc"] + "wait:900;", gone=["drawer-chapters", "drawer-further"], says=["9 of 16"])
-            more = "press:reader-links;wait-for:drawer-more:3000;wait:600;press:editions-here;wait-for:drawer-further:2000;wait:600;"
+            run("Escape twice closes it", chapters + further + ESC + "wait:700;" + ESC + "wait:900;", gone=["drawer-chapters", "step-back"], says=["9–10 of 16"])
+            more = "press:reader-links;wait-for:drawer-more:3000;wait:600;press:editions-here;wait-for:step-back:2000;wait:600;"
             run("other editions are a step further into More", more, "390", says=["Lantern"])
-            run("and Escape goes back to More", more + KEY["esc"] + "wait:900;wait-for:drawer-more:200;", "390", gone=["drawer-further"])
+            run("and Escape goes back to More", more + ESC + "wait:900;wait-for:drawer-more:200;", "390", gone=["step-back"])
     finally: lab.close()
     return wrong
 

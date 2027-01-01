@@ -71,7 +71,9 @@ component CountField:
     focus("page-number")
   view:
     row(gap=8, min-height=48, align-items="center", testId="page-typing"):
-      input(id="page-number", value=typed, input=type, submit=submit, blur=stop, inputmode="numeric", autofocus=true, enterkeyhint="go", autocomplete="off", placeholder=`${on}`, aria-label=`Page number or percent, 1 to ${total}`, appearance="none", class=Strong, width="4rem", min-height=40, box-sizing="border-box", padding="0 8px", border-width=0, border-radius=look.pill_corner, background-color=look.panel, color=look.pale, text-align="center", font-variant-numeric="tabular-nums", testId="page-number")
+      // The box is round and the field in it isn't, because a Mac can't round a field by more than half its height.
+      row(width="4rem", height=40, flex-shrink=0, align-items="center", overflow="hidden", border-radius=look.pill_corner, background-color=look.panel):
+        input(id="page-number", value=typed, input=type, submit=submit, blur=stop, inputmode="numeric", autofocus=true, enterkeyhint="go", autocomplete="off", placeholder=`${on}`, aria-label=`Page number or percent, 1 to ${total}`, appearance="none", class=Strong, width="100%", min-height=40, box-sizing="border-box", padding="0 8px", border-width=0, background-color="transparent", color=look.pale, text-align="center", font-variant-numeric="tabular-nums", testId="page-number")
       if !mac:
         button(press=percent, appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", aria-label="Percent", testId="page-percent"):
           CountWords(says="%", id="page-percent-mark")
