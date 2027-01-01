@@ -11,6 +11,7 @@ mod arriving;
 mod catalogue;
 mod chapter;
 mod coming;
+mod community;
 mod copy;
 mod correct;
 mod crowd;

@@ -94,6 +94,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | `/who`, `/by/KEY.json` | The same | Your key, the shelf’s name, and its newest list |
 | `/f/PRINT` | The same | A list or a page. The lists cover the titles that person can see |
 | `/have/PRINT` | The same | Which pages of one release you have |
+| `/talk` and everything under it | People you invited to a community you started | That community’s comments and votes, its rules, and how many are in it. Nothing from your shelf |
 | Your notes between devices | Your own devices | What you’ve read, closed so only they can open it |
 | `/PASS/` and everything under it | Your own computer, with the secret in the link | Everything: your shelf, your place, your bookmarks |
 

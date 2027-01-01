@@ -123,7 +123,7 @@ fn spare(a: &Asked) -> R<Answer> {
 /// When something the thief knows still works.
 fn still(home: &Path, what: &str, why: &dyn std::fmt::Display) -> String {
     format!(
-        ". {what} couldn't be ended: {why}. Don't share until you've moved guests.json and ours out of {}",
+        ". {what} couldn't be ended: {why}. Don't share until you've moved guests.json, members.json and ours out of {}",
         home.display()
     )
 }
@@ -171,7 +171,7 @@ fn restore(a: &Asked) -> R<Answer> {
     let well = left.0.is_ok() && left.1.is_ok();
     text += &match left.0 {
         Ok(false) => String::new(),
-        Ok(true) => ". Everybody's invitation has ended, so make new ones with `ferry invite`".into(),
+        Ok(true) => ". Everybody's invitation has ended, to your shelves and your communities, so make new ones".into(),
         Err(e) => still(a.home, "The invitations", &e),
     };
     text += &match left.1 {

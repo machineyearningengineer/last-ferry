@@ -1,6 +1,6 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
-    R, answers, devices,
+    R, answers, community, devices,
     door::{Door, Seat},
     given::{Body, answer},
     guests::{Guests, write_down},
@@ -139,7 +139,7 @@ fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
 /// stranger can't learn whose ferry this is, what's on it, or what state it's in.
 fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
     let (who, mut kept, mut note, mut guest, mut way) = (at.who, vec![], None, Some(guest), None);
-    let mut meeting = None;
+    let (mut meeting, mut seat) = (None, community::Seat::default());
     let near = who.is_loopback();
     loop {
         // The first question is timed from when they came in. Each one after that gets time of its own.
@@ -173,15 +173,23 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if !(site.pass.app && caller == Caller::Owner) && crate::disk::sharing(&site.home).is_err() {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
-        if matches!(way.as_ref().map(|way| way.caller), Some(Caller::Mine | Caller::Guest)) {
+        // A member whose invitation has ended only hears that, so they get no better place than anybody.
+        if way.as_ref().is_some_and(|way| match way.caller {
+            Caller::Mine | Caller::Guest => true,
+            Caller::Member => way.scope.is_some(),
+            _ => false,
+        }) {
             at.known();
         }
         // Between two questions they aren't being served, so nobody waits for them.
         let _busy = guest.take().unwrap_or_else(|| site.desk.start());
         // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
-        if line.is_some() {
+        if let Some(secret) = line {
             let given = |size| given(s, &mut kept, size, PATIENCE);
-            let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given));
+            let ours = match way.as_ref().filter(|way| way.caller == Caller::Member) {
+                Some(way) => community::answer(&site.home, &asked, way, secret, &mut seat, given),
+                None => site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given)),
+            };
             if let (Some(thing), Some(said)) =
                 (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
             {
