@@ -31,6 +31,23 @@ struct Pace {
     left += by * min(1 + 0.3 * Double(run), 3)
     left = max(-4 * tall, min(4 * tall, left))
   }
+  /// The top of a page, from where you are now. `clear` is how far you can go to it without passing over anything you
+  /// haven't seen.
+  struct Stop: Equatable { var at: Double, clear: Double }
+  /// Ends a press at the top of a page when one is close to where it would have ended, so being a little off puts itself right
+  /// instead of following you through the chapter. A page that's only a bit taller than the screen takes two even presses, and
+  /// not a long one and a sliver. Nothing unseen is ever passed over, and a long drawing has no stops, so it moves as ever.
+  mutating func land(on stops: [Stop]) {
+    guard holding == nil, left != 0, step > 0 else { return }
+    let way = left < 0 ? -1.0 : 1.0, end = abs(left)
+    let ahead = stops.map { Stop(at: $0.at * way, clear: $0.clear) }.filter { $0.at > max(1, end - step / 2) }
+    let near = ahead.filter { $0.at <= end || $0.at <= end + step * 0.35 && $0.clear <= tall + 2 }
+    if let stop = near.min(by: { abs($0.at - end) < abs($1.at - end) }) {
+      left = stop.at * way
+    } else if run == 0, let next = ahead.map(\.at).min(), next <= step * 1.5 {
+      left = next / 2 * way
+    }
+  }
   /// The key's up. It runs on a little, the more the faster it was going.
   mutating func free() {
     guard holding != nil else { return }
