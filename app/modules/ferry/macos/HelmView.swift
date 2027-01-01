@@ -5,6 +5,11 @@ import AppKit
 final class HelmView: NSView {
   let helm = Helm()
   private var pale = "pale", lamp = "lamp", told = ""
+  /// What's drawn over it wants the same paint, and to know whether anybody can see it.
+  var painted: (_ dark: Bool, _ scale: CGFloat) -> Void = { _, _ in }
+  var seen: (Bool) -> Void = { _ in } { didSet { seen(window != nil) } }
+  /// The window, as measured here.
+  var across: CGRect? { window?.contentView.map { convert($0.bounds, from: $0) } }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -33,6 +38,7 @@ final class HelmView: NSView {
   private func paint() {
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     helm.paint(pale: Paint.read(pale, dark: dark), lamp: Paint.read(lamp, dark: dark), scale: window?.backingScaleFactor ?? 2)
+    painted(dark, window?.backingScaleFactor ?? 2)
   }
   override func layout() {
     super.layout()
@@ -46,6 +52,11 @@ final class HelmView: NSView {
       helm.hover(nil)
       helm.cancel(gone: true)
     }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    seen(window != nil)
   }
 
   override var mouseDownCanMoveWindow: Bool { false }

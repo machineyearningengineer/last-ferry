@@ -16,7 +16,8 @@ use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.co
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
 use timing from "./look/motion.contract"
-use Bars, ChapterMenu, PageEntry, Reader, Waiting, asksFirst from "./screens/reader.contract"
+use Chapters from "./screens/drawer.contract"
+use Bars, Reader, Waiting, asksFirst, bar_across, page_slots from "./screens/reader.contract"
 use Feedback, Privacy from "./screens/feedback.contract"
 use has_star from "./screens/keep.contract"
 use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
@@ -53,8 +54,6 @@ routes nav:
   details "/details/:subject" modal detents="medium,large"
   topics "/topics" modal detents="medium,large"
   discussion "/discussion" modal detents="medium,large"
-  pageentry "/page-entry" modal detents="fit-content,large"
-  contents "/contents" modal detents="medium,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `sheet_scroll` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
   privacy "/privacy" modal detents="fit-content,large"
@@ -103,7 +102,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "pageentry" => "Go to page", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -111,18 +110,20 @@ component App:
   state menu_open = ""
   state menu_on = ""
   // Each one is drawn by one page, so it counts only there.
-  derive menu_fits = menu_open == "paned" ? pane_open : menu_open == "chapter" ? top(nav).name == "read" && ready : menu_open == "how" ? top(nav).name == "read" : menu_open == "whole" ? top(nav).name == "series" : top(nav).name == "home"
+  derive menu_fits = menu_open == "paned" ? pane_open : menu_open == "how" ? top(nav).name == "read" : menu_open == "whole" ? top(nav).name == "series" : top(nav).name == "home"
   derive menu = menu_fits && menu_on == `${top(nav).id}` ? menu_open : ""
   // A menu at the pointer isn't there until it knows where that is. Until then the page still answers.
   derive at_pointer = ["cover", "paned", "place"].includes(menu)
-  // What's in front of the page: `bare` is nothing, or there's one `menu` or one `sheet`. This alone decides what's drawn over it, what it holds still,
+  // What's in front of the page: `bare` is nothing, or there's one `menu`, one `sheet`, or the reader's `bar` is open. This alone decides what's drawn over it, what it holds still,
   // where a key goes and what Escape closes.
-  derive front = sheeted ? "sheet" : menu != "" && !(mac && at_pointer && pending(pointer)) ? "menu" : "bare"
+  derive front = sheeted ? "sheet" : menu != "" && !(mac && at_pointer && pending(pointer)) ? "menu" : drawer_on ? "bar" : "bare"
   action closeMenu:
     menu_open = ""
+  // A menu and the reader's drawer are never open together.
   action showMenu(which: string):
     // A sheet has stages instead.
     if !sheeted:
+      drawer = ""
       menu_on = `${top(nav).id}`
       menu_open = which
   // One that lost its page is over, or it would be waiting there when you came back.
@@ -1674,7 +1675,7 @@ component App:
   state newest = false persist
   resource parts = chapters(inside, words.trim(), newest, visit + grown) as shape Chapter[5000] else empty() when inside != ""
   derive lines = parts.isEmpty() && !pending(parts) && !failed(parts) && words.trim() != "" ? [Line(id="none", chapter=none, mark=0)] : parts.map(c => Line(id=(c.release ?? c.title), chapter=some(c), mark=0))
-  derive current = top(nav).name == "contents" ? release : (match story.now { case some(now) => now.release ?? "", case none => "" })
+  derive current = drawer_on ? release : (match story.now { case some(now) => now.release ?? "", case none => "" })
   action retryChapters:
     refresh story
     refresh parts
@@ -2074,7 +2075,7 @@ component App:
     nav = push(below, path("read", release))
   action toPage(n: number):
     goTo(n)
-    nav = below
+    closeDrawer()
   // From the sheet, so it closes first.
   action openArriving(s: Series):
     // Nothing of it is here yet, so there's nothing to open.
@@ -2105,9 +2106,6 @@ component App:
     openSheet("settings", path("settings"), "")
   action toHow:
     openSheet("how", path("how"), "")
-  action reachTop(on: bool):
-    if on:
-      bars = true
   action showHow:
     if mac:
       openHow()
@@ -2159,7 +2157,7 @@ component App:
     if release.startsWith("online."):
       nav = back(nav)
     else:
-      openSheet("contents", path("contents"), "")
+      openDrawer("chapters")
   action toEditions(release: string):
     if release != "":
       // From beside the page. The sheet and the rail can’t be about two chapters at once.
@@ -2177,7 +2175,7 @@ component App:
       leave()
     putting = ""
   // The one thing the next step out closes. Escape and Back both go by it. Back leaves what you typed, and the other side.
-  derive nearest = front == "menu" ? "menu" : front == "sheet" ? "page" : desk > 0 && top(nav).name == "read" ? "desk" : chapter_side ? "chapter" : top(nav).name != "home" ? "page" : peek ? "drawer" : inspector ? "inspector" : unfolded != "" ? "pile" : ""
+  derive nearest = front == "menu" ? "menu" : front == "sheet" ? "page" : front == "bar" ? "bar" : desk > 0 && top(nav).name == "read" ? "desk" : chapter_side ? "chapter" : top(nav).name != "home" ? "page" : peek ? "drawer" : inspector ? "inspector" : unfolded != "" ? "pile" : ""
   derive escape = front == "bare" && side_by && two_on && !["desk", "chapter"].includes(nearest) ? "pane" : ["pile", ""].includes(nearest) && (query != "" || visiting != "") ? "filters" : nearest
   action back:
     stepOut(nearest)
@@ -2186,6 +2184,8 @@ component App:
       closeMenu()
       if opener != "":
         focus(opener)
+    elif from == "bar":
+      closeDrawer()
     elif from == "desk":
       closeDesk()
     elif from == "chapter":
@@ -2227,9 +2227,9 @@ component App:
   // How far into what it shows you are. A step that asks something of its own has one back.
   derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : ""
   derive deep = staged || inner_step != ""
-  derive heading = showing == "contents" ? (it.series ?? "Chapters") : showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
+  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
-  derive fills = ["details", "contents", "topics"].includes(top(nav).name)
+  derive fills = ["details", "topics"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
   task stage_set key=`${active_screen} ${showing} ${inner_step}`:
     after(20, stageSet)
@@ -2288,10 +2288,12 @@ component App:
   // The chapter you're on is already on the screen when the list opens.
   // After a look at one chapter’s editions, the list is back at that chapter.
   state place_back = ""
-  task find_place key=(showing == "contents" && !pending(parts) ? (place_back != "" ? place_back : release) : ""):
+  task find_place key=(drawer_on && drawer == "chapters" && !pending(parts) ? (place_back != "" ? place_back : release) : drawer_on && drawer == "page" ? `${release} pages` : ""):
     after(80, show_place)
   action show_place:
-    if showing == "contents":
+    if drawer == "page":
+      scrollIntoView("pages", `row-${floor((on - 1) / page_slots(drawer_wide))}`)
+    elif drawer == "chapters":
       scrollIntoView("contents", place_back != "" ? place_back : release)
 
   view:
@@ -2306,7 +2308,7 @@ component App:
           if !opened:
             column(flex=1)
           elif side_by:
-            Beside(it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
+            Beside(presses=two_presses, step=two_press_step, it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
           elif two != "":
             column(flex=1, width="100%", align-items="center", justify-content="center", gap=16, padding=24, box-sizing="border-box"):
               text("This chapter is open on the page. Choose something else to put beside it.", color=look.sub, text-align="center", testId="pane-same")
@@ -2525,10 +2527,8 @@ component App:
             There(heading=e.params.name, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, busy=pending(leaves), onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
         elif e.name != "read":
           // Every sheet. What it shows is on a stage, so going further in never opens a second one.
-          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(showing == "contents" ? "contents" : showing == "topics" ? "topics-list" : showing == "discussion" ? "talk-list" : ""), navigationBar="none", -exact-safe-area=(e.name == "details" ? "auto" : "none"), position="absolute", left=0, top=0, bottom=(fills ? 0 : "auto"), width=leaf, background-color=look.bg, keydown=pressed_key, role="group", aria-label=heading, testId=`${showing}-sheet`):
+          column(navigationKey=`${e.id}`, inert=(e.id != top(nav).id || front == "menu"), navigationScroll=(showing == "topics" ? "topics-list" : showing == "discussion" ? "talk-list" : ""), navigationBar="none", -exact-safe-area=(e.name == "details" ? "auto" : "none"), position="absolute", left=0, top=0, bottom=(fills ? 0 : "auto"), width=leaf, background-color=look.bg, keydown=pressed_key, role="group", aria-label=heading, testId=`${showing}-sheet`):
             Head(says=heading, edge=(20 + gutter), inside=deep, step=stepBack, close=back):
-              if showing == "contents":
-                BarButton(id="flip-here", icon="icon.sort", says=(newest ? "Oldest first" : "Newest first"), open=false, off=false, press=flip)
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, code="", retry=false, press=clearChange)
             sheet-glide(stage=`${showing} ${inner_step}`, calm=reduced, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
@@ -2539,26 +2539,6 @@ component App:
                     Ways(add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
                 elif showing == "details":
                   Details(it=detail, traffic=traffic, subject=subject, at=at, edge=(20 + gutter), all=stacks, has=holding, wrong=(match failure(detail) { case some(f) => said(f.message), case none => veil_wrong != "" ? veil_wrong : stays_here }), editing=correcting, error=correction_error, busy=pending(amended), edit=editDetails, amend=amendDetails, read=carryOn, more=fullSeries, rate=judgeDetail, file=toPiles, share=setPrivate)
-                elif showing == "contents":
-                  column(width="100%", box-sizing="border-box", padding=`4px ${20 + gutter}px 12px 20px`, flex-shrink=0):
-                    Seek(value=words, typed=seek, send=keysAway, hint="Chapter, volume or name", says="Find a chapter", now=false, id="seek-here")
-                  if failed(parts) || failed(story):
-                    Problem(message="Ferry couldn’t load the chapter list.", code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=true, press=retryChapters)
-                  list(id="contents", virtualized=true, listStyle="none", flex=1, min-height=0, estimated-item-height=48, testId="contents-list"):
-                    for l in (words.trim() == "" ? marksNow.map(n => Line(id=`mark-${n}`, chapter=none, mark=n)).concat(lines) : lines) key=l.id:
-                      column(width="100%"):
-                        match l.chapter:
-                          some(c):
-                            ChapterRow(c=c, starred=has_star(c, stars), id=`work-${c.release ?? ""}`, off=false, newest=newest, now=current, mixed=(story.here < story.chapters), to="", open=swap, choose=toEditions, flip=flipOne):
-                              Others(c=c, choose=toEditions)
-                          none:
-                            if l.mark > 0:
-                              button(press=toPage(l.mark), appearance="none", width="100%", aria-label=`Page ${l.mark}, starred`, testId=l.id):
-                                row(gap=12, box-sizing="border-box", padding="12px 16px", align-items="center", width="100%"):
-                                  Drawn(name="icon.starred", size=20, color=look.ink)
-                                  text(`Page ${l.mark}`, class=Strong)
-                            else:
-                              text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub)
                 elif showing == "editions":
                   if failed(told):
                     Problem(message="Ferry couldn’t load these editions.", code=(match failure(told) { case some(f) => f.code, case none => "" }), retry=true, press=retryEditions)
@@ -2660,8 +2640,6 @@ component App:
                   Discussion(session=review_context, combined=all_talk, combine=readAllTalk, release=talk_release, label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), groups=communities, current=community, posts=talk_posts, loading=pending(talk_data), busy=(pending(talk_setup) || pending(talk_write)), warning=talk_warning, note=talk_note, attach=attachCommunity, select=selectCommunity, reload=refreshTalk, post=postTalk, retract=retractTalk)
                 elif showing == "linked":
                   Ties(from=tie_from, title=tie_title, upto=tie_upto, is=tie_is, hosts=hosts, words=tie_words, all=ties, asking=pending(ties), busy=(pending(tied) || pending(let_story)), wrong="", edge=(20 + gutter), tall=tall, typed=typeTie, pick=pickTie, unlink=unlinkTie, seek_on=seekTie, connect=toServers, add=choose, forget=dropTie)
-                elif showing == "pageentry":
-                  PageEntry(total=total, on=on, edge=(20 + gutter), jump=jumpToPage)
                 elif showing == "servers":
                   if access_at != "":
                     scroll(id="access-list", width="100%", max-height=tall, testId="server-review"):
@@ -2744,7 +2722,7 @@ component App:
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || chapter_failed:
               // Nothing to open onto, so a book on its way goes.
-              strip-place(list="", page=0, share=0, paper="", position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+              strip-place(list="", page=0, share=0, paper="", presses=0, step=0, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif chapter_failed:
@@ -2758,12 +2736,13 @@ component App:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
               column(position="absolute", left=0, top=0, bottom=0, width="100%", overflow="hidden"):
-                Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
+                Reader(list="strip", presses=presses, step=press_step, front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 // While you write on a page, the controls of the page behind are gone, not just covered.
                 if bars && !tuning && desk == 0:
-                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, absent=absent, screen_left=screen.safeAreaLeft, link_note=reader_link_note, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, back=back, contents=toContents, options=showHow, bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, rested=(rested_on == peeked), spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow)
+                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow, drawer=(drawer_on ? drawer : ""), full=drawer_full, pulled=drawer_pull, screen_height=screen.height, keyboard=screen.keyboardHeight, series=(it.series ?? "Chapters"), newest=newest, flip=flip, more=toggleMore, shut=closeDrawer, pull_drawer=pullDrawer, let_drawer=letDrawer, jump=jumpToPage):
+                    Chapters(words=words, typed=seek, send=keysAway, wrong=(change_screen == active_screen ? change_wrong : ""), dismiss=clearChange, failing=(failed(parts) || failed(story)), code=(match failure(parts) { case some(f) => f.code, case none => match failure(story) { case some(f) => f.code, case none => "" } }), retry=retryChapters, marks=marksNow, lines=lines, stars=stars, newest=newest, now=current, mixed=(story.here < story.chapters), open=swap, choose=toEditions, flip=flipOne, go=toPage)
                 else:
                   // The thinnest sign of how far you are, for when everything else is out of the way.
                   row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
@@ -2780,9 +2759,10 @@ component App:
               Waiting(top=(mac ? 0 : screen.safeAreaTop), left=screen.safeAreaLeft, back=back)
             if desk > 0 && ready:
               WritingDesk(source=`${at}/f/${first(it.all.filter(p => p.at == desk).map(p => p.print)) ?? ""}`, page=desk, marks=kept_raw, tool=desk_tool, chosen=desk_on, quote=desk_quote, note=desk_note, again=desk_again, wrong=desk_wrong, stuck=desk_stuck, undo=(!desk_made.isEmpty()), top=(mac ? 0 : screen.safeAreaTop), bottom=(screen.keyboardHeight > 0 ? 0 : screen.safeAreaBottom), pick=pickTool, lit=litIt, drew=drewIt, chose=choseIt, typed=typeNote, take_back=takeBack, remove=removeIt, done=closeDesk, drop=shutDesk)
-            // Reach for the top of the window and the controls come back.
+            // Reach for the top or the bottom of the window and the controls come back. The side belongs to a strip's own bar.
             if mac && ready && !bars && desk == 0:
-              column(position="absolute", left=0, right=0, top=0, height=28, hover=reachTop, aria-hidden=true, testId="reach-top")
+              column(position="absolute", left=0, right=0, top=0, height=28, hover=reachEdge, aria-hidden=true, testId="reach-top")
+              column(position="absolute", left=0, right=40, bottom=0, height=28, hover=reachEdge, aria-hidden=true, testId="reach-bottom")
       // What just happened, over the page it happened on. There's one at a time.
       if change_wrong != "" && change_screen == `${top(below).id}` && top(below).name != "read" && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=change_wrong, wrong=true, undo=(undo_stuck && top(below).name != "there"), press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, behind=(front == "menu"), id="change-error")
@@ -2865,9 +2845,7 @@ component App:
         else:
           // The reader's two are as dark as the reader.
           column(position="absolute", z-index=4, inset=0, pointer-events="none", color-scheme=(paper == "white" ? "light" : "dark")):
-            if menu == "chapter":
-              ChapterMenu(it=it, on=on, last=on_last, absent=absent, linking=pending(reader_link), starred=starred_here, write=openDesk, share_page=held, copy_link=copyReaderLink, star=starThis, discuss=discussHere, editions=toEditions(release))
-            elif menu == "how":
+            if menu == "how":
               Menu(says="Reading settings", wide=360, tall=720, id="how"):
                 column(padding-top=16):
                   Settings(tall=min(720, screen.height - 84), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), drawn=(strip && tall_ones && !release.startsWith("online.")), style=turning, taps=taps, paper=paper, pair=pair, wide=(beside || just_hugged), set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=(facing || just_hugged && strip), breadth=breadth, set_breadth=setBreadth, leap=leap, set_leap=setLeap, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)

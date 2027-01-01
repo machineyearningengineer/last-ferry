@@ -44,6 +44,20 @@ import AppKit
     func drawn() -> CGFloat { helm.root.sublayers!.last!.position.x }
     func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
+    // The outline is round all of what you can see, and round the handle when that's less.
+    func glass() -> CGRect { helm.root.sublayers!.dropLast().last!.frame }
+    show(3, 4)
+    precondition(glass().minX < helm.x(of: 3) - 7 && glass().maxX > helm.x(of: 4) + 7, "two pages: \(glass())")
+    helm.list = "strip"
+    Helm.saw(4.0...9.0, of: "strip")
+    show(7, 7)
+    precondition(near(glass().midX, helm.x(of: 7)) && near(glass().width, helm.x(of: 7) - helm.x(of: 2)), "five pages: \(glass())")
+    show(5, 5)
+    precondition(near(glass().minX, drawn() - Helm.glass / 2), "it cuts the handle: \(glass())")
+    Helm.saw(4.0...4.3, of: "strip")
+    precondition(near(glass().midX, drawn()) && near(glass().width, Helm.glass), "part of one: \(glass())")
+    helm.list = ""
+
     for rtl in [false, true] {
       let first = rtl ? wide - 15 : 15, end = wide - first
       show(1, 1, rtl: rtl)
@@ -141,7 +155,8 @@ import AppKit
     helm.hover(helm.x(of: 12)); helm.hover(helm.x(of: 12) + 1); helm.hover(helm.x(of: 13))
     precondition(over == [12, 13] && heard().isEmpty && near(drawn(), helm.x(of: 5)), "each page once: \(over)")
     helm.hover(helm.x); helm.hover(helm.x(of: 9)); helm.hover(nil); helm.hover(nil)
-    precondition(over == [12, 13, 0, 9, 0], "nothing over the handle, and nothing once you've gone: \(over)")
+    helm.hover(helm.x); helm.hover(nil)
+    precondition(over == [12, 13, 5, 9, 0], "still looking on the way past the handle, nothing if you start there, and nothing once you've gone: \(over)")
     // Starred pages are lights on it, where those pages are.
     helm.mark([3, 18, 40])
     let lights = helm.root.sublayers![2] as! CAShapeLayer

@@ -12,6 +12,8 @@ import QuartzCore
   var dropped: (Int) -> Void = { _ in }
   /// A pointer is over this page, or over nothing. Nothing has been asked for.
   var hovered: (Int) -> Void = { _ in }
+  /// The page a pointer or a handle is over, and where that is. Nothing, once it has gone.
+  var ahead: (Int?, CGFloat) -> Void = { _, _ in }
   var calm: () -> Bool = { false }
   /// The handle has come to rest.
   var rested: () -> Void = {}
@@ -24,24 +26,45 @@ import QuartzCore
     if let chosen { return chosen }
     return place.to >= place.total ? place.total : place.from
   }
+  /// The strip this is the route of. Nothing, for a book.
+  var list = "" { didSet { if list != oldValue { view = Self.views[list]; draw(gliding: false) } } }
+  /// How much of it you can see, in pages from the first. Nothing, for a book: you see whole pages of that.
+  private(set) var view: ClosedRange<Double>?
+  private static var views: [String: ClosedRange<Double>] = [:]
+  private static let all = NSHashTable<Helm>.weakObjects()
+  /// A strip has moved.
+  static func saw(_ view: ClosedRange<Double>, of list: String) {
+    guard views[list] != view else { return }
+    views[list] = view
+    for helm in all.allObjects where helm.list == list {
+      helm.view = view
+      if helm.held == nil { helm.frame(gliding: false) }
+    }
+  }
   let root = CALayer()
-  private let done = CALayer(), ahead = CAShapeLayer(), lights = CAShapeLayer(), knob = CALayer()
+  private let done = CALayer(), rest = CAShapeLayer(), lights = CAShapeLayer(), glass = CALayer(), knob = CALayer()
   private var stars: [Int] = [], over = 0
   private var size = CGSize.zero
   /// Where the handle is while it's held, how far from its middle it was taken, and what it has said.
   private var held: CGFloat?, grip: CGFloat = 0, start: CGFloat = 0, moving = false, told: Int?
 
   nonisolated static let knob: CGFloat = 22
+  /// How tall the outline round what you can see is.
+  nonisolated static let glass: CGFloat = 34
   private nonisolated static let edge: CGFloat = 4, slack: CGFloat = 3
 
   init() {
-    ahead.lineWidth = 2
-    ahead.lineDashPattern = [6, 4]
-    ahead.fillColor = nil
+    rest.lineWidth = 2
+    rest.lineDashPattern = [6, 4]
+    rest.fillColor = nil
     knob.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
     knob.cornerRadius = Self.knob / 2
     knob.borderWidth = 3
-    for part in [ahead, done, lights, knob] { root.addSublayer(part) }
+    glass.borderWidth = 1.5
+    glass.cornerRadius = Self.glass / 2
+    glass.opacity = 0.5
+    for part in [rest, done, lights, glass, knob] { root.addSublayer(part) }
+    Self.all.add(self)
   }
 
   var works: Bool { place.total > 1 }
@@ -75,9 +98,9 @@ import QuartzCore
   func paint(pale: CGColor, lamp: CGColor, scale: CGFloat) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    (done.backgroundColor, ahead.strokeColor, knob.borderColor, knob.backgroundColor) = (pale, pale, pale, lamp)
+    (done.backgroundColor, rest.strokeColor, knob.borderColor, glass.borderColor, knob.backgroundColor) = (pale, pale, pale, pale, lamp)
     lights.fillColor = lamp
-    for part in [done, ahead, lights, knob] { part.contentsScale = scale }
+    for part in [done, rest, lights, glass, knob] { part.contentsScale = scale }
     CATransaction.commit()
   }
   func fit(_ new: CGSize) {
@@ -93,7 +116,7 @@ import QuartzCore
     let ends = (Self.edge, max(Self.edge, size.width - Self.edge))
     line.move(to: CGPoint(x: place.rtl ? ends.0 : ends.1, y: size.height / 2))
     line.addLine(to: CGPoint(x: place.rtl ? ends.1 : ends.0, y: size.height / 2))
-    ahead.path = line
+    rest.path = line
     shine()
   }
   /// A star you left is a small light on the route.
@@ -118,19 +141,43 @@ import QuartzCore
     } else {
       CATransaction.setDisableActions(true)
       // One still gliding would trail behind a finger.
-      for part in [done, knob] { part.removeAllAnimations() }
+      for part in [done, glass, knob] { part.removeAllAnimations() }
     }
     let y = size.height / 2, begin = place.rtl ? size.width - Self.edge : Self.edge
     knob.position = CGPoint(x: x, y: y)
     done.frame = CGRect(x: min(begin, x), y: y - 1, width: abs(x - begin), height: 2)
+    glass.frame = pane
     CATransaction.commit()
     if held == nil { rested() }
   }
+  private func frame(gliding: Bool) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(!gliding)
+    glass.frame = pane
+    CATransaction.commit()
+  }
+  /// Round everything you can see now. A page is half a step either side of its stop, and it's never tighter than the handle.
+  private var pane: CGRect {
+    let half = Self.glass / 2, tall = Self.glass
+    guard held == nil else { return CGRect(x: x - half, y: (size.height - tall) / 2, width: tall, height: tall) }
+    let seen = view ?? Double(place.from) - 1...Double(place.to)
+    let ends = [x(at: seen.lowerBound + 0.5), x(at: seen.upperBound + 0.5)]
+    let left = max(0, min(ends.min()!, x - half)), right = min(max(size.width, tall), max(ends.max()!, x + half))
+    return CGRect(x: left, y: (size.height - tall) / 2, width: right - left, height: tall)
+  }
+  /// The same as `x(of:)`, between two pages.
+  private func x(at page: Double) -> CGFloat {
+    let part = works ? CGFloat(min(max(page, 1), Double(place.total)) - 1) / CGFloat(place.total - 1) : 0
+    let along = low + (high - low) * part
+    return place.rtl ? size.width - along : along
+  }
 
   /* A finger or a pointer. */
-  /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go.
+  /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go, but on the way past it
+  /// you're still looking.
   func hover(_ at: CGFloat?) {
-    let page = at.map { works && held == nil && abs($0 - x) > Self.knob / 2 ? self.page(at: $0) : 0 } ?? 0
+    let page = at.map { works && held == nil && (over > 0 || abs($0 - x) > Self.knob / 2) ? self.page(at: $0) : 0 } ?? 0
+    if page > 0 || over > 0 { ahead(page > 0 ? page : nil, at ?? 0) }
     guard page != over else { return }
     over = page
     hovered(page)
@@ -151,6 +198,7 @@ import QuartzCore
     held = within(at - grip)
     draw(gliding: false)
     let page = page(at: x)
+    ahead(page, x)
     guard page != told ?? stop else { return }
     told = page
     dragged(page)
@@ -159,6 +207,7 @@ import QuartzCore
     guard held != nil else { return }
     let page = page(at: x), said = told != nil
     (held, told) = (nil, nil)
+    ahead(nil, 0)
     if page != stop || said { go(page) } else { draw(gliding: true) }
   }
   /// The system took the finger away, or the controls went, and then there's nobody to tell. Nothing turns.
@@ -166,6 +215,7 @@ import QuartzCore
     guard held != nil else { return }
     let said = told != nil
     (held, told) = (nil, nil)
+    ahead(nil, 0)
     draw(gliding: true)
     if said, !gone { dropped(stop) }
   }

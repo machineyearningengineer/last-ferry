@@ -62,10 +62,13 @@ final class ShoreView: UIView, UIGestureRecognizerDelegate {
   private func measure() {
     guard let pages else { return }
     shore.fit(pages: shapes.map { $0 * pages.bounds.width * share }, room: pages.bounds.height)
+    tell()
   }
+  private func tell() { if let span = pages?.span { Helm.saw(span, of: list) } }
   private func trace() { if shore.shown, let pages, let place = pages.place { shore.follow(place) } }
   private func moved() {
     going = true
+    tell()
     settle()
     leave()
   }

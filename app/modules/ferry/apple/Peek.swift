@@ -1,0 +1,236 @@
+import CoreText
+import ImageIO
+import QuartzCore
+
+/// The pages you could go to, standing over the route like keys: the one under your pointer is up, and the ones beside it
+/// are lower. They slide as you go along, and are ready before you get to them.
+@MainActor final class Peek {
+  struct Look: Equatable { var night, pale: CGColor, font: CTFont, scale: CGFloat, corner: CGFloat }
+  /// How big one page is when it's up.
+  nonisolated static let size = CGSize(width: 136, height: 200)
+  private nonisolated static let low: CGFloat = 0.66, apart: CGFloat = 8, beside = 2
+
+  let root = CALayer()
+  var calm: () -> Bool = { false }
+  /// Where it may stand, in the same measure as `at`.
+  var room: () -> ClosedRange<CGFloat> = { 0...0 }
+  private let tag = CALayer(), number = CATextLayer()
+  private var look: Look?, rtl = false, base = ""
+  /// The pages you'd see together, in order.
+  private(set) var stops: [[Page]] = []
+  private var absent: Set<Int> = []
+  private var cards: [Int: Card] = [:], now: Int?
+  let small = Small()
+
+  /// One stop on it: a page, or the two you'd see together.
+  private final class Card {
+    let layer = CALayer(), shade = CALayer(), sheets: [CALayer]
+    init(_ pages: Int) {
+      sheets = (0..<pages).map { _ in CALayer() }
+      layer.masksToBounds = true
+      sheets.forEach(layer.addSublayer)
+      layer.addSublayer(shade)
+    }
+  }
+
+  init() {
+    (number.alignmentMode, number.truncationMode) = (.center, .none)
+    tag.addSublayer(number)
+    tag.zPosition = 2
+    root.addSublayer(tag)
+    root.opacity = 0
+    small.came = { [weak self] page in self?.came(page) }
+  }
+
+  func paint(_ new: Look) {
+    guard new != look else { return }
+    look = new
+    plainly {
+      tag.backgroundColor = new.night
+      (number.foregroundColor, number.font, number.fontSize) = (new.pale, new.font, 15)
+      for part in [tag, number] { part.contentsScale = new.scale }
+      for (at, card) in cards { dress(card, at) }
+    }
+  }
+  /// `near` is the page you're on. The ones around it are made ready first.
+  func show(stops new: [[Page]], base: String, absent: Set<Int>, rtl: Bool, near: Int) {
+    let other = base != self.base || new.map { $0.map(\.print) } != stops.map { $0.map(\.print) }
+    (stops, self.base, self.absent, self.rtl) = (new, base, absent, rtl)
+    if other {
+      cards.values.forEach { $0.layer.removeFromSuperlayer() }
+      (cards, now) = ([:], nil)
+      root.opacity = 0
+    }
+    small.want(new.joined().filter { $0.opens && !absent.contains($0.at) }.map { .init(at: $0.at, from: from($0)) }, near: near)
+  }
+  private func from(_ page: Page) -> String { page.print.hasPrefix("online/") ? page.print : "\(base)/f/\(page.print)" }
+
+  /// The pointer is over this page, here. Nothing, once it has gone.
+  func point(_ page: Int?, x: CGFloat) {
+    guard let page, look != nil, let stop = stops.firstIndex(where: { $0.contains { $0.at == page } }) else {
+      guard now != nil else { return }
+      now = nil
+      glide(Move.cast) { root.opacity = 0 }
+      return
+    }
+    let was = now
+    now = stop
+    small.near = page
+    plainly {
+      let wide = Self.size.width * CGFloat(stops[stop].count) / 2, room = room()
+      root.position.x = room.upperBound - room.lowerBound > wide * 2 ? min(room.upperBound - wide, max(room.lowerBound + wide, x)) : x
+    }
+    guard was != stop else { return }
+    let shown = max(0, stop - Self.beside)...min(stops.count - 1, stop + Self.beside)
+    plainly {
+      // New ones come in from the side they're on. A long jump is a short slide all the same.
+      let from = was.map { max(stop - 2, min(stop + 2, $0)) } ?? stop
+      if was == nil { cards.values.forEach { $0.layer.removeFromSuperlayer() }; cards = [:] }
+      for at in cards.keys where abs(at - stop) > Self.beside + 2 { cards.removeValue(forKey: at)?.layer.removeFromSuperlayer() }
+      for at in shown where cards[at] == nil {
+        let card = Card(stops[at].count)
+        cards[at] = card
+        root.addSublayer(card.layer)
+        dress(card, at)
+        place(card, at, from: from)
+      }
+      let pages = stops[stop].map(\.at)
+      number.string = pages.count > 1 ? "\(pages.min()!)–\(pages.max()!)" : "\(pages[0])"
+      let size = number.preferredFrameSize(), across = max(28, size.width + 20)
+      tag.frame = CGRect(x: -across / 2, y: -8 - 28, width: across, height: 28)
+      tag.cornerRadius = tag.bounds.height / 2
+      number.frame = CGRect(x: 0, y: (28 - size.height) / 2, width: across, height: size.height)
+    }
+    glide(was == nil ? Move.give : Move.dock) {
+      root.opacity = 1
+      for (at, card) in cards { place(card, at, from: stop) }
+    }
+  }
+
+  /// Where a stop stands while `from` is the one that's up. Its foot is always on the floor.
+  private func place(_ card: Card, _ at: Int, from: Int) {
+    func wide(_ at: Int) -> CGFloat { Self.size.width * CGFloat(stops.indices.contains(at) ? stops[at].count : 1) * (at == from ? 1 : Self.low) }
+    var x: CGFloat = 0
+    if at != from {
+      let way = at > from ? 1 : -1
+      for step in stride(from: from, to: at, by: way) { x += wide(step) / 2 + Self.apart + wide(step + way) / 2 }
+      if (way < 0) != rtl { x = -x }
+    }
+    let part = at == from ? 1 : Self.low, away = abs(at - from)
+    let whole = CGSize(width: Self.size.width * CGFloat(stops[at].count), height: Self.size.height)
+    card.layer.bounds = CGRect(origin: .zero, size: whole)
+    card.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
+    card.layer.position = CGPoint(x: x, y: 0)
+    card.layer.transform = CATransform3DMakeScale(part, part, 1)
+    card.layer.zPosition = at == from ? 1 : 0
+    card.layer.opacity = away > Self.beside ? 0 : 1
+    // The ones beside it are in the dark. They're never see-through, or they'd mix with the page behind.
+    card.shade.frame = card.layer.bounds
+    card.shade.opacity = away == 0 ? 0 : away == 1 ? 0.4 : 0.65
+    for (i, sheet) in card.sheets.enumerated() {
+      let along = rtl ? card.sheets.count - 1 - i : i
+      sheet.frame = CGRect(x: CGFloat(along) * Self.size.width, y: 0, width: Self.size.width, height: Self.size.height)
+    }
+  }
+  private func dress(_ card: Card, _ at: Int) {
+    guard let look else { return }
+    card.layer.cornerRadius = look.corner
+    // Something read from a server has only its number, unless you've already had the page.
+    let known = stops[at].contains { small.now(from($0)) != nil || !$0.print.hasPrefix("online/") }
+    (card.layer.backgroundColor, card.shade.backgroundColor) = known ? (look.night, look.night) : (nil, nil)
+    for (page, sheet) in zip(stops[at], card.sheets) {
+      let image = small.now(from(page))
+      (sheet.contents, sheet.contentsGravity, sheet.contentsScale) = (image, .resizeAspect, look.scale)
+      // A blank page, until it comes.
+      sheet.backgroundColor = image == nil && known ? look.pale.copy(alpha: 0.12) : nil
+      sheet.sublayers?.forEach { $0.removeFromSuperlayer() }
+      guard !page.opens else { continue }
+      let words = CATextLayer()
+      (words.string, words.font, words.fontSize, words.foregroundColor) = (Page.cant, look.font, 13, look.pale)
+      (words.isWrapped, words.alignmentMode, words.contentsScale) = (true, .center, look.scale)
+      words.frame = CGRect(x: 12, y: 60, width: Self.size.width - 24, height: 80)
+      sheet.addSublayer(words)
+    }
+  }
+  private func came(_ page: Int) {
+    for (at, card) in cards where stops[at].contains(where: { $0.at == page }) { glide(Move.give) { dress(card, at) } }
+  }
+
+  private func plainly(_ work: () -> Void) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    work()
+    CATransaction.commit()
+  }
+  private func glide(_ move: Move, _ work: () -> Void) {
+    CATransaction.begin()
+    if calm() { CATransaction.setDisableActions(true) }
+    CATransaction.setAnimationDuration(move.time)
+    CATransaction.setAnimationTimingFunction(move.curve)
+    work()
+    CATransaction.commit()
+  }
+}
+
+/// Small pictures of pages. It makes the ones around `near` first, a few at a time, and keeps them for the next time.
+@MainActor final class Small {
+  struct Want: Equatable { let at: Int, from: String }
+  var came: (Int) -> Void = { _ in }
+  var near = 1
+  /// Nothing is made while it's away.
+  var on = false { didSet { if on { work() } } }
+  private static let kept: NSCache<NSString, CGImage> = {
+    let all = NSCache<NSString, CGImage>()
+    all.totalCostLimit = 48 << 20
+    return all
+  }()
+  /// How many run at once, and how far from you they go. That many fit in what it keeps.
+  private nonisolated static let lanes = 3, far = 45
+  private var all: [Want] = [], running: Set<String> = [], failed: Set<String> = []
+
+  func now(_ from: String) -> CGImage? { Self.kept.object(forKey: from as NSString) }
+  func want(_ new: [Want], near: Int) {
+    if new != all { (all, failed) = (new, []) }
+    self.near = near
+    work()
+  }
+  private func work() {
+    while on, running.count < Self.lanes, let next = all.lazy.filter({ [self] in
+      abs($0.at - near) <= Self.far && !running.contains($0.from) && !failed.contains($0.from) && now($0.from) == nil
+    }).min(by: { abs($0.at - near) < abs($1.at - near) }) {
+      running.insert(next.from)
+      Task {
+        let image = await Self.make(next.from)
+        running.remove(next.from)
+        if let image {
+          Self.kept.setObject(image, forKey: next.from as NSString, cost: image.bytesPerRow * image.height)
+          if all.contains(next) { came(next.at) }
+        } else {
+          failed.insert(next.from)
+        }
+        work()
+      }
+    }
+  }
+  /// Looking ahead never asks a server for a page. One you've already had is free.
+  private static func make(_ from: String) async -> CGImage? {
+    let data = StreamPages.online(from) ? await StreamPages.shared.had(from) : await Prints.bytes(from)
+    guard let data else { return nil }
+    return await top(data)
+  }
+  /// A long one is only its top, which is where you'd land. All of it would be a sliver.
+  nonisolated static func top(_ data: Data) async -> CGImage? {
+    guard let file = CGImageSourceCreateWithData(data as CFData, nil),
+      let info = CGImageSourceCopyPropertiesAtIndex(file, 0, nil) as? [CFString: Any],
+      let wide = info[kCGImagePropertyPixelWidth] as? Double, let tall = info[kCGImagePropertyPixelHeight] as? Double, wide > 0, tall > 0 else { return nil }
+    let most = Peek.size.height * 2
+    guard tall >= wide * 2 else { return await unpack(data, most: Int(most)) }
+    let across = Peek.size.width * 2
+    guard let long = await unpack(data, most: Int(min(8192, across * tall / wide))) else { return nil }
+    let high = min(long.height, Int(CGFloat(long.width) * most / across))
+    // Drawn again, because a cut piece keeps hold of the whole.
+    guard let space = long.colorSpace, let paper = CGContext(data: nil, width: long.width, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: long.bitmapInfo.rawValue) else { return nil }
+    paper.draw(long, in: CGRect(x: 0, y: high - long.height, width: long.width, height: long.height))
+    return paper.makeImage()
+  }
+}
