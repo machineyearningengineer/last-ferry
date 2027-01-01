@@ -106,7 +106,7 @@ component Updates:
           text(version, class=Strong, color=look.ink, testId="updates-version")
         column(gap=8):
           Names(says="Channel", all=[Pick(id="edge", says="Edge", icon=""), Pick(id="stable", says="Stable", icon="")], is=channel, pick=pick, id="updates-channel")
-          text((channel == "edge" ? "The latest work. Some of it will be rough." : "Versions people have already used as Edge. There wasn’t one yet when this Ferry was made."), class=Small, color=look.sub, testId="updates-about")
+          text((channel == "edge" ? "The latest work. Some of it will be rough." : shown ? "Versions people have already used as Edge." : "Versions people have already used as Edge. There wasn’t one yet when this Ferry was made."), class=Small, color=look.sub, testId="updates-about")
         if ready:
           text("A new version is here. It opens when you restart.", class=Strong, color=look.ink, role="status", testId="updates-ready")
         elif shown:

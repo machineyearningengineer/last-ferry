@@ -6881,6 +6881,7 @@ test "an older Ferry or no Stable one is said, and nothing can be taken":
   tap "updates-check"
   clock data
   expect text "updates-newest" == "There’s no Stable version yet"
+  expect text "updates-about" == "Versions people have already used as Edge."
   expect tree missing "updates-take"
 
 test "a build Ferry can't trust is named and not offered":
