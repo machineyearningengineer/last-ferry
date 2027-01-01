@@ -658,26 +658,6 @@ component NameField:
     Stub(tall=54, on=on, id=`${id}-frame`):
       input(value=value, change=named, enterkeyhint="done", placeholder=hint, aria-label=says, appearance="none", outline="none", focus=arrive, blur=leave, class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
 
-// A number, on the keys a phone has for them. It's the only thing you came to do, so it's ready to type in.
-component NumberField:
-  props:
-    value: string
-    typed: action
-    send: action
-    hint: string
-    says: string
-    id: string
-  inject:
-    look: Look
-  state on = false
-  action arrive:
-    on = true
-  action leave:
-    on = false
-  view:
-    Stub(tall=54, on=on, id=`${id}-frame`):
-      input(value=value, input=typed, submit=send, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", outline="none", focus=arrive, blur=leave, class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
-
 // A button with a picture, for floating over somebody's pages.
 component Round:
   props:

@@ -1,0 +1,78 @@
+// Where you are in a chapter, in the bar under it. Press it and it's the field you type another page into: “12”, or “50%”.
+use Small, Strong, Look, Touch from "../look/style.contract"
+
+// A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
+fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floor(total * percent / 100))
+
+// The page you meant. Past either end is that end. Nothing, when it isn't a whole number.
+fn pageTyped(typed: string, total: number) -> number = pageMeant(parseNumber(typed.split("%").join("").trim()) ?? 0.5, typed.trim().endsWith("%"), total)
+fn pageMeant(n: number, percent: bool, total: number) -> number = total < 1 || round(n) != n ? 0 : percent ? pageAtPercent(total, max(0, min(100, n))) : max(1, min(total, n))
+
+members App:
+  // You're typing a page. The count is a field for as long as you are.
+  state page_typing = false
+  derive at_count = page_typing && menu_open == "" && (drawer == "page" || release.startsWith("online.")) && top(below).name == "read"
+  action enterPage:
+    // A page on somebody's server has no picture here, so there's nothing to open.
+    if drawer != "page" && !release.startsWith("online."):
+      openDrawer("page")
+    page_typing = true
+  action doneTyping:
+    page_typing = false
+  // Nothing you can read as a page leaves you where you were.
+  action typedPage(typed: string):
+    page_typing = false
+    jumpToPage(pageTyped(typed, total))
+
+component Count:
+  props:
+    typing: bool
+    says: string
+    on: number
+    total: number
+    open: bool
+    press: action
+    go: action(string)
+    stop: action
+  view:
+    if typing:
+      CountField(on=on, total=total, go=go, stop=stop)
+    else:
+      button(press=press, appearance="none", min-height=48, min-width=48, padding="0 8px", display="flex", align-items="center", justify-content="center", aria-expanded=open, aria-label=`Page ${says}. Go to page`, testId="page-entry"):
+        CountWords(says=says, id="count")
+
+component CountWords:
+  props:
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    text(says, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", white-space="nowrap", testId=id)
+
+// Return goes there. Esc, or going anywhere else, puts the number back.
+component CountField:
+  props:
+    on: number
+    total: number
+    go: action(string)
+    stop: action
+  inject:
+    look: Look
+    mac: bool
+  state typed = ""
+  action type(value: string):
+    typed = value
+  action submit:
+    go(typed)
+  // A phone's number keys have no %.
+  action percent:
+    typed = `${typed.split("%").join("")}%`
+    focus("page-number")
+  view:
+    row(gap=8, min-height=48, align-items="center", testId="page-typing"):
+      input(id="page-number", value=typed, input=type, submit=submit, blur=stop, inputmode="numeric", autofocus=true, enterkeyhint="go", autocomplete="off", placeholder=`${on}`, aria-label=`Page number or percent, 1 to ${total}`, appearance="none", class=Strong, width="4rem", min-height=40, box-sizing="border-box", padding="0 8px", border-width=0, border-radius=look.pill_corner, background-color=look.panel, color=look.pale, text-align="center", font-variant-numeric="tabular-nums", testId="page-number")
+      if !mac:
+        button(press=percent, appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", aria-label="Percent", testId="page-percent"):
+          CountWords(says="%", id="page-percent-mark")
+      CountWords(says=`of ${total}`, id="page-total")

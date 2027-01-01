@@ -17,6 +17,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("app/look/menu.contract", "id=\"menu-panel\"", "the menu"),
     ("app/look/notice.contract", "pointer-events=\"none\"", "the notice"),
     ("app/look/edge.contract", "role=\"separator\"", "a rail's edge, 16 wide"),
+    ("app/screens/deeper.contract", "testId=\"drawer-further\"", "a step further into the reader's drawer, and no bigger than it"),
     ("app/screens/first.contract", "testId=\"first\"", "the first start, which is the page"),
     ("app/screens/notes.contract", "testId=\"desk\"", "writing on a page. Escape leaves it"),
     ("app/screens/panes.contract", "testId=\"side-two\"", "the second side"),

@@ -122,6 +122,8 @@ members App:
     elif id == "step-back":
       if deep:
         stepBack()
+      elif further != "":
+        stepDrawer()
     elif id == "carry":
       if keys_at == "series" || !going.isEmpty():
         read(keys_at == "series" ? (match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }) : first(going.map(s => match s.now { case some(now) => now.release ?? "", case none => "" })) ?? "")
@@ -167,10 +169,8 @@ members App:
       next()
     elif id == "previous":
       previous(0)
-    elif id == "page-first":
-      jumpFromHere(1)
-    elif id == "page-last":
-      jumpFromHere(total)
+    elif id == "page-first" || id == "page-last":
+      jumpFromHere(id == "page-first" ? 1 : total)
     elif id == "read-on" || id == "read-back":
       if strip:
         leapOn(id == "read-on" ? 1 : -1)
@@ -194,7 +194,8 @@ members App:
         seek_now = true
         toContents()
     elif keys_at == "sheet":
-      focus(showing == "topics" ? "topics-search" : "seek-here")
+      if sheeted || further == "":
+        focus(showing == "topics" ? "topics-search" : "seek-here")
     elif !search_out:
       openSeek()
     else:
@@ -205,7 +206,7 @@ members App:
     after(320, seekHere)
   action seekHere:
     seek_now = false
-    if keys_at == "sheet":
+    if keys_at == "sheet" && further == "":
       focus("seek-here")
   action keyLeave:
     stepOut(escape)

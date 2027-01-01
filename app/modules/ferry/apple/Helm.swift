@@ -65,9 +65,8 @@ import QuartzCore
     knob.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
     knob.cornerRadius = Self.knob / 2
     knob.borderWidth = 3
-    glass.borderWidth = 1.5
+    glass.borderWidth = 2
     glass.cornerRadius = Self.glass / 2
-    glass.opacity = 0.5
     for part in [rest, done, lights, glass, knob] { root.addSublayer(part) }
     Self.all.add(self)
   }
@@ -103,7 +102,9 @@ import QuartzCore
   func paint(pale: CGColor, lamp: CGColor, scale: CGFloat) {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    (done.backgroundColor, rest.strokeColor, knob.borderColor, glass.borderColor, knob.backgroundColor) = (pale, pale, pale, pale, lamp)
+    (done.backgroundColor, rest.strokeColor, knob.borderColor, knob.backgroundColor) = (pale, pale, pale, lamp)
+    // A faint pane with a clear edge: you can read it when it's no wider than the handle, and it's still not a light.
+    (glass.backgroundColor, glass.borderColor) = (pale.copy(alpha: 0.18), pale.copy(alpha: 0.8))
     lights.fillColor = lamp
     for part in [done, rest, lights, glass, knob] { part.contentsScale = scale }
     CATransaction.commit()

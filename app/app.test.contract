@@ -4987,7 +4987,7 @@ test "a longer server list reaches the last title before confirmation":
   tap "access-prev"
   expect tree missing "access-apply"
 
-test "typing a page checks the range and keeps the way back":
+test "the count is the field you type a page into":
   size 390x844
   prefer safe-area "59 0 34 0"
   clock data
@@ -4999,31 +4999,27 @@ test "typing a page checks the range and keeps the way back":
   clock data
   expect tree missing "reading-series"
   expect text "reading" == "Chapter 2"
+  expect text "count" == "5 of 8"
   expect name "page-entry" == "Page 5 of 8. Go to page"
   expect layout "reader-links" bottom <= 810
   tap "page-entry"
   clock settle
-  expect disabled "page-go"
-  type "page-number" "0"
-  expect tree has "page-invalid"
-  type "page-number" "9"
-  expect disabled "page-go"
-  type "page-number" "2.5"
-  expect disabled "page-go"
-  type "page-number" "bad"
-  expect disabled "page-go"
-  expect state on == 5
+  expect tree missing "page-entry"
+  expect name "page-number" == "Page number or percent, 1 to 8"
+  expect tree has "page-list"
+  // It's only a number until Return.
   type "page-number" "1"
-  expect tree missing "page-invalid"
-  expect enabled "page-go"
-  tap "page-go"
+  expect state on == 5
+  type "page-number" key "Enter"
   clock settle
   clock data
   expect state on == 1
+  expect state drawer == ""
+  expect text "count" == "1 of 8"
   tap "go-back"
   expect state on == 5
 
-test "percent jumps show the destination and even a short jump offers a return":
+test "a typed percent goes to where that starts, and can be taken back":
   size 390x844
   clock data
   tap "series-1"
@@ -5034,22 +5030,23 @@ test "percent jumps show the destination and even a short jump offers a return":
   clock data
   tap "page-entry"
   clock settle
-  tap "page-unit-percent"
-  expect disabled "page-go"
-  type "page-number" "101"
-  expect disabled "page-go"
-  type "page-number" "40"
-  expect name "page-go" == "Page 4"
-  expect state on == 5
-  tap "page-go"
+  type "page-number" "40%"
+  type "page-number" key "Enter"
   clock settle
   clock data
   expect state on == 4
   tap "go-back"
   expect state on == 5
   expect tree missing "go-back"
+  tap "page-entry"
+  clock settle
+  type "page-number" "100%"
+  type "page-number" key "Enter"
+  clock settle
+  clock data
+  expect state on == 8
 
-test "percent jumps cover both ends and switching units discards the old value":
+test "a page past either end goes to that end":
   size 320x660
   clock data
   tap "series-1"
@@ -5060,18 +5057,137 @@ test "percent jumps cover both ends and switching units discards the old value":
   clock data
   tap "page-entry"
   clock settle
-  tap "page-unit-percent"
-  type "page-number" "0"
-  expect name "page-go" == "Page 1"
-  type "page-number" "100"
-  expect name "page-go" == "Page 8"
-  tap "page-unit-page"
-  expect disabled "page-go"
-  type "page-number" "0"
-  expect disabled "page-go"
-  tap "close"
+  type "page-number" "99"
+  type "page-number" key "Enter"
   clock settle
+  clock data
+  expect state on == 8
+  tap "page-entry"
+  clock settle
+  type "page-number" "0"
+  type "page-number" key "Enter"
+  clock settle
+  clock data
+  expect state on == 1
+  tap "page-entry"
+  clock settle
+  type "page-number" "250 %"
+  type "page-number" key "Enter"
+  clock settle
+  clock data
+  expect state on == 8
+
+test "what isn't a page, going back and looking elsewhere put the number back":
+  size 1120x800
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "page-entry"
+  clock settle
+  // A keyboard has its own %.
+  expect tree missing "page-percent"
+  type "page-number" "bad"
+  type "page-number" key "Enter"
   expect state on == 5
+  expect tree missing "page-number"
+  expect tree has "page-entry"
+  expect state drawer == "page"
+  // The pages are still there, and pressing it again goes on typing.
+  tap "page-entry"
+  expect tree has "page-number"
+  type "page-number" "2"
+  back
+  clock settle
+  expect state drawer == ""
+  expect tree missing "page-number"
+  expect state on == 5
+  tap "page-entry"
+  type "page-number" "2"
+  tap "contents"
+  expect state drawer == "chapters"
+  expect tree has "page-entry"
+  expect state on == 5
+
+test "one chapter opens inside the drawer, and the list waits as you left it":
+  size 1120x800
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "contents"
+  clock settle
+  tap "flip-here"
+  type "seek-here" "chapter"
+  clock settle
+  clock data
+  tap "others-r2"
+  clock settle
+  clock data
+  // Nothing lies over the drawer.
+  expect tree missing "editions-sheet"
+  expect state drawer == "chapters"
+  expect state sheeted == false
+  expect state aimed == "r2"
+  expect tree has "drawer-further"
+  expect tree has "edition-r9"
+  expect tree missing "flip-here"
+  tap "step-back"
+  clock settle
+  expect tree missing "drawer-further"
+  expect state drawer == "chapters"
+  expect state words == "chapter"
+  expect state newest == true
+  expect state aimed == ""
+  // Esc takes one step at a time.
+  tap "others-r2"
+  clock settle
+  back
+  clock settle
+  expect state drawer_of == ""
+  expect state drawer == "chapters"
+  back
+  clock settle
+  expect state drawer == ""
+  expect state on == 5
+  expect state release == "r2"
+
+test "other editions open inside the drawer, and talking about one puts it away":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  clock settle
+  tap "editions-here"
+  clock settle
+  clock data
+  expect state drawer == "more"
+  expect tree has "drawer-further"
+  expect tree has "edition-r9"
+  expect state sheeted == false
+  tap "step-back"
+  clock settle
+  expect state drawer == "more"
+  expect tree has "reader-menu"
+  expect tree missing "drawer-further"
+  tap "editions-here"
+  clock settle
+  clock data
+  tap "edition-discuss"
+  clock settle
+  expect state drawer == ""
+  expect tree has "discussion-sheet"
 
 test "the actions menu keeps the place and only shares an image when asked":
   size 390x844
@@ -5127,6 +5243,8 @@ test "a narrow screen with larger words keeps the count and menu in reach":
   expect layout "reader-links" right <= 308
   tap "page-entry"
   clock settle
+  expect layout "page-typing" left >= layout "contents" left
+  expect layout "page-typing" right <= layout "reader-links" left
   type "page-number" "2"
   tap "close"
   clock settle
@@ -5648,7 +5766,7 @@ test "reopening the same page starts a fresh screen timeout":
   tap "page-entry"
   clock settle
   type "page-number" "1"
-  tap "page-go"
+  type "page-number" key "Enter"
   clock settle
   clock data
   expect state on == 1

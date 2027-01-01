@@ -16,8 +16,9 @@ fn bar_corner(look: Look) -> string = look.card_corner == "0px" ? "0px" : "32px"
 // A theme's colour is a day one and a night one. This is its night one, by day too.
 fn after_dark(colour: string) -> string = colour.startsWith("light-dark(") ? (colour.split(", ").at(1) ?? colour).split(")").join("") : colour
 
-// Everything in the drawer is on the night, whatever the page is, so it wears the night's colours.
-fn nightly(on: Look) -> Look = Look(alarm=after_dark(on.alarm), bg=on.night, ink=on.pale, lamp=on.lamp, mist=on.mist, night=on.night, on=on.on, pale=on.pale, panel=after_dark(on.panel), rule=after_dark(on.rule), sub=on.mist, card_corner=on.card_corner, cover_corner=on.cover_corner, pill_corner=on.pill_corner, font=on.font, tint=on.tint)
+// Everything over a page wears the night's colours, whatever the page is. It stands on the night's panel, a shade lighter than
+// what's round the page, and what you fill in is a well back down to the night.
+fn nightly(on: Look) -> Look = Look(alarm=after_dark(on.alarm), bg=after_dark(on.panel), ink=on.pale, lamp=on.lamp, mist=on.mist, night=after_dark(on.panel), on=on.on, pale=on.pale, panel=on.night, rule=after_dark(on.rule), sub=on.mist, card_corner=on.card_corner, cover_corner=on.cover_corner, pill_corner=on.pill_corner, font=on.font, tint=on.tint)
 
 keyframes drawerIn:
   from opacity=0
@@ -44,6 +45,9 @@ component Drawer:
     over: action(bool)
     newest: bool
     flip: action
+    // It's a step further in, so its top has the way back.
+    within: bool
+    step: action
   inject:
     look: Look
     reduced: bool
@@ -51,22 +55,34 @@ component Drawer:
   action pointed(on: bool):
     near = on
   view:
-    column(position="absolute", left=(right ? across - broad : (across - broad) / 2), width=broad, bottom=0, height=(face == "" ? "100%" : `${tall}px`), overflow="hidden", border-radius=bar_corner(look), color=look.pale, color-scheme="dark", pointer-events="auto", hover=over, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), testId="drawer"):
-      // The night is bigger than the drawer, which cuts it to shape. A Mac gives a box's own colour its new size at once, so a
+    column(position="absolute", left=(right ? across - broad : (across - broad) / 2), width=broad, bottom=0, height=(face == "" ? "100%" : `${tall}px`), overflow="hidden", box-sizing="border-box", border-width=1, border-style="solid", border-color=look.rule, border-radius=bar_corner(look), color=look.pale, color-scheme="dark", pointer-events="auto", hover=over, -exact-layout-transition=(reduced || held ? "none" : "240ms cubic-bezier(0.45, 0, 0.1, 1)"), testId="drawer"):
+      // Its colour is bigger than the drawer, which cuts it to shape. A Mac gives a box's own colour its new size at once, so a
       // drawer getting smaller would come away from the controls.
       column(position="absolute", left=0, top=0, width=across, height=4000, background-color=look.night, pointer-events="none", aria-hidden=true)
       clip-hold(moves=(!reduced && !held), position="absolute", inset=0, pointer-events="none", aria-hidden=true)
       for f in (face == "" ? [] : [face]) key=f:
         column(position="absolute", left=0, right=0, top=0, height=max(0, tall - bar_tall()), animation=(reduced ? "none" : "drawerIn 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "drawerOut 90ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), role="group", aria-label=says, testId=`drawer-${f}`):
-          Head(says=says, edge=20, inside=false, step=shut, close=shut):
-            if f == "chapters":
+          Head(says=says, edge=20, inside=within, step=step, close=shut):
+            if f == "chapters" && !within:
               BarButton(id="flip-here", icon="icon.sort", says=(newest ? "Oldest first" : "Newest first"), open=false, off=false, press=flip)
-          children
+          column(width="100%", flex=1, min-height=0, position="relative"):
+            children
       if face != "":
         // What you take hold of. It's the whole top edge, and a double click opens it all the way.
         column(position="absolute", left=0, right=0, top=0, height=20, align-items="center", justify-content="center", hover=pointed, role="separator", aria-orientation="horizontal", aria-label="Make this taller or shorter", testId="drawer-edge"):
           column(width=(held || near ? 48 : 40), height=4, border-radius=99, background-color=(held ? look.lamp : near ? look.pale : look.mist), pointer-events="none", aria-hidden=true)
           side-line(flat=true, slid=slid, settled=settled, position="absolute", inset=0)
+
+// What a step further in lies over. It keeps its place and what you typed, and nothing reaches it until you're back.
+component Under:
+  slot
+  props:
+    behind: bool
+  inject:
+    reduced: bool
+  view:
+    column(width="100%", flex=1, min-height=0, inert=behind, opacity=(behind ? 0 : 1), transition=(reduced ? "none" : "opacity 160ms cubic-bezier(0.2, 0.7, 0.1, 1)")):
+      children
 
 // The chapters, with any pages you've starred in this one above them.
 component Chapters:
