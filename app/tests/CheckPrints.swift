@@ -54,6 +54,20 @@ private final class CoverReply: URLProtocol, @unchecked Sendable {
       let got = dots(tint.print(flat(shade))!)
       precondition(zip(got, wanted).allSatisfy { abs($0 - $1) < 3 }, "\(got)")
     }
+    // Whoever watches is told of each change once, and never after it has stopped or gone.
+    var told = 0
+    var watch: TintWatch? = TintWatch()
+    weak var left = watch
+    watch?.again = { told += 1 }
+    CoverTint.now = tint
+    CoverTint.now = tint
+    precondition(told == 1)
+    watch?.stop()
+    CoverTint.now = nil
+    precondition(told == 1)
+    watch = nil
+    precondition(left == nil)
+    CoverTint.now = tint
     print("Concurrent requests share a thumbnail. Sizes stay separate and failed loads stay out.")
   }
 }

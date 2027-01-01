@@ -40,13 +40,14 @@ struct CoverTint: Hashable, Sendable {
 }
 
 /// Draws a cover again when what covers wear changes.
-@MainActor final class TintWatch {
+@MainActor final class TintWatch: NSObject {
   var again: () -> Void = {}
-  private var watch: NSObjectProtocol?
-  init() {
-    watch = NotificationCenter.default.addObserver(forName: CoverTint.changed, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { self?.again() } }
+  override init() {
+    super.init()
+    // One added this way is let go with it, so there's nothing to take off at the end.
+    NotificationCenter.default.addObserver(self, selector: #selector(changed), name: CoverTint.changed, object: nil)
   }
+  @objc private func changed() { again() }
   /// Whoever asked has gone, though what it drew may still be on its way out.
   func stop() { again = {} }
-  isolated deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
 }
