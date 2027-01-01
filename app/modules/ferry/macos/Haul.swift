@@ -111,3 +111,15 @@ import QuartzCore
     return true
   }
 }
+
+extension NSScrollView {
+  /// No, once it's at an end.
+  func slide(by y: CGFloat) -> Bool {
+    let at = contentView.bounds.origin
+    let to = contentView.constrainBoundsRect(CGRect(origin: NSPoint(x: at.x, y: at.y + y), size: contentView.bounds.size)).origin
+    guard to.y != at.y else { return abs(y) < 0.5 }
+    contentView.scroll(to: to)
+    reflectScrolledClipView(contentView)
+    return true
+  }
+}
