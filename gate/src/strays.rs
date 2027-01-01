@@ -153,7 +153,7 @@ fn off_scale(look: &Look, line: &str, home: bool) -> Option<&'static str> {
         return Some("asks for a dashed border, which a Mac paints solid. There's `Stub`");
     }
     if !home && line.contains("class=Entry") {
-        return Some("makes a field of its own. There's `Field`, `NameField`, `NumberField` and `Secret`");
+        return Some("makes a field of its own. There's `Field`, `NameField` and `Secret`");
     }
     if !home && line.contains("button(") && line.contains("look.pill_corner") && line.contains("background-color=look.")
     {

@@ -1,4 +1,5 @@
 // Where you are in a chapter, in the bar under it. Press it and it's the field you type another page into: “12”, or “50%”.
+use Lit from "../look/parts.contract"
 use Small, Strong, Look, Touch from "../look/style.contract"
 
 // A page covers an interval. In a 100-page chapter the 50% boundary starts page 51.
@@ -77,8 +78,9 @@ component CountField:
   view:
     row(gap=8, min-height=48, align-items="center", testId="page-typing"):
       // The box is round and the field in it isn't, because a Mac can't round a field by more than half its height.
-      row(width="4rem", height=40, flex-shrink=0, align-items="center", overflow="hidden", border-radius=look.pill_corner, background-color=look.panel):
-        input(id="page-number", value=typed, input=type, submit=submit, blur=stop, inputmode="numeric", autofocus=true, enterkeyhint="go", autocomplete="off", placeholder=`${on}`, aria-label=`Page number or percent, 1 to ${total}`, appearance="none", class=Strong, width="100%", min-height=40, box-sizing="border-box", padding="0 8px", border-width=0, background-color="transparent", color=look.pale, text-align="center", font-variant-numeric="tabular-nums", testId="page-number")
+      row(position="relative", width="4rem", height=40, flex-shrink=0, align-items="center", overflow="hidden", border-radius=look.pill_corner, background-color=look.panel):
+        input(id="page-number", value=typed, input=type, submit=submit, blur=stop, inputmode="numeric", autofocus=true, enterkeyhint="go", autocomplete="off", placeholder=`${on}`, aria-label=`Page number or percent, 1 to ${total}`, appearance="none", outline="none", class=Strong, width="100%", min-height=40, box-sizing="border-box", padding="0 8px", border-width=0, background-color="transparent", color=look.pale, text-align="center", font-variant-numeric="tabular-nums", testId="page-number")
+        Lit(on=true, round=look.pill_corner, out=0, id="page-field")
       if !mac:
         button(press=percent, appearance="none", class=Touch, display="flex", align-items="center", justify-content="center", aria-label="Percent", testId="page-percent"):
           CountWords(says="%", id="page-percent-mark")
