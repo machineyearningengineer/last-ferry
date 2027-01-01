@@ -24,6 +24,29 @@ final class CoverPlace: LocalFerry_CoverPlace {
 final class StripPlace: LocalFerry_StripPlace {
   private let strip = Strip()
   override var view: ExactNativeView { strip.slip }
+  #if os(macOS)
+  private nonisolated(unsafe) var hand: Any?
+  private var pinched: CGFloat = 0, sized = false
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    hand = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .smartMagnify]) { [weak self] event in
+      self?.pinch(event)
+      return event
+    }
+  }
+  deinit { hand.map(NSEvent.removeMonitor) }
+  /// One width for each pinch, so the window doesn't chase your fingers.
+  private func pinch(_ event: NSEvent) {
+    guard strip.list != "", let place = strip.slip.superview, event.window === place.window, !place.isHiddenOrHasHiddenAncestor,
+          place.bounds.contains(place.convert(event.locationInWindow, from: nil)) else { return }
+    if event.type == .smartMagnify { return (try? emitSized("zoom")) ?? () }
+    if event.phase == .began { (pinched, sized) = (0, false) }
+    pinched += event.magnification
+    guard !sized, abs(pinched) > 0.12 else { return }
+    sized = true
+    try? emitSized(pinched > 0 ? "closer" : "further")
+  }
+  #endif
   override func update(_ props: Props) {
     guard props.list != "" else { return Taken.fade() }
     (strip.list, strip.page, strip.share, strip.paper) = (props.list, Int(props.page), props.share / 100, Paint.read(props.paper, dark: false))
@@ -134,6 +157,8 @@ private extension ExactNativeView {
   private let began = CACurrentMediaTime()
   private var opened: Double?
   private var ready = false, plain = false, over = false
+  /// The window is changing shape round it, so it stays shut. And how long it has waited for that.
+  private var still = false, waited = 0.0
   private var coming: Task<Void, Never>?
   /// Only for a book on its way back: how much has been drawn, when it began to close, when the reader was gone, and when it
   /// was shut.
@@ -151,7 +176,7 @@ private extension ExactNativeView {
     let taken = Taken(press, table, picture)
     taken.lie(in: slip)
     // It's a picture of where you were, and drawing is what takes it away. If nothing gets drawn, what you opened still shows.
-    Task { try? await Task.sleep(for: .seconds(Riffle.lift + taken.patience + Riffle.open + 0.5)); taken.finish() }
+    Task { try? await Task.sleep(for: .seconds(Riffle.lift + taken.patience + Riffle.open + 1.5)); taken.finish() }
     shape = taken.book.slot.width / max(taken.book.slot.height, 1)
     return true
   }
@@ -230,6 +255,40 @@ private extension ExactNativeView {
       }
     }
   }
+  #if os(macOS)
+  /// The window is about to take the page's shape. A book that hasn't opened waits in the middle for that. One that has lands first.
+  static func hold() async {
+    if let now, !now.back, now.opened == nil {
+      now.still = true
+      while !now.over, CACurrentMediaTime() - now.began < Riffle.lift { try? await Task.sleep(for: .milliseconds(8)) }
+      if !now.over { now.table.giving = true }
+    }
+    while let now, !now.still { try? await Task.sleep(for: .milliseconds(16)) }
+  }
+  /// The window has its shape. What's under the book is measured again, once it has been laid out as wide as that.
+  static func go() async {
+    guard let now, now.still else { return }
+    let late = CACurrentMediaTime() + 0.3
+    func wide() -> CGFloat { reader?.bounds.width ?? strip.flatMap { $0.slip.list($0.list)?.seen.width } ?? 0 }
+    while !now.over, abs(wide() - now.table.bounds.width) > 1, CACurrentMediaTime() < late { try? await Task.sleep(for: .milliseconds(8)) }
+    (now.still, now.ready, now.table.giving) = (false, false, false)
+    now.waited = max(0, CACurrentMediaTime() - now.began - Riffle.lift)
+    if let reader { open(on: reader) } else if let strip { open(on: strip) }
+  }
+  /// The gap it left is part of the picture, which fills the window whatever shape that is.
+  private func follow() {
+    let room = table.bounds.size, was = book.room
+    guard table.giving, room != was, was.width > 0, was.height > 0 else { return }
+    let from = first ?? (was, book.slot), by = max(room.width / from.0.width, room.height / from.0.height)
+    first = from
+    book.slot = CGRect(
+      x: room.width / 2 + (from.1.minX - from.0.width / 2) * by, y: room.height / 2 + (from.1.minY - from.0.height / 2) * by,
+      width: from.1.width * by, height: from.1.height * by)
+    book.room = room
+  }
+  /// How big the window was, and where the gap was in it.
+  private var first: (CGSize, CGRect)?
+  #endif
   /// There's no book to open, so it goes as soon as it's up.
   static func fade() { now?.plain = true }
   /// Prints the pages. No, if the ones on the screen can't be had: without those there's nothing to open at. The others are
@@ -323,10 +382,13 @@ private extension ExactNativeView {
   func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
   func draw(in view: MTKView) {
     if back { return drawBack(view) }
+    #if os(macOS)
+    follow()
+    #endif
     let time = CACurrentMediaTime(), up = time - began
-    if opened == nil, ready, up > Riffle.lift { opened = time }
+    if opened == nil, ready, !still, up > Riffle.lift { opened = time }
     // A chapter that has to come from somewhere else has its own way of saying so.
-    if opened == nil, up > Riffle.lift + (plain ? 0 : patience) { finish() }
+    if opened == nil, !still, up > Riffle.lift + (plain ? 0 : patience + waited) { finish() }
     let open = opened.map { min(time - $0, Riffle.open) }
     guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
     press.draw(book.scene(lifted: up, opened: open), pictures, into: pass) { $0.present(drawable) }

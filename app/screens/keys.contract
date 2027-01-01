@@ -35,9 +35,9 @@ fn every_key() -> Key[] = [
   Key(id="next", says="Next chapter", on="read strip", keys="n Meta+ArrowDown", menu="go"),
   Key(id="previous", says="Previous chapter", on="read strip", keys="p Meta+ArrowUp", menu="go"),
   Key(id="bookmark", says="Star this page", on="read strip", keys="b Meta+d", menu="file"),
-  Key(id="zoom", says="Look closer, or back", on="read", keys="z Meta+0", menu="view"),
-  Key(id="closer", says="Closer", on="read", keys="+ = Meta+=", menu="view"),
-  Key(id="further", says="Further away", on="read", keys="- Meta+-", menu="view"),
+  Key(id="zoom", says="Look closer, or back", on="read strip", keys="z Meta+0", menu="view"),
+  Key(id="closer", says="Closer", on="read strip", keys="+ = Meta+=", menu="view"),
+  Key(id="further", says="Further away", on="read strip", keys="- Meta+-", menu="view"),
   Key(id="bars", says="Show or hide the controls", on="read strip", keys="Enter", menu=""),
   Key(id="other-side", says="The other side, with two open", on="read strip", keys="Tab", menu=""),
   Key(id="beside", says="Open something beside it, or close it", on="home series there read strip", keys="\\ Meta+\\", menu="view"),
@@ -94,7 +94,9 @@ members App:
     keyed_menu = true
     toggleMenu(which)
   action runKey(id: string):
-    if ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "closer", "further"].includes(id):
+    if keys_at == "strip" && ["zoom", "closer", "further"].includes(id):
+      widen(id)
+    elif ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "closer", "further"].includes(id):
       if id == "act":
         keyed_menu = true
       send key_sent = steer(way=id)

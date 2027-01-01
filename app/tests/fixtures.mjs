@@ -35,7 +35,7 @@ const counts = [undefined, null, 0, -1, 1.5, "3", 4294967296, 1, 6000, 429496729
 const places = []
 const shapes = []
 const paired = []
-let place, shape
+let place, shape, come = [[2, 1600, 1200]]
 const serverCalls = []
 const searches = []
 const keptSeries = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), title: "Tide " + i, private: i % 2 === 0 }))
@@ -46,7 +46,7 @@ export function ask({ name, told }) {
     if (!shape) throw Error("The server didn’t answer")
     return JSON.stringify(shape)
   }
-  if (name === "online-shapes") return JSON.stringify([[2, 1600, 1200]])
+  if (name === "online-shapes") return JSON.stringify(come)
   const args = JSON.parse(told)
   // Stands in for the small file the device keeps. The Swift one has its own check in online.sh.
   if (name === "online-reader") {
@@ -181,6 +181,14 @@ async function generate() {
     assert.deepEqual([again.start, again.marks, again.way, again.chosen], [3, [2], known.way ?? "down", Boolean(known.way)])
   }
   assert.equal(shapes.length, 1)
+  // Strips turned sideways would each be a sliver, so once two have come it scrolls. One tall page isn't enough to say.
+  place = { ...first_open, way: "rtl" }
+  for (const [pages, way] of [[[[1, 800, 9000], [2, 800, 9000]], "down"], [[[1, 800, 9000]], "rtl"], [[[1, 800, 9000], [2, 800, 1200], [3, 800, 1200]], "rtl"]]) {
+    come = pages
+    assert.equal((await app.chapter("online.c1.s1.a.b", 5, false)).way, way)
+  }
+  come = [[2, 1600, 1200]]
+  place = { ...first_open, page: 3, marks: [2], way: "rtl" }
   // The next chapter can be on the server's next page.
   const last = await app.chapter("online.c3.s1.a.b", 6, false)
   assert.deepEqual([last.before.release, last.after.release], ["kept", "online.c4.s1.next"])

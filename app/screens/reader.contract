@@ -75,7 +75,9 @@ members App:
   derive reading = tuning ? back(nav) : nav
   derive strip = it.way == "down"
   // Pages somebody chose to read as a strip. In a comic that's drawn as one, a gap would cut the picture in two.
-  derive loose = strip && it.chosen && it.all.filter(p => p.tall >= p.wide * 2).length * 2 <= total
+  derive loose = strip && it.chosen && !tall_ones
+  // Drawn as a strip, so it can't be read any other way. An online chapter is only guessed at until its pages come.
+  derive tall_ones = it.all.filter(p => p.tall >= p.wide * 2).length * 2 > total
   // How much of an open screen's width a strip takes.
   derive share = just_hugged || !facing ? 100 : breadth == "narrow" ? 50 : breadth == "wide" ? 100 : 70
   derive rtl = it.way == "rtl"
@@ -96,7 +98,7 @@ members App:
   derive bars_wanted = menu_open != "" || peeked > 0 || two_drag > 0 || desk > 0 || over_bars || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
   state lingered = 0
   mutation lingering as shape bool then putAway
-  task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered}`:
+  task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered} ${offering}`:
     after(offering ? 9000 : 4000, askToGo)
   action askToGo:
     send lingering = staying()
@@ -506,7 +508,7 @@ component Reader:
     look: Look
   view:
     if it.way == "down":
-      strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+      strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true, sized=shortcut)
       list(id=list, virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
         for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
           column(width="100%"):
@@ -591,7 +593,10 @@ component Ahead:
     look: Look
   view:
     column(position="relative", width="100%", height="100%", flex=1, min-width=0, align-items="center", justify-content="center", background-color=look.night):
-      if p.opens && show:
+      if p.opens && show && p.tall >= p.wide * 2:
+        // A long one starts at its top, which is where you’d land. All of it would be a sliver.
+        image(`${at}/f/${p.print}`, position="absolute", top=0, left=0, width="100%", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
+      elif p.opens && show:
         image(`${at}/f/${p.print}`, position="absolute", inset=0, width="100%", height="100%", object-fit="contain", aria-label="")
       elif !main:
         text(`${p.at}`, class=Small, color=look.pale)

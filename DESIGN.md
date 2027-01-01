@@ -317,7 +317,8 @@ A wide window can show two things at once: a shelf, a pile, a series, a chapter,
 
 On a Mac, the window you read in is the shape of what you’re reading, and your desktop is in `dusk` around it.
 
-- The window keeps the height you like and takes its width from the layout: one page, two, or a strip. It never changes as a page turns, even for a page that’s drawn across two.
+- The window goes from the top of the screen to the bottom, or as tall as you’ve pulled it, and takes its width from the layout: one page, two, or a strip. It never changes as a page turns, even for a page that’s drawn across two.
+- It takes that shape while the book is still shut, so the book opens once, onto the page where it stays.
 - It’s 35% dark in a window and 92% when it fills the screen. In a window, a click still reaches whatever is under the dark. It lifts when you go to another app.
 - Filling the screen is ours, so nothing slides away to a space of its own. The Mac’s own full screen still works, and keeps its own size.
 - The shelf gets its size and place back when the book closes, and something beside the page gets the shelf’s window too.

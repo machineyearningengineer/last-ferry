@@ -78,8 +78,9 @@ module:
     event settled(nothing: string)
   // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
   // `share` is how much of the width they take, out of 100. With no list there's nothing to open onto, so a book that's been
-  // taken off the shelf fades away.
+  // taken off the shelf fades away. `sized` is a pinch on a Mac's trackpad, in the keys' own words: closer, further or zoom.
   view strip-place:
+    event sized(way: string)
     prop list: string
     prop page: number
     prop share: number

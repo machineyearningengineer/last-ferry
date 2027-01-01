@@ -388,9 +388,11 @@ export async function chapter(release: string, opening: number, linked: boolean)
       await online(id,{looks});
     }
     const strip = looks === "down";
-    const way = state.way === "auto" ? (looks || "ltr") : state.way;
-    const usual = strip && way === "down" ? [800,2400] : [2,3];
     const seen = await shapes(id);
+    // Once two or more pages have come and most are strips, reading sideways would shrink each one to a sliver.
+    const tall = [...seen.values()].filter(([wide,tall]) => tall >= 2 * wide).length;
+    const way = tall > 1 && tall * 2 > seen.size ? "down" : state.way === "auto" ? (looks || "ltr") : state.way;
+    const usual = strip && way === "down" ? [800,2400] : [2,3];
     const all: Page[] = Array.from({length:count},(_,i)=>{
       const [wide=2,tall=3] = seen.get(i+1) ?? usual;
       return {at:i+1,print:id+"/"+(i+1),wide,tall,opens:true,alt:null};

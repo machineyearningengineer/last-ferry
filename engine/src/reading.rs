@@ -34,13 +34,14 @@ pub(crate) fn called(a: &Asked, shelf: &Shelf, name: &str) -> R<Series> {
     shelf.series_at(&place)?.ok_or_else(|| "There's no such series on this shelf".into())
 }
 
-/// Your choice comes first. Pages at least twice as tall as they're wide are a strip, because one of those shrunk to fit a
-/// screen can't be read. Then it's what this chapter says, and if it says nothing, what the rest of its series does.
+/// Pages at least twice as tall as they're wide are a strip, whatever you chose for the rest of the series, because one of those
+/// shrunk to fit a screen can't be read. Then your choice comes first, then what this chapter says, and if it says nothing,
+/// what the rest of its series does.
 fn way(chosen: Option<Way>, leftward: bool, pages: &[Size], series: Option<Way>) -> Way {
     let tall = pages.iter().filter(|p| p.tall >= p.wide.saturating_mul(2)).count();
     match chosen {
+        _ if tall * 2 > pages.len() => Way::Down,
         Some(way) => way,
-        None if tall * 2 > pages.len() => Way::Down,
         None if leftward => Way::Rtl,
         None => series.unwrap_or(Way::Ltr),
     }

@@ -76,8 +76,15 @@ fn a_story_never_turns_round_half_way() {
     let all = shelf.series(&[], 9).unwrap();
     let tall = all.iter().find(|s| s.title == "Tall").unwrap();
     shelf.turn(tall, Some(Way::Ltr)).unwrap();
-    let work = shelf.works(&[], 99).unwrap().into_iter().find(|w| w.series.as_deref() == Some("Tall")).unwrap();
-    assert_eq!(crate::reading::chapter(&shelf, &work).unwrap()["way"], "ltr", "your own choice comes first");
+    for work in shelf.works(&[], 99).unwrap().iter().filter(|w| w.series.as_deref() == Some("Tall")) {
+        let strip = crate::reading::chapter(&shelf, work).unwrap()["pages"][0]["tall"] == 9000;
+        let way = crate::reading::chapter(&shelf, work).unwrap()["way"].clone();
+        assert_eq!(
+            way,
+            if strip { "down" } else { "ltr" },
+            "your choice comes first, but never shrinks a strip to a sliver"
+        );
+    }
 }
 #[test]
 fn gaps_close_as_chapters_arrive() {

@@ -30,9 +30,9 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Video apps | A card always opens, and pausing a copy is somewhere else. A picture that says how far you are | A screen of numbers about other computers. Playing something just because you pointed at it |
 | Komga and Kavita | Reading what `ComicInfo.xml` says | |
 
-**Which way it reads.** Your choice for a series comes first. If you haven’t made one, tall pages scroll down, and otherwise it’s what the chapter says. If it says nothing, the rest of its series decides: a “Long Strip” or “Webtoon” tag scrolls down, and anything in Japanese goes right to left, with its translations. When nothing says, it’s left to right.
+**Which way it reads.** A chapter drawn as a strip always scrolls down, because turned sideways each page would shrink to a sliver. For the rest, your choice for a series comes first. If you haven’t made one, it’s what the chapter says. If it says nothing, the rest of its series decides: a “Long Strip” or “Webtoon” tag scrolls down, and anything in Japanese goes right to left, with its translations. When nothing says, it’s left to right.
 
-**Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
+**Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap. On a Mac a strip has three widths: pinch, or press ⌘+ and ⌘−, and ⌘0 goes back to the middle one.
 
 **Sharing a page.** A [bookmark fragment](fitting-in.md#open-a-bookmarked-picture) works in the web reader for someone who has that release. The Apple reader and CLI also make and open [portable comic links](fitting-in.md#portable-comic-links) for exact chapters and pages.
 

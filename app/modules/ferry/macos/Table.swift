@@ -121,6 +121,8 @@ final class Table: Sheet {
   let board = MTKView()
   let cover: String, back: Bool
   var pressed: () -> Void = {}
+  /// The window is going round the page, and the picture goes with it.
+  var giving = false
   private var keys: Any?
 
   init?(over view: NSView, cover: String, back: Bool, chip: MTLDevice) {
@@ -129,6 +131,8 @@ final class Table: Sheet {
     (self.cover, self.back) = (cover, back)
     super.init(frame: all.bounds)
     wantsLayer = true
+    (layerContentsPlacement, layerContentsRedrawPolicy) = (.scaleProportionallyToFill, .never)
+    layer?.masksToBounds = true
     if !back { layer?.contents = photo.cgImage }
     setAccessibilityElement(false)
     (board.device, board.colorPixelFormat, board.depthStencilPixelFormat, board.sampleCount) = (chip, .bgra8Unorm, .depth32Float, 4)
@@ -136,6 +140,7 @@ final class Table: Sheet {
     board.layer?.isOpaque = false
     board.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
     board.frame = bounds
+    board.autoresizingMask = [.width, .height]
     addSubview(board)
     all.addSubview(self, positioned: .above, relativeTo: nil)
     keys = NSEvent.addLocalMonitorForEvents(matching: back ? [.keyDown, .leftMouseDown, .rightMouseDown] : .keyDown) { [weak self] event in
@@ -166,7 +171,7 @@ final class Table: Sheet {
     }
   }
   /// What it was a picture of has changed shape.
-  override func resizeSubviews(withOldSize old: NSSize) { pressed() }
+  override func resizeSubviews(withOldSize old: NSSize) { if giving { super.resizeSubviews(withOldSize: old) } else { pressed() } }
   override func viewDidMoveToSuperview() {
     super.viewDidMoveToSuperview()
     autoresizingMask = [.width, .height]
