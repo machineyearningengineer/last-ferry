@@ -1,7 +1,7 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { cover-place, focus-ring, sheet-glide, add, copying, pick, put, take, which, woke } from "local/ferry"
-use Laid, Way, apart, kind_of, which_of, way, Begun, Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, LocalPage, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Story, Shelf, told_of, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, online, rowsOf, said, there, thumb, under, Known, Wish, dropped, as_meant, Flow, job_of, step_here, leads, beside_at from "./screens/shapes.contract"
+use { cover-place, focus-ring, sheet-glide, strip-place, add, copying, pick, put, take, which, woke } from "local/ferry"
+use Laid, Way, apart, art, kind_of, which_of, way, Begun, Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, LocalPage, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Story, Shelf, told_of, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, online, rowsOf, said, there, thumb, under, Known, Wish, dropped, as_meant, Flow, job_of, step_here, leads, beside_at from "./screens/shapes.contract"
 use Boat from "./look/boat.contract"
 use Edge from "./look/edge.contract"
 use BarButton, BarSeek, SeekBar, Seek, TopBar, Field, Go, Head, Plain, Problem, Secret, Stage, fadeOut, stageOn, Drawn from "./look/parts.contract"
@@ -14,7 +14,7 @@ use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.co
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
 use timing from "./look/motion.contract"
-use Bars, PageEntry, Reader from "./screens/reader.contract"
+use Bars, PageEntry, Reader, asksFirst from "./screens/reader.contract"
 use Feedback, Privacy from "./screens/feedback.contract"
 use has_star from "./screens/keep.contract"
 use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
@@ -1872,7 +1872,7 @@ component App:
     elif led_how == "story":
       toTie(first(params(led, "tie")) ?? "", first(params(led, "called")) ?? "")
     elif led_how == "online":
-      toOnline(path("there", first(params(led, "at")) ?? "", led_title), led_book)
+      toOnline(path("there", first(params(led, "at")) ?? "", led_title), led_book, searchParam(top(led), "cover"))
     elif led_how == "wait":
       toArriving()
     elif led_how == "book":
@@ -1886,6 +1886,8 @@ component App:
   state left_in = "" persist
   state left_id = "" persist
   state left_title = "" persist
+  // So the book still closes when you go back.
+  state left_cover = "" persist
   state picked_up = false
   state came_back = ""
   derive open_now = first(params(nav, "release")) ?? ""
@@ -1906,7 +1908,7 @@ component App:
       if chapter == "":
         left_in = ""
         left_id = ""
-      in_hand = ""
+      in_hand = chapter != "" && opens ? left_cover : ""
       fresh(0)
       bars = true
       nav = chapter != "" ? push(under, path("read", chapter)) : under
@@ -1917,19 +1919,17 @@ component App:
     left_in = in_now
     left_id = id_now
     left_title = first(params(nav, "title")) ?? ""
+    left_cover = in_hand
   // Back to where you were in it. Leaving the reader lands on the series, like any other chapter.
   action goOnline(s: Series):
-    toOnline(path("there", there(s), s.title), match s.now { case some(now) => now.release ?? "", case none => "" })
-  action toOnline(page_of_it: string, its_release: string):
+    toOnline(path("there", there(s), s.title), match s.now { case some(now) => now.release ?? "", case none => "" }, s.cover ?? "")
+  action toOnline(page_of_it: string, its_release: string, its_cover: string):
     haptic("selection")
     comparing = ""
     if its_release == "":
       nav = push(nav, page_of_it)
     else:
-      in_hand = ""
-      fresh(0)
-      bars = true
-      nav = push(push(nav, page_of_it), path("read", its_release))
+      openOver(page_of_it, its_release, its_cover)
   action read(release: string):
     let its_cover = top(nav).name == "series" ? story.cover : first(going.filter(s => match s.now { case some(now) => now.release == some(release), case none => false }).map(s => s.cover ?? ""))
     match first(going.filter(s => online(s) && (match s.now { case some(now) => now.release == some(release), case none => false }))):
@@ -1939,6 +1939,8 @@ component App:
         openBook(release, its_cover ?? "")
   // The book comes off the shelf first, and the reader gets ready beneath it.
   state next_up = ""
+  // The page you’ll come back to, if it isn’t the one you’re on.
+  state next_under = ""
   // The cover of the book that’s open, if it came off the shelf.
   state in_hand = ""
   mutation lifted as shape bool then goRead
@@ -1948,23 +1950,32 @@ component App:
     // It was only just found, and it has no name to open it by yet. It says so.
     if release == "":
       haptic("selection")
-    // The book lies over the whole window, so with something beside the page it opens without one.
-    elif opens && cover != "" && !pane_open:
-      next_up = release
-      in_hand = cover
-      send lifted = take(cover=`${at}/f/${cover}`)
     else:
-      in_hand = ""
-      turnTo(release)
+      openOver("", release, cover)
+  action openOver(page_under: string, release: string, cover: string):
+    let its_cover = opens ? cover : ""
+    in_hand = its_cover
+    // The book lies over the whole window, so with something beside the page it opens without one. It does too if there’s a
+    // question to answer first.
+    if its_cover != "" && !pane_open && !asksFirst(release, agreed):
+      next_up = release
+      next_under = page_under
+      send lifted = take(cover=art(at, some(its_cover)))
+    else:
+      readOver(page_under, release)
   action goRead:
     let its_release = next_up
+    let its_page = next_under
     if its_release != "":
       next_up = ""
-      turnTo(its_release)
+      next_under = ""
+      readOver(its_page, its_release)
   action turnTo(release: string):
+    readOver("", release)
+  action readOver(page_under: string, release: string):
     fresh(0)
     bars = true
-    nav = push(nav, path("read", release))
+    nav = push((page_under == "" ? nav : push(nav, page_under)), path("read", release))
   // From a sheet over the reader, so the page behind it changes instead of piling up.
   action swap(release: string):
     let reading_now = first(params(nav, "release")) ?? ""
@@ -2082,7 +2093,7 @@ component App:
       cancelTheme()
     elif top(nav).name == "read" && opens && in_hand != "" && !pane_open:
       if !pending(put_back):
-        send put_back = put(cover=`${at}/f/${in_hand}`)
+        send put_back = put(cover=art(at, some(in_hand)))
     else:
       leave()
   // What you typed for one place isn't kept for the next.
@@ -2674,6 +2685,9 @@ component App:
           column(navigationKey=`${e.id}`, navigationBar="none", -exact-safe-area="none", position="absolute", top=0, bottom=0, left=page_x, right=(pane_open && !pane_left ? pane_wide : 0), background-color=(paper == "white" ? look.pale : look.night), color-scheme=(paper == "white" ? "light" : "dark"), system-bars-hidden=(!bars), wakelock=(dozed == stirred ? "none" : "screen"), testId="reader"):
             // Going back works the same with the controls put away. Nobody sees this one.
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
+            if unasked || (failed(it) && !ready):
+              // Nothing to open onto, so a book on its way goes.
+              strip-place(position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif failed(it) && !ready:

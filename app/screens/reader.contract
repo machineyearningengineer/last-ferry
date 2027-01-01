@@ -12,6 +12,10 @@ fn pageAtPercent(total: number, percent: number) -> number = min(total, 1 + floo
 // What the last leaf says.
 fn ending(it: Open) -> string = match it.after { case some(next) => `You’ve finished ${it.label}.${it.missing > 0 ? `\n\n${many(it.missing, "chapter")} missing after this.` : ""}\n\nNext: ${next.label}${next.maker != "" && next.maker != it.maker ? `, by ${next.maker}` : ""}`, case none => `You’ve finished ${it.label}.\n\nThat’s the last one here.` }
 
+// Which server a chapter is read from, if it isn't here. Each is asked about once.
+fn serverOf(release: string) -> string = release.startsWith("online.") ? release.split(".").slice(2, 3).join("") : ""
+fn asksFirst(release: string, agreed: string[]) -> bool = serverOf(release) != "" && !agreed.includes(serverOf(release))
+
 // Where you are, and everything you can do about it.
 members App:
   state style = "curl" persist
@@ -32,9 +36,9 @@ members App:
   state linked_open = false
   state previewing_link = false
   // Every page read online is a question to somebody else's computer, so each server is asked about once before the first.
-  derive its_server = release.startsWith("online.") ? release.split(".").slice(2, 3).join("") : ""
+  derive its_server = serverOf(release)
   state agreed: string[100] = []
-  derive unasked = its_server != "" && !agreed.includes(its_server)
+  derive unasked = asksFirst(release, agreed)
   action agreeStream:
     if its_server != "":
       agreed = agreed.concat([its_server]).slice(-100)

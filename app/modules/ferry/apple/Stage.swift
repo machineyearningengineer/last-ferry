@@ -57,8 +57,11 @@ extension Stage {
     }
   }
 
-  /// Waits until the edges of what's on the screen are known.
+  /// Waits until the shapes and edges of what's on the screen are known. A server's pages may pair up another way once they are.
   func known() async {
+    while let page = spread?.slots.compactMap(\.page).first(where: { $0.opens && StreamPages.online($0.print) && Shapes.shared[$0.print] == nil }) {
+      guard !Task.isCancelled, await pages.get(page.print) != nil else { return }
+    }
     guard look.trim, let page = spread?.slots.first?.page, page.opens else { return }
     _ = await pages.get(page.print)
   }

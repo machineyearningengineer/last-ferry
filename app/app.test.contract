@@ -5532,6 +5532,51 @@ test "A series you've started on a server is beside the ones you have, and opens
   clock settle
   expect state release == "online.b3.s1.a"
 
+test "a book from a server lifts off the shelf too, and closes on its series":
+  answer call "servers" with [{"at":"s1","title":"Attic"}]
+  answer call "reading" with [{"s":{"id":"online/s1.a","title":"Blue Hour","here":1,"chapters":1,"missing":0,"read":0,"cover":"app:/tmp/ferry-jackets/a.jpg","first":"online.b3.s1.a","sending":false,"matched":null,"now":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"","revision":1,"volume":null,"number":null,"release":"online.b3.s1.a","page":7,"pages":20,"done":false,"away":"online","newer":null,"fixed":null,"note":null,"changed":null},"coming":null,"job":""},"preview":null}]
+  answer call "browse" with {"leaf":"s1.a","on":"s1.a","why":"","series":true,"keep":"keep-1","things":[{"n":0,"id":"b3","title":"Chapter 3","on":"s1.a","at":null,"local":"","stream":20,"progress":false,"here":false,"why":"","keep":"keep-b3","spot":null}],"next":null}
+  size 1120x800
+  clock data
+  // There's a question to answer before its first page, so nothing lies over it.
+  tap "series-online/s1.a"
+  expect state lifted == none
+  clock settle
+  expect tree has "stream-warning"
+  tap "stream-continue"
+  clock settle
+  clock data
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
+  back
+  clock data
+  clock settle
+  clock data
+  expect state away == "s1.a"
+  expect state release == ""
+  expect state in_hand == ""
+  back
+  clock settle
+  clock data
+  // Now it lifts, and opens once it has. Its series is under it.
+  tap "series-online/s1.a"
+  clock settle
+  expect state lifted == true
+  expect state next_up == ""
+  expect state next_under == ""
+  expect state release == "online.b3.s1.a"
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
+  clock data
+  // It opens here next time, and still closes.
+  clock +10
+  expect state left_cover == "app:/tmp/ferry-jackets/a.jpg"
+  reload
+  clock data
+  clock +10
+  clock settle
+  clock data
+  expect state release == "online.b3.s1.a"
+  expect state in_hand == "app:/tmp/ferry-jackets/a.jpg"
+
 test "Everything you're in the middle of includes what's on a server":
   answer call "startedOnline" with [{"id":"online/s1.a","title":"Tidewater","here":1,"chapters":1,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":{"title":"","label":"","name":"","date":"","maker":"","lang":"","revision":1,"volume":null,"number":null,"release":null,"page":null,"pages":0,"done":false,"away":"online","newer":null,"fixed":null,"note":null,"changed":null},"coming":null,"job":""}]
   size 1120x800

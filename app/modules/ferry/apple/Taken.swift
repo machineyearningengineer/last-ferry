@@ -68,6 +68,8 @@ final class StripPlace: LocalFerry_StripPlace {
   private let back: Bool
   private var drawn = 0, closing: Double?, gone: Double?, shut: Double?
   private var home: Slip?
+  /// How long the cover waits for the page under it. A server takes longer than a disk.
+  private var patience: Double { table.cover.hasPrefix(Self.kept) ? 2.5 : 1.2 }
 
   /// No, if somebody can't see it or doesn't want it, or the cover isn't on the screen.
   static func take(_ cover: String) async -> Bool {
@@ -77,7 +79,7 @@ final class StripPlace: LocalFerry_StripPlace {
     let taken = Taken(press, table, picture)
     taken.lie(in: slip)
     // It's a picture of where you were, and drawing is what takes it away. If nothing gets drawn, what you opened still shows.
-    Task { try? await Task.sleep(for: .seconds(Riffle.lift + 1.2 + Riffle.open + 0.5)); taken.finish() }
+    Task { try? await Task.sleep(for: .seconds(Riffle.lift + taken.patience + Riffle.open + 0.5)); taken.finish() }
     shape = taken.book.slot.width / max(taken.book.slot.height, 1)
     return true
   }
@@ -130,7 +132,11 @@ final class StripPlace: LocalFerry_StripPlace {
   /// Prints the pages. No, if the ones on the screen can't be had: without those there's nothing to open at. The others are
   /// only passing.
   private func lay(_ spread: Spread, _ room: CGRect) async -> Bool {
-    var slots = spread.slots
+    var slots = spread.slots.map { slot in
+      var slot = slot
+      slot.page = slot.page?.known
+      return slot
+    }
     let rtl = spread.rtl
     // A drawing right across an open book is folded down the middle.
     if slots.count == 1, room.width > room.height, let page = slots[0].page, slots[0].half == nil, page.wide >= page.tall {
@@ -153,14 +159,15 @@ final class StripPlace: LocalFerry_StripPlace {
     let first = slots.compactMap { $0.page?.at }.min() ?? 1
     let cover = table.cover
     var before: [Page] = []
-    for case .pages(let slots) in spread.leaves.map(\.kind) { before += slots.compactMap(\.page).filter { $0.opens && $0.at < first && $0.tall > $0.wide && !cover.hasSuffix($0.print) } }
+    // A server isn't asked for pages nobody will read.
+    for case .pages(let slots) in spread.leaves.map(\.kind) where !slots.contains(where: { StreamPages.online($0.page?.print ?? "") }) { before += slots.compactMap(\.page).filter { $0.opens && $0.at < first && $0.tall > $0.wide && !cover.hasSuffix($0.print) } }
     // A few from all the way through what you've read. A book you've just started still has a blank page to turn.
     let count = min(3, max(1, (before.count + 1) / 2)), few = min(before.count, count * 2)
     // The last sheet lands on the open spread, which already supplies its back.
     let passing = (0..<count * 2).map { face($0 < few && $0 < count * 2 - 1 ? before[$0 * before.count / few] : nil, most: 900) }
 
     let chip = press.chip
-    let tasks = wanted.map { one in Task { await Self.picture("\(spread.base)/f/\(one.print)", most: one.most, chip) } }
+    let tasks = wanted.map { one in Task { await Self.picture(StreamPages.online(one.print) ? one.print : "\(spread.base)/f/\(one.print)", most: one.most, chip) } }
     var all = [pictures.first ?? nil]
     for task in tasks { all.append(await task.value?.texture) }
     guard !over, !Task.isCancelled, sides.allSatisfy({ $0.face.picture.map { all[$0] != nil } ?? true }) else { return false }
@@ -173,8 +180,19 @@ final class StripPlace: LocalFerry_StripPlace {
   }
   /// Nothing writes to it once it's made, so it can go anywhere.
   private struct Print: @unchecked Sendable { let texture: MTLTexture }
+  /// A cover that came from a server is a file the app keeps for its screens, and the engine doesn't have it.
+  private nonisolated static let kept = "app:/tmp/"
+  private nonisolated static func bytes(_ at: String) async -> Data? {
+    if StreamPages.online(at) { return try? await StreamPages.shared.bytes(at) }
+    guard at.hasPrefix(kept) else {
+      guard let url = URL(string: at) else { return nil }
+      return try? await URLSession.shared.data(from: url).0
+    }
+    let file = URL(filePath: NSTemporaryDirectory()).appending(path: Bundle.main.bundleIdentifier ?? "page.lastferry.app").appending(path: at.dropFirst(kept.count))
+    return await Waiting.run { try? Data(contentsOf: file) }
+  }
   private nonisolated static func picture(_ at: String, most: Int, _ chip: MTLDevice) async -> Print? {
-    guard let url = URL(string: at), let data = try? await URLSession.shared.data(from: url).0, let image = await unpack(data, most: most) else { return nil }
+    guard let data = await bytes(at), let image = await unpack(data, most: most) else { return nil }
     return (try? await MTKTextureLoader(device: chip).newTexture(cgImage: image, options: [.SRGB: false, .generateMipmaps: true])).map(Print.init)
   }
 
@@ -193,7 +211,7 @@ final class StripPlace: LocalFerry_StripPlace {
     let time = CACurrentMediaTime(), up = time - began
     if opened == nil, ready, up > Riffle.lift { opened = time }
     // A chapter that has to come from somewhere else has its own way of saying so.
-    if opened == nil, up > Riffle.lift + (plain ? 0 : 1.2) { finish() }
+    if opened == nil, up > Riffle.lift + (plain ? 0 : patience) { finish() }
     let open = opened.map { min(time - $0, Riffle.open) }
     guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
     press.draw(book.scene(lifted: up, opened: open), pictures, into: pass) { $0.present(drawable) }

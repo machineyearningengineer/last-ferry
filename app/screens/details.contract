@@ -54,6 +54,7 @@ members App:
         openBook(work, cover)
       else:
         toMark(work, 0)
+        in_hand = opens ? cover : ""
   action judgeDetail(how: string):
     haptic("selection")
     send rated = rate(subject, how)

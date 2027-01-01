@@ -27,6 +27,14 @@ final class Shapes: @unchecked Sendable {
   }
 }
 
+extension Page {
+  /// The same page in its real shape, if that's been learnt since.
+  var known: Page {
+    guard let shape = Shapes.shared[print] else { return self }
+    return Page(at: at, print: print, wide: Double(shape.wide), tall: Double(shape.tall), opens: opens, alt: alt)
+  }
+}
+
 /// Which pages of an online chapter sit side by side, asked again as their shapes become known. The core decides, and it
 /// never moves what you've already seen.
 struct Pairing {
@@ -53,10 +61,7 @@ struct Pairing {
   }
   mutating func again() -> [[Page]]? {
     guard !pages.isEmpty else { return nil }
-    pages = pages.map { page in
-      guard let shape = Shapes.shared[page.print] else { return page }
-      return Page(at: page.at, print: page.print, wide: Double(shape.wide), tall: Double(shape.tall), opens: page.opens, alt: page.alt)
-    }
+    pages = pages.map(\.known)
     let told = Told(pages: pages.map { [Int($0.wide), Int($0.tall)] }, kept: seen.map { [$0.key, $0.value] }, shift: shift)
     guard let raw = try? JSONEncoder().encode(told), let said = ask(String(decoding: raw, as: UTF8.self)),
           let counts = try? JSONDecoder().decode(Said.self, from: Data(said.utf8)).rows,
