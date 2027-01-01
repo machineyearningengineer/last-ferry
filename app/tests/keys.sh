@@ -21,8 +21,6 @@ swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules
 swiftc -swift-version 6 modules/ferry/apple/Pace.swift modules/ferry/apple/Bubbles.swift tests/CheckPace.swift -o "$work/pace"
 "$work/pace"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Pace.swift modules/ferry/apple/Near.swift tests/CheckNear.swift -o "$work/near"
-swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/apple/Near.swift modules/ferry/macos/Closer.swift tests/CheckCloser.swift -o "$work/closer"
-"$work/closer"
 "$work/near"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/apple/Near.swift modules/ferry/macos/Closer.swift tests/CheckCloser.swift -o "$work/closer"
 "$work/closer"

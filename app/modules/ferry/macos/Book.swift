@@ -387,7 +387,7 @@ final class Stage: NSView {
   /// At once, even if it was on its way somewhere else.
   private func jump(_ by: CGFloat) {
     NSAnimationContext.runAnimationGroup { how in
-      how.duration = 0
+      how.duration = .zero
       zoom.animator().magnification = by
     }
     zoom.magnification = by

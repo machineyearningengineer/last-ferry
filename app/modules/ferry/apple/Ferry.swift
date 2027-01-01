@@ -252,8 +252,8 @@ final class Book: LocalFerry_BookPages {
     stage.show(
       Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim, shift: props.shift),
       keys: props.keys, taps: props.taps, go: (Int(props.page), props.jump))
-    if let asked, asked != props.nearAsks { _ = stage.does(props.nearAsk) }
-    asked = props.nearAsks
+    if let asked, asked != props.near_asks { _ = stage.does(props.near_ask) }
+    asked = props.near_asks
   }
   override func destroy() { stage.close() }
 }

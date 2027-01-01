@@ -16,7 +16,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   var held: (Int) -> Void = { _ in }
   /// How close you are now, out of a hundred, and whether to say so.
   var neared: (Int, Bool) -> Void = { _, _ in }
-  var told = 100
+  var told = 0
 
   /// The one that keys go to.
   static weak var front: Stage?

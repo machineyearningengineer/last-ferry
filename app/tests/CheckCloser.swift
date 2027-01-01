@@ -17,17 +17,26 @@ extension NSScrollView {
 /// The part of a strip under your fingers stays under them, whether its pages are laid out smaller or the list is drawn bigger.
 @main @MainActor struct CheckCloser {
   static let pages = NSScrollView(frame: CGRect(x: 0, y: 0, width: 1000, height: 800)), strip = Strip(), fit: CGFloat = 0.7
+  static var rows: [Long] = []
+  /// Like the real list, it only has the pages near you, and lets go of the rest.
+  static func mount() {
+    let near = pages.contentView.bounds.insetBy(dx: 0, dy: -400)
+    for row in rows {
+      if !row.frame.intersects(near) { row.removeFromSuperview() } else if row.superview == nil { pages.documentView!.addSubview(row) }
+    }
+  }
   /// Lays the pages out the way the screen does: as wide as their share, and as tall as that makes them, with a gap that
   /// doesn't change.
   static func lay() {
     let all = pages.documentView!, wide = 1000 * strip.share
     var y: CGFloat = 0
-    for (i, row) in all.subviews.enumerated() {
+    for (i, row) in rows.enumerated() {
       let tall = wide * [1.4, 2.2, 0.7][i % 3]
       row.frame = CGRect(x: 0, y: y, width: 1000, height: tall)
       y += tall + 12
     }
     all.setFrameSize(CGSize(width: 1000, height: y))
+    mount()
   }
   static func wait(_ long: Double = 0.02) { RunLoop.main.run(until: Date(timeIntervalSinceNow: long)) }
   static func main() {
@@ -44,7 +53,7 @@ extension NSScrollView {
     for i in 1...30 {
       let row = Long()
       row.setAccessibilityIdentifier("page-\(i)")
-      pages.documentView!.addSubview(row)
+      rows.append(row)
     }
     strip.slip.pages = pages
     strip.share = fit
@@ -57,6 +66,8 @@ extension NSScrollView {
       let share = fit * min(100, now) / 100
       if share != strip.share { DispatchQueue.main.async { (strip.share = share, lay()) } }
     }
+    // This window is see-through, and still moves.
+    closer.shown = { _ in true }
     closer.begin()
     closer.begin()
     precondition(said.count == 1 && said[0] == (100, false), "it starts as it fits, quietly")
@@ -76,11 +87,14 @@ extension NSScrollView {
       precondition(a.name == b.name && abs(a.down - b.down) < 0.004 && (!across || abs(a.across - b.across) < 0.004), "\(what): \(a) became \(b) at \(closer.near)")
     }
     let middle = NSPoint(x: 500, y: 400)
+    let earlier = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_800_000) { _, _ in MainActor.assumeIsolated { mount() } }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), earlier, .commonModes)
     // Only what's drawn counts, and that's after everything else in a turn of the loop.
     var drawn: () -> Void = {}, seen = 0
     let after = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_950_000) { _, _ in MainActor.assumeIsolated { (seen += 1, drawn()) } }
     CFRunLoopAddObserver(CFRunLoopGetMain(), after, .commonModes)
     pages.contentView.scroll(to: NSPoint(x: 0, y: 9000))
+    mount()
     let first = under(middle)
     for (act, to) in [("closer", 1.25), ("closer", 1.5), ("further", 1.25), ("fit", 1), ("further", 0.75), ("further", 0.5), ("further", 0.5), ("closer", 0.75), ("zoom", 1), ("zoom", 2), ("zoom", 1)] {
       drawn = { same(first, middle, "on the way to \(to)") }
@@ -135,6 +149,17 @@ extension NSScrollView {
     closer.act("closer")
     precondition(closer.near == 1.25)
     wait(0.1)
+    // One big step is so far that the list has let go of the page you were on.
+    closer.act("fit")
+    wait(1)
+    pages.contentView.scroll(to: NSPoint(x: 0, y: 20000))
+    wait(0.1)
+    let far = under(middle)
+    for act in ["further", "further", "fit"] {
+      closer.act(act)
+      wait(0.6)
+      same(far, middle, "one big step")
+    }
     closer.end()
     precondition(pages.magnification == 1, "the list is given back as it was")
     print("ok   the same part of a strip stays where it is, however close you are")

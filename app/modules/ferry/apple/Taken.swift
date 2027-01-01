@@ -47,8 +47,8 @@ final class StripPlace: LocalFerry_StripPlace {
     (strip.list, strip.page, strip.share, strip.paper) = (props.list, Int(props.page), props.share / 100, Paint.read(props.paper, dark: false))
     #if os(macOS)
     closer.begin()
-    if let asked, asked != props.nearAsks { closer.act(props.nearAsk) }
-    asked = props.nearAsks
+    if let asked, asked != props.near_asks { closer.act(props.near_ask) }
+    asked = props.near_asks
     if let presses, presses != props.presses { closer.free() }
     #endif
     if let presses, presses != props.presses { stride.press(props.step) }
