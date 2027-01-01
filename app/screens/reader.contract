@@ -167,8 +167,8 @@ members App:
   derive hugging = can_hug && just_page && top(below).name == "read"
   // The Mac’s own full screen is the size it is.
   derive just_hugged = hugging && window.safeAreaTop > 0
-  // How wide that is for its height. It only changes with the layout, never as a page turns. Only a strip can be any width.
-  derive just_shape = !hugging ? 0 : strip ? (breadth == "narrow" ? 0.55 : breadth == "wide" ? 1 : 0.75) : it.usual * (pair ? 2 : 1)
+  // Pages with edges of their own fit it exactly, so a press is a page. How wide that is for its height. It only changes with the layout, never as a page turns. Only a strip can be any width.
+  derive just_shape = !hugging ? 0 : strip ? (breadth == "narrow" ? 0.55 : breadth == "wide" ? 1 : loose ? it.usual : 0.75) : it.usual * (pair ? 2 : 1)
   resource shelf_fits = hugged(just_shape) as shape bool else empty() when mac && (top(below).name != "read" || ready)
   mutation widening as shape bool
   action setJust(yes: bool):

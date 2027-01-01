@@ -20,9 +20,15 @@ import QuartzCore
   func press(_ part: Double) {
     guard part != 0, let list = strip.slip.list(strip.list) else { return }
     let tall = list.seen.height
-    if Table.calm { return _ = list.slide(by: part * tall) }
+    if Table.calm {
+      var once = Pace()
+      once.press(part * tall, tall: tall, at: 0, held: false)
+      if !repeating { once.land(on: stops(list)) }
+      return _ = list.slide(by: once.left)
+    }
     self.list = list
     pace.press(part * tall, tall: tall, at: CACurrentMediaTime(), held: repeating)
+    pace.land(on: stops(list))
     guard link == nil else { return }
     last = CACurrentMediaTime()
     #if os(macOS)
@@ -32,6 +38,18 @@ import QuartzCore
       link?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
     #endif
     link?.add(to: .main, forMode: .common)
+  }
+  /// The tops of the pages near you. One that's much taller than the screen is part of a long drawing, and its edges mean
+  /// nothing.
+  private func stops(_ list: Scroller) -> [Pace.Stop] {
+    let from = list.seen.minY, tall = list.seen.height
+    let pages = list.all(named: "page-").map { $0.convert($0.bounds, to: list) }.filter { $0.height > 1 }.sorted { $0.minY < $1.minY }
+    return pages.indices.filter { pages[$0].height <= tall * 1.5 }.map { n in
+      let at = pages[n].minY - from
+      // The room between two pages is nothing to see.
+      let bare = at > 0 ? (n > 0 ? pages[n].minY - pages[n - 1].maxY : 0) : (n + 1 < pages.count ? pages[n + 1].minY - pages[n].maxY : 0)
+      return .init(at: at, clear: abs(at) - max(0, bare))
+    }
   }
   func stop() {
     pace.stop()

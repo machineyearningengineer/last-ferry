@@ -53,5 +53,36 @@ import Foundation
     let back = run(&turn, from: 0.1, for: 1, top: &top)
     precondition(abs(back + step) < 0.01, "Turning round went \(back)")
     print("Turning round is at once.")
+
+    /// Where presses end, down a strip of pages this tall, from this far into the first.
+    func walk(_ page: Double, from: Double, room: Double = 12, way: Double = 1, by: Double = step, times: Int) -> [Double] {
+      var at = from
+      return (0..<times).map { _ in
+        var pace = Pace()
+        pace.press(way * by, tall: tall, at: 0, held: false)
+        let tops = (0..<40).map { Double($0) * (page + room) - at }
+        if page <= tall * 1.5 { pace.land(on: tops.map { .init(at: $0, clear: abs($0) - room) }) }
+        at += pace.left
+        return at
+      }
+    }
+    precondition(walk(1000, from: 100, times: 3) == [1012, 2024, 3036], "\(walk(1000, from: 100, times: 3))")
+    precondition(walk(1000, from: 4000, way: -1, times: 3) == [3036, 2024, 1012], "\(walk(1000, from: 4000, way: -1, times: 3))")
+    // A whole page up from here would pass over the last of it unseen, so it takes two.
+    precondition(walk(1000, from: 4148, way: -1, times: 3) == [3592, 3036, 2024], "\(walk(1000, from: 4148, way: -1, times: 3))")
+    print("A little off is put right by the next press, either way.")
+    precondition(walk(1050, from: 0, times: 4) == [531, 1062, 1593, 2124], "\(walk(1050, from: 0, times: 4))")
+    print("A page just taller than the screen takes two even presses.")
+    precondition(walk(9000, from: 100, times: 2) == [950, 1800], "A long drawing has no stops")
+    for page in stride(from: 300.0, through: 1500, by: 37) {
+      for from in stride(from: 0.0, to: page, by: 41) {
+        var at = from
+        for next in walk(page, from: from, times: 12) {
+          precondition(next > at + step * 0.49 && next - at <= tall + 14, "\(page) from \(from): \(at) to \(next)")
+          at = next
+        }
+      }
+    }
+    print("No press is a sliver, and none passes over anything unseen.")
   }
 }
