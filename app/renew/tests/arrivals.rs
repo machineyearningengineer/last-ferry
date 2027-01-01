@@ -9,6 +9,7 @@ use std::{
     fs,
     io::{Read, Write},
     net::TcpListener,
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
     sync::{
@@ -99,9 +100,10 @@ impl Disk {
 }
 impl Drop for Disk {
     fn drop(&mut self) {
-        let off = || Command::new("/usr/bin/hdiutil").args(["detach", "-force"]).arg(&self.1).output();
-        for _ in 0..5 {
-            if off().is_ok_and(|done| done.status.success()) {
+        // A stand-in that loses its disk while it runs never ends, so it gets time to finish first.
+        let off = |how: &[&str]| Command::new("/usr/bin/hdiutil").arg("detach").args(how).arg(&self.1).output();
+        for n in 0..40 {
+            if off(if n < 35 { &[] } else { &["-force"] }).is_ok_and(|done| done.status.success()) {
                 break;
             }
             thread::sleep(Duration::from_millis(300));
@@ -135,33 +137,48 @@ fn a_disk_that_fills_up_later_still_has_the_new_one() {
 fn a_disk_that_fills_up_later_still_gets_the_old_one_back() {
     fills_up("crashes");
 }
+/// Nothing new can be written in a locked folder, whoever it belongs to.
+fn locked(dir: &Path, yes: bool) {
+    fs::set_permissions(dir, fs::Permissions::from_mode(if yes { 0o500 } else { 0o700 })).unwrap();
+}
 fn fills_up(how: &str) {
     let disk = Disk::new("400m", "APFS");
     let (place, zip) = on(&disk, how);
     place.prepare().unwrap();
     let held = place.lock(Duration::ZERO).unwrap();
     take(&place, &promise(NEW, &zip, &key(1)), zip.as_slice(), &held).unwrap();
-    let mut moved = false;
+    let (mut moved, mut tries) = (false, 0);
     // It fills up once the new one is in place, so nothing more can be written down.
     let mut fill = |step: &str| {
+        tries += usize::from(step == "Try");
         if step == "Exchanged" && !moved {
             moved = true;
             disk.fill();
-            // Those few blocks would be enough for the journal, so it's stopped for certain.
-            fs::create_dir(place.dir.join("journal.part")).unwrap();
+            // Those few blocks may be enough for something small, so that's stopped for certain.
+            if how == "works" {
+                locked(&place.dir, true);
+            } else {
+                fs::create_dir(place.dir.join("journal.part")).unwrap();
+            }
         }
     };
-    drop(place.keep(&opening(4000), &mut fill));
+    drop(place.keep(held, &opening(30_000), &mut fill));
+    assert_eq!(tries, if how == "works" { 1 } else { 2 }, "one that started was tried again");
     // Nothing could be written down, apart from a file's other name, which says not to try this one again.
     assert_eq!(place.read().unwrap().phase, if how == "works" { Phase::Swapping } else { Phase::Returning });
     assert!(whole(&place.app));
     let version = about(&place.app, "FerryVersion").unwrap();
     assert_eq!(version, if how == "works" { NEW } else { OLD });
     fs::remove_file(disk.1.join("filler")).unwrap();
-    fs::remove_dir(place.dir.join("journal.part")).unwrap();
+    if how == "works" {
+        locked(&place.dir, false);
+    } else {
+        fs::remove_dir(place.dir.join("journal.part")).unwrap();
+    }
     // With room again, the next start finds out how it ended by looking at what's there.
-    thread::sleep(Duration::from_millis(2500));
-    drop(held);
+    while place.open_elsewhere(&opening(0).program).unwrap() {
+        thread::sleep(Duration::from_millis(50));
+    }
     place.begin().unwrap();
     place.ready().unwrap();
     assert_eq!(place.read().unwrap().phase, if how == "works" { Phase::Good } else { Phase::Returned });

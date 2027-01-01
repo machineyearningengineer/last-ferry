@@ -1,18 +1,26 @@
 //! What the helper does once the app has closed: changes the two over, opens the new one, and watches it start.
 use crate::{
-    R,
+    Lock, R,
+    line::{Line, Word, say},
     place::{Place, whole},
 };
 use ferry_renewal::{Journal, Phase, Step};
 use std::{
-    ffi::OsString,
-    fs,
+    ffi::{OsStr, OsString},
+    io::{Read, stdin},
     os::unix::process::{CommandExt, ExitStatusExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
+
+/// An app that's closing has let go of the helper a moment before it's gone.
+const CLOSING: Duration = Duration::from_secs(5);
 
 /// How to open the app, and how patient to be.
 #[derive(Clone, Debug)]
@@ -35,28 +43,113 @@ enum Start {
     Fails,
 }
 
+/// What the helper leaves to whoever runs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Show {
+    /// A window has just opened. Started by a helper, it may be behind others.
+    Front,
+    /// The new one doesn't start, and the old one is damaged.
+    Stuck,
+}
+/// The helper, told `APP PROGRAM [ARGUMENTS]`. It waits for whoever started it to close, which closes this program's input,
+/// and carries the update on.
+pub fn help(mut told: impl Iterator<Item = OsString>, show: &mut dyn FnMut(&OsStr, Show)) -> R<()> {
+    let (Some(app), Some(program)) = (told.next(), told.next()) else {
+        return Err("Ferry starts this by itself when it restarts into a new version".into());
+    };
+    let place = Place::new(Path::new(&app))?;
+    // The first start of a new version may rebuild its index, and the screens themselves give up on that after a minute.
+    let [patience, settle] = [120, 10].map(Duration::from_secs);
+    let opening = Opening { program: program.into(), args: told.collect(), patience, settle };
+    // The app holds the other end, and the system closes it however the app ends.
+    let (gone, went) = mpsc::channel();
+    thread::spawn(move || {
+        drop(stdin().read_to_end(&mut vec![]));
+        gone.send(()).ok();
+    });
+    if went.recv_timeout(Duration::from_secs(60)).is_err() {
+        return Ok(()); // it's still open, so nothing may move
+    }
+    let Some(held) = place.lock(Duration::from_secs(10)) else { return Ok(()) };
+    place.keep(held, &opening, &mut |step| match step {
+        "Front" => show(&app, Show::Front),
+        "Stuck" => show(&app, Show::Stuck),
+        _ => {}
+    })
+}
+
+/// An app that was just opened.
+struct Opened {
+    app: Child,
+    line: Line,
+}
+impl Opened {
+    /// Nothing, while it's open.
+    fn ended(&mut self) -> Option<ExitStatus> {
+        self.app.try_wait().ok().flatten()
+    }
+}
+
 impl Place {
-    /// Carries an update on from wherever it was, until an app that starts is open. `step` hears what's about to happen.
-    /// Nothing else may be open in this place, and nobody else may be doing the same.
-    pub fn keep(&self, opening: &Opening, step: &mut dyn FnMut(&str)) -> R<()> {
-        let Some(mut journal) = self.read() else { return self.open(opening).map(drop) };
+    /// Carries an update on from wherever it was, until an app that starts is open. Nobody else may be doing the same.
+    /// `step` hears what's about to happen. Two of those are for whoever called: `Front`, when a window has just opened and
+    /// may be behind others, and `Stuck`, when neither app is any good.
+    pub fn keep(&self, held: Lock, opening: &Opening, step: &mut dyn FnMut(&str)) -> R<()> {
+        if let Some(journal) = self.read()
+            && self.carry_on(journal, opening, step)?
+        {
+            return Ok(());
+        }
+        let mut now = self.open(opening)?;
+        // If the old one couldn't come back, this is the one that fails. It mustn't ask for a helper again while this one
+        // is still here, or the two would take turns for ever.
+        let until = Instant::now() + opening.patience;
+        let mut wait = |enough: fn(&Line) -> bool| {
+            while !enough(&now.line) && now.ended().is_none() && Instant::now() < until {
+                now.line.listen();
+            }
+            enough(&now.line) && now.ended().is_none()
+        };
+        wait(|line| line.begun);
+        // From here it may want to write something down itself.
+        drop(held);
+        if wait(|line| line.ready) {
+            step("Front");
+        }
+        Ok(())
+    }
+    /// True, if there's nothing left to open.
+    fn carry_on(&self, mut journal: Journal, opening: &Opening, step: &mut dyn FnMut(&str)) -> R<bool> {
         loop {
             let [at, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
             let next = journal.next(at.as_deref(), beside.as_deref());
             step(&format!("{next:?}"));
+            let back = journal.phase == Phase::Returning;
             match next {
                 // Everything was checked when it arrived. It has been lying there since.
-                Step::Begin if !whole(&self.beside()) => break,
+                Step::Begin | Step::Exchange if !back && !whole(&self.beside()) => {
+                    self.throw_away()?;
+                    return Ok(false);
+                }
+                // A second copy of Ferry was opened, and this would change the app it's running from.
+                Step::Begin | Step::Exchange if !back && !self.free(&opening.program) => return Ok(false),
                 // Until now nothing has moved, so a full disk only means no update today.
                 Step::Begin => {
                     journal.took(next);
                     if self.write(&journal).is_err() {
-                        break;
+                        return Ok(false);
                     }
+                }
+                // The new one doesn't start and the old one is no longer what it was. Nobody can choose between them but you.
+                Step::Exchange if back && !whole(&self.beside()) => {
+                    journal.took(Step::Forget);
+                    drop(self.write(&journal));
+                    step("Stuck");
+                    return Ok(true);
                 }
                 Step::Exchange => {
                     if self.exchange().is_err() {
-                        break;
+                        return Ok(false);
                     }
                     step("Exchanged");
                     journal.took(next);
@@ -67,15 +160,15 @@ impl Place {
                     journal.took(next);
                     drop(self.write(&journal));
                     step("Opening");
-                    match self.watch(opening) {
+                    match self.watch(opening, step) {
                         Start::Works => {
                             self.settle();
                             journal.started();
                         }
-                        Start::Left => journal.tries = journal.tries.saturating_sub(1),
+                        Start::Left => journal.quit(),
                         Start::Fails => continue,
                     }
-                    return self.write(&journal);
+                    return self.write(&journal).map(|()| true);
                 }
                 // Written first, so a version that doesn't start isn't offered again even if this is where the power goes.
                 Step::GoBack => {
@@ -87,44 +180,45 @@ impl Place {
                     journal.took(next);
                     drop(self.write(&journal));
                 }
-                Step::Rest | Step::Forget => break,
+                Step::Rest | Step::Forget => return Ok(false),
             }
         }
-        let mut app = self.open(opening)?;
-        // If the old one couldn't come back, this is the one that fails. It mustn't ask for a helper again while this one
-        // is still here, or the two would take turns for ever.
-        let until = Instant::now() + opening.patience;
-        let asks = |j: Journal| matches!(j.phase, Phase::Trying | Phase::Returning);
-        while self.read().is_some_and(asks) && Instant::now() < until && matches!(app.try_wait(), Ok(None)) {
-            if self.said("begun", app.id()) {
-                break;
+    }
+    /// Whether nobody has this app open, once one that's closing has had time to.
+    fn free(&self, program: &Path) -> bool {
+        let until = Instant::now() + CLOSING;
+        loop {
+            // If that can't be told, it's treated as open. The update is still there next time.
+            if self.open_elsewhere(program).is_ok_and(|open| !open) {
+                return true;
             }
-            thread::sleep(Duration::from_millis(50));
+            if Instant::now() >= until {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(100));
         }
-        Ok(())
     }
     /// Opens whatever is in place. The app gets everything this program was given, such as where home is, and a group of
     /// its own.
-    fn open(&self, opening: &Opening) -> R<Child> {
+    fn open(&self, opening: &Opening) -> R<Opened> {
+        let (line, end) = Line::new()?;
         let mut app = Command::new(self.app.join(&opening.program));
-        app.args(&opening.args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
-        Ok(app.spawn()?)
+        app.args(&opening.args).stdin(end).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+        Ok(Opened { app: app.spawn()?, line })
     }
-    fn watch(&self, opening: &Opening) -> Start {
-        let Ok(mut app) = self.open(opening) else { return Start::Fails };
-        let started = self.follow(&mut app, opening);
-        for word in ["begun", "started"] {
-            drop(fs::remove_file(self.note(word, app.id())));
-        }
-        started
-    }
-    fn follow(&self, app: &mut Child, opening: &Opening) -> Start {
-        let (id, mut until, mut ready) = (app.id(), Instant::now() + opening.patience, false);
+    fn watch(&self, opening: &Opening, step: &mut dyn FnMut(&str)) -> Start {
+        let Ok(mut new) = self.open(opening) else { return Start::Fails };
+        let (mut until, mut ready) = (Instant::now() + opening.patience, false);
         loop {
-            if let Ok(Some(how)) = app.try_wait() {
-                return left(how, self.said("begun", id), ready || self.said("started", id));
+            if let Some(how) = new.ended() {
+                // Its last words may still be on the way.
+                new.line.listen();
+                return left(how, &new.line);
             }
-            if !ready && self.said("started", id) {
+            new.line.listen();
+            if !ready && new.line.ready && new.ended().is_none() {
+                // Now, while you're waiting for it. Later you may have gone on to something else, or closed it.
+                step("Front");
                 (ready, until) = (true, Instant::now() + opening.settle);
             }
             if Instant::now() >= until {
@@ -132,31 +226,27 @@ impl Place {
                     return Start::Works;
                 }
                 // It's the one this opened, and it isn't answering.
-                drop(app.kill());
-                drop(app.wait());
+                drop(new.app.kill());
+                drop(new.app.wait());
                 return Start::Fails;
             }
-            thread::sleep(Duration::from_millis(50));
         }
     }
-    /// The app that's being tried says how far it got. Without a helper to hear it, the app finishes the story itself.
-    pub fn say(&self, word: &str) -> R<()> {
-        Ok(fs::write(self.note(word, std::process::id()), "")?)
-    }
-    /// Only what this very program said counts. Somebody may have opened another.
-    fn said(&self, word: &str, who: u32) -> bool {
-        self.note(word, who).exists()
-    }
 }
-fn left(how: ExitStatus, begun: bool, ready: bool) -> Start {
+fn left(how: ExitStatus, line: &Line) -> Start {
     // The system's way of asking a program to stop: closing its terminal, ⌃C and turning off.
     let asked = matches!(how.signal(), Some(1 | 2 | 15));
-    match (asked || how.success(), begun, ready) {
-        (true, _, true) => Start::Works,
-        (true, true, false) => Start::Left,
-        (false, ..) | (true, false, false) => Start::Fails,
+    match (asked || how.success(), line.ready) {
+        (true, true) => Start::Works,
+        // Ferry speaks before it can hear you quit. One that ends quietly without a word never ran any of its own code, and
+        // if that counted as quitting, nothing would ever bring the old one back.
+        (true, false) if asked || line.begun => Start::Left,
+        _ => Start::Fails,
     }
 }
+
+/// Whether this start was counted as a try, and hasn't shown yet that it works.
+static COUNTED: AtomicBool = AtomicBool::new(false);
 
 /// What the app found when it opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,13 +261,11 @@ impl Place {
     /// went, this start counts as a try of its own.
     pub fn begin(&self) -> R<Found> {
         let Some(mut journal) = self.read() else { return Ok(Found::Fine) };
+        say(Word::Begun);
         if matches!(journal.phase, Phase::Good | Phase::Returned) {
             return Ok(Found::Fine);
         }
-        let Some(_held) = self.lock(Duration::ZERO) else {
-            self.say("begun")?;
-            return Ok(Found::Fine);
-        };
+        let Some(_held) = self.lock(Duration::ZERO) else { return Ok(Found::Fine) };
         let [at, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
         let next = journal.next(at.as_deref(), beside.as_deref());
         match next {
@@ -191,16 +279,31 @@ impl Place {
             Step::Begin | Step::Rest | Step::Forget => return Ok(Found::Fine),
         }
         self.write(&journal)?;
+        COUNTED.store(next == Step::Try, Ordering::SeqCst);
         Ok(Found::Fine)
     }
     /// Said by the app once its window is there.
     pub fn ready(&self) -> R<()> {
-        let Some(mut journal) = self.read().filter(|j| matches!(j.phase, Phase::Swapping | Phase::Trying)) else {
+        let Some(mut journal) = self.read() else { return Ok(()) };
+        say(Word::Ready);
+        COUNTED.store(false, Ordering::SeqCst);
+        if !matches!(journal.phase, Phase::Swapping | Phase::Trying) {
             return Ok(());
-        };
-        let Some(_held) = self.lock(Duration::ZERO) else { return self.say("started") };
+        }
+        // A helper that's watching decides that itself.
+        let Some(_held) = self.lock(Duration::ZERO) else { return Ok(()) };
         self.settle();
         journal.started();
+        self.write(&journal)
+    }
+    /// Said by the app as it closes because you asked it to. If its window wasn't there yet, that start says nothing about it.
+    pub fn quit(&self) -> R<()> {
+        if !COUNTED.swap(false, Ordering::SeqCst) {
+            return Ok(());
+        }
+        let Some(_held) = self.lock(Duration::from_secs(1)) else { return Ok(()) };
+        let Some(mut journal) = self.read() else { return Ok(()) };
+        journal.quit();
         self.write(&journal)
     }
 }

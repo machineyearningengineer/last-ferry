@@ -2,21 +2,22 @@
 //! The rules are in `ferry-renewal`. This is the part with files, programs and a network in it.
 mod feed;
 mod keep;
+mod line;
 mod place;
 mod stage;
 
 pub use feed::{Feed, Newest};
 use ferry_core::PublicKey;
 use ferry_renewal::{Channel, Step, Version, Want};
-pub use keep::{Found, Opening};
+pub use keep::{Found, Opening, Show, help};
 pub use place::{Lock, Place, Seal, about, seal, whole};
 use serde_json::{Value, json};
 pub use stage::take;
 use std::{
     ffi::OsString,
     os::unix::process::CommandExt,
-    path::Path,
-    process::{ChildStdin, Command, Stdio},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
     sync::{Mutex, PoisonError},
     time::Duration,
 };
@@ -29,7 +30,8 @@ pub const TARGET: &str = if cfg!(target_arch = "aarch64") { "macos-arm64" } else
 /// Where the helper is, inside the app.
 const KEEPER: &str = "Contents/Helpers/ferry-keeper";
 /// Held for as long as the app runs. The helper waits for the other end to close, which it does however the app ends.
-static HOLD: Mutex<Option<ChildStdin>> = Mutex::new(None);
+/// The helper itself is kept too, because there's never a second one while the first is waiting.
+static HOLD: Mutex<Option<Child>> = Mutex::new(None);
 
 /// What an app says about itself in its own description, which its signature covers.
 struct Mine {
@@ -59,6 +61,7 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         "update-restart" => |at, _| restart(at),
         "update-begin" => |at, _| begin(at),
         "update-ready" => |at, _| at.ready().map(|()| json!(true)),
+        "update-quit" => |at, _| at.quit().map(|()| json!(true)),
         _ => return None,
     };
     Some(Place::mine().and_then(|at| does(&at, &serde_json::from_str(told)?)))
@@ -124,7 +127,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
     let feed = Feed::new(&mine.feed)?;
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
     let build = promised(at, &mine, channel, &feed, &newest)?;
-    if waiting(at).as_ref() != Some(&build.version) {
+    if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
         at.prepare()?;
         let held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
         take(at, &build, feed.zip(&newest)?, &held)?;
@@ -136,6 +139,15 @@ fn restart(at: &Place) -> R<Value> {
     if waiting(at).is_none() {
         return Ok(json!(false));
     }
+    // Both are better heard now than after closing.
+    if at.open_elsewhere(&inside(at)?)? {
+        return Err("Another Ferry is open. Close it first, then restart this one".into());
+    }
+    if !whole(&at.beside()) {
+        let _held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
+        at.throw_away()?;
+        return Err("The new version was damaged while it waited. Get it again".into());
+    }
     keeper(at, &at.app.join(KEEPER)).map(|()| json!(true))
 }
 /// Said first thing. True if this version keeps failing and has to close, so that the old one can come back.
@@ -143,17 +155,24 @@ fn begin(at: &Place) -> R<Value> {
     if at.begin()? == Found::Fine {
         return Ok(json!(false));
     }
-    // The old one's helper is the one that's known to work.
-    let old = at.beside().join(KEEPER);
-    keeper(at, &if old.exists() { old } else { at.app.join(KEEPER) }).map(|()| json!(true))
+    // The old one's helper is the one that's known to work, if nothing has happened to it since.
+    let old = at.beside();
+    keeper(at, &if whole(&old) { old } else { at.app.clone() }.join(KEEPER)).map(|()| json!(true))
+}
+/// This program, as the app holds it.
+fn inside(at: &Place) -> R<PathBuf> {
+    Ok(std::env::current_exe()?.strip_prefix(&at.app).map_err(|_| "This Ferry isn’t where it was")?.into())
 }
 fn keeper(at: &Place, program: &Path) -> R<()> {
-    let me = std::env::current_exe()?;
-    let inside = me.strip_prefix(&at.app).map_err(|_| "This Ferry isn’t where it was")?;
-    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside.into()];
+    let mut hold = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    // Letting go of one that's waiting would tell it that this app has closed.
+    if hold.as_mut().is_some_and(|keeper| matches!(keeper.try_wait(), Ok(None))) {
+        return Ok(());
+    }
+    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside(at)?.into()];
     all.extend(std::env::args_os().skip(1));
     let mut keeper = Command::new(program);
     keeper.args(all).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
-    *HOLD.lock().unwrap_or_else(PoisonError::into_inner) = keeper.spawn()?.stdin.take();
+    *hold = Some(keeper.spawn()?);
     Ok(())
 }

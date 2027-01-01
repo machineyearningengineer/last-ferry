@@ -107,6 +107,12 @@ impl Journal {
     pub fn started(&mut self) {
         self.phase = Phase::Good;
     }
+    /// Somebody quit it before it could show anything, so that time doesn't count.
+    pub fn quit(&mut self) {
+        if self.phase == Phase::Trying {
+            self.tries = self.tries.saturating_sub(1);
+        }
+    }
     fn fail(&mut self) {
         let [_, version] = &self.to;
         if !self.failed.contains(version) {

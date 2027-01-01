@@ -1,50 +1,43 @@
 //! `ferry-keeper APP PROGRAM [ARGUMENTS]`. Waits for the app that started it to close, changes it for the one waiting
 //! beside it, and stays until one of them has started. The app starts it. Nobody else needs to.
-use ferry_renew::{Opening, Place, R};
+use ferry_renew::{Show, help};
 use std::{
     env,
     ffi::OsStr,
-    io::{Read, stdin},
-    path::PathBuf,
     process::{Command, ExitCode},
-    sync::mpsc,
-    thread,
-    time::Duration,
 };
 
+/// Said when there's nothing left to open. Nobody else is there to say it.
+const STUCK: [&str; 2] = [
+    "Ferry didn’t start, and the version before it is damaged",
+    "Get Ferry again from lastferry.page. Your comics, notes and places are safe.",
+];
+/// The words are handed over as they are, so none of them can be taken for part of the script.
+const ALERT: [&str; 6] =
+    ["-e", "on run told", "-e", "display alert (item 1 of told) message (item 2 of told) as critical", "-e", "end run"];
+
 fn main() -> ExitCode {
-    match run() {
+    // An app that was told to stay behind others isn't brought forward.
+    let behind = env::args_os().any(|arg| arg == OsStr::new("--exact-background"));
+    let mut show = |app: &OsStr, what: Show| {
+        let mut with = match what {
+            // It's open already, so this only brings it to the front.
+            Show::Front => Command::new("/usr/bin/open"),
+            Show::Stuck => Command::new("/usr/bin/osascript"),
+        };
+        match what {
+            Show::Front => with.arg(app),
+            Show::Stuck => with.args(ALERT).args(STUCK),
+        };
+        if !behind {
+            drop(with.status());
+        }
+    };
+    match help(env::args_os().skip(1), &mut show) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{why}");
             ExitCode::FAILURE
         }
     }
-}
-fn run() -> R<()> {
-    let mut told = env::args_os().skip(1);
-    let (Some(app), Some(program)) = (told.next(), told.next()) else {
-        return Err("Ferry starts this by itself when it restarts into a new version".into());
-    };
-    let (place, program) = (Place::new(&PathBuf::from(app))?, PathBuf::from(program));
-    // The first start of a new version may rebuild its index, and the screens themselves give up on that after a minute.
-    let [patience, settle] = [120, 10].map(Duration::from_secs);
-    let opening = Opening { program, args: told.collect(), patience, settle };
-    // The app holds the other end, and the system closes it however the app ends.
-    let (gone, went) = mpsc::channel();
-    thread::spawn(move || {
-        drop(stdin().read_to_end(&mut vec![]));
-        gone.send(()).ok();
-    });
-    if went.recv_timeout(Duration::from_secs(60)).is_err() {
-        return Ok(()); // it's still open, so nothing may move
-    }
-    let Some(held) = place.lock(Duration::from_secs(10)) else { return Ok(()) };
-    place.keep(&opening, &mut |_| {})?;
-    drop(held);
-    // Opened like this it can be behind other windows. Asking for it again only brings it to the front.
-    if !opening.args.iter().any(|arg| arg == OsStr::new("--exact-background")) {
-        Command::new("/usr/bin/open").arg(&place.app).status()?;
-    }
-    Ok(())
 }

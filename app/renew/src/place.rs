@@ -157,13 +157,30 @@ impl Place {
         drop(self.app.parent().map(sync));
         Ok(())
     }
+    /// Whether this program of the app's is running, apart from in whoever asks. Everybody's are counted, not just yours.
+    pub fn open_elsewhere(&self, program: &Path) -> R<bool> {
+        let at = self.app.join(program).canonicalize()?;
+        let all = tool("/bin/ps", &["-axww", "-o", "pid=,stat=,comm="].map(OsStr::new)).ok_or("ps didn’t answer")?;
+        let me = std::process::id().to_string();
+        Ok(all.lines().any(|line| {
+            let mut words = line.trim_start().splitn(2, ' ');
+            let (who, rest) = (words.next().unwrap_or_default(), words.next().unwrap_or_default().trim_start());
+            // One that has ended but hasn't been cleared away yet is a Z.
+            let Some((state, path)) = rest.split_once(' ') else { return false };
+            who != me && !state.starts_with('Z') && Path::new(path.trim_start()).canonicalize().is_ok_and(|it| it == at)
+        }))
+    }
+    /// The new one was damaged while it waited. It goes, so that it can be fetched again. What failed before is still known.
+    pub(crate) fn throw_away(&self) -> R<()> {
+        let Some(mut journal) = self.read() else { return Ok(()) };
+        journal.took(Step::Forget);
+        self.write(&journal)?;
+        self.settle();
+        Ok(fs::remove_dir_all(self.beside())?)
+    }
     /// Which app is where.
     pub fn seals(&self) -> [Option<Seal>; 2] {
         [seal(&self.app), seal(&self.beside())]
-    }
-    /// A word from the app that's being tried to the helper that's watching it.
-    pub(crate) fn note(&self, word: &str, who: u32) -> PathBuf {
-        self.dir.join(format!("{word}.{who}"))
     }
 }
 
@@ -180,7 +197,8 @@ fn sync(dir: &Path) -> R<()> {
 }
 /// Runs one of the system's own tools, and says what it said.
 pub(crate) fn tool(path: &str, args: &[&OsStr]) -> Option<String> {
-    let done = Command::new(path).args(args).env_clear().env("LC_ALL", "C").stdin(Stdio::null()).output().ok()?;
+    let done =
+        Command::new(path).args(args).env_clear().env("LC_ALL", "en_US.UTF-8").stdin(Stdio::null()).output().ok()?;
     let all = [done.stdout, done.stderr].concat();
     done.status.success().then(|| String::from_utf8_lossy(&all).into_owned())
 }

@@ -228,6 +228,31 @@ fn killed_at_any_two_steps_it_still_ends_with_one_that_works() {
 }
 
 #[test]
+fn quitting_early_never_uses_up_a_try() {
+    let mut j = journal(Phase::Trying, 0);
+    for _ in 0..9 {
+        assert_eq!(j.next(Some("b"), Some("a")), Step::Try);
+        j.took(Step::Try);
+        j.quit();
+    }
+    assert_eq!((j.phase, j.tries), (Phase::Trying, 0));
+    // Once it's being taken back, or is over, quitting changes nothing.
+    for phase in [Phase::Staged, Phase::Swapping, Phase::Good, Phase::Returning, Phase::Returned] {
+        let mut j = journal(phase, MOST_TRIES);
+        j.quit();
+        assert_eq!(j, journal(phase, MOST_TRIES));
+    }
+}
+#[test]
+fn with_no_good_one_left_it_stops_and_never_says_the_old_one_is_back() {
+    let mut j = journal(Phase::Trying, MOST_TRIES);
+    j.took(Step::GoBack);
+    j.took(Step::Forget);
+    assert_eq!((j.next(Some("b"), Some("a")), j.news()), (Step::Rest, None));
+    assert_eq!(j.failed, [NEXT]);
+}
+
+#[test]
 fn it_is_said_once_and_what_failed_is_remembered() {
     let mut j = journal(Phase::Returning, MOST_TRIES);
     j.failed = (0..40).map(|n| format!("0.0.{n}")).collect();
