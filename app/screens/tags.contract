@@ -151,8 +151,6 @@ component Tags:
             if adding:
               row(flex=1, min-width=0, height=36, align-items="center", testId="tag-editor", animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "hideTag 200ms cubic-bezier(0.5, 0, 0.9, 0.55) both")):
                 input(id="tag-entry", value=draft, input=type, submit=enter, autofocus=true, enterkeyhint="done", placeholder="New tag", aria-label="New tag", autocapitalize="none", autocorrect="off", appearance="none", flex=1, min-width=0, height=36, padding="0", color=look.ink, class=Small, testId="new-tag")
-                  ::placeholder
-                    color=look.sub
                 if fresh:
                   button(press=enter, disabled=asking, appearance="none", min-height=48, min-width=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label=`Add tag ${draft.trim()}`, testId="tag-save", animation=(reduced ? "none" : "showTag 200ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
                     text("Add", class=Small, font-weight=600, color=look.ink)

@@ -145,8 +145,6 @@ component Tray:
         pile-place(pile=it.id, position="absolute", inset=0, aria-hidden=true, pointer-events="none")
       row(width="100%", align-items="center"):
         input(value=it.name, change=rename, placeholder=suggested(it), title=(it.name == "" ? suggested(it) : it.name), aria-label="Name of this pile", enterkeyhint="done", appearance="none", flex=1, min-width=0, height=48, class=Name, color=look.ink, testId="pile-name")
-          ::placeholder
-            color=look.sub
         button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):
           Drawn(name="icon.more", size=22, color=look.sub)
         button(press=close(it.id), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close this pile", testId="pile-close"):
