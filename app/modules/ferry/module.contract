@@ -180,6 +180,10 @@ module:
     // The handle is over another page, and nothing has turned yet. A drop always comes after it.
     event dragged(page: number)
     event dropped(page: number)
+    // The page a pointer is over, or nought once it has gone. A finger has none.
+    event hovered(page: number)
+    // Pages with a star, as "3 17". Each is a small light on the route.
+    prop stars: string
   // Covers side by side, with the middle one facing you. `jump` goes up to bring `go` to the middle.
   view cover-flow:
     prop all: Shown[]

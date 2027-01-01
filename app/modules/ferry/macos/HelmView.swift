@@ -42,12 +42,25 @@ final class HelmView: NSView {
   override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); paint() }
   override func viewWillMove(toWindow new: NSWindow?) {
     super.viewWillMove(toWindow: new)
-    if new == nil { helm.cancel(gone: true) }
+    if new == nil {
+      helm.hover(nil)
+      helm.cancel(gone: true)
+    }
   }
 
   override var mouseDownCanMoveWindow: Bool { false }
   private func x(_ event: NSEvent) -> CGFloat { convert(event.locationInWindow, from: nil).x }
-  override func mouseDown(with event: NSEvent) { helm.press(x(event), reach: Helm.knob / 2) }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  override func mouseMoved(with event: NSEvent) { helm.hover(x(event)) }
+  override func mouseExited(with event: NSEvent) { helm.hover(nil) }
+  override func mouseDown(with event: NSEvent) {
+    helm.hover(nil)
+    helm.press(x(event), reach: Helm.knob / 2)
+  }
   override func mouseDragged(with event: NSEvent) { helm.move(x(event)) }
   override func mouseUp(with event: NSEvent) {
     helm.move(x(event))

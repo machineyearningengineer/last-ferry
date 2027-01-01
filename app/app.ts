@@ -342,6 +342,11 @@ async function shapes(id: string): Promise<Map<number, [number, number]>> {
 async function pairs(pages: Page[], shift: string, flip: [number, number] | null): Promise<{ rows: number[]; shift: string; shifted: boolean }> {
   return JSON.parse(await ask({ name: "pairs", told: JSON.stringify({ pages: pages.map((p) => [p.wide, p.tall]), shift, flip }) }));
 }
+// For every page, the first one it's seen with.
+function firsts(rows: number[]): number[] {
+  let from = 1;
+  return rows.flatMap((n) => { const first = from; from += n; return Array.from({ length: n }, () => first); });
+}
 function cut(all: Page[], rows: number[]): string {
   let from = 0;
   return JSON.stringify(rows.map((n) => all.slice(from, (from += n))));
@@ -389,7 +394,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
     });
     const {rows,shift,shifted} = await pairs(all,state.pairs ?? "",null);
     return {release, gaps:[], asks:false, id, title:label, label, name:names.join(" · "), maker, lang:"", series:state.series || (listing.title ?? null),
-      all, book:cut(all,rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
+      all, book:cut(all,rows),firsts:firsts(rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
       others:[],before,after,missing:0,elsewhere:null};
   }
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, shifted, ...it } = await act("pages", { release });
@@ -401,7 +406,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
   // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
   const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: cut(all, rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
+    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: cut(all, rows), firsts: firsts(rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };

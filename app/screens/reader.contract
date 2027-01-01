@@ -1,4 +1,4 @@
-use Gaps, Open, Strip, many from "./shapes.contract"
+use Gaps, Open, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
 use Go, NumberField, Pale, Pill, Round, chevron from "../look/parts.contract"
@@ -79,7 +79,7 @@ members App:
   // The controls go four seconds after the last thing you did, so they're there while you turn a few pages and gone once you
   // read one. They stay while you're using them, or while they're offering you something.
   state over_bars = false
-  derive bars_wanted = menu_open != "" || drag > 0 || two_drag > 0 || desk > 0 || over_bars || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
+  derive bars_wanted = menu_open != "" || peeked > 0 || two_drag > 0 || desk > 0 || over_bars || it.asks || back_to > 0 || reader_link_note != "" || (on == it.start && it.elsewhere != none)
   state lingered = 0
   mutation lingering as shape bool then putAway
   task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered}`:
@@ -93,6 +93,18 @@ members App:
       bars = false
   action overBars(yes: bool):
     over_bars = yes
+
+  // The page the pointer is over on the route. Nothing turns until it’s pressed.
+  state over_page = 0
+  derive peeked = drag > 0 ? drag : over_page
+  action hovered(n: number):
+    over_page = n
+  // The ones beside it wait until you slow down, so crossing the route asks for no more pictures than dragging along it.
+  state rested_on = 0
+  task rest_on when peeked > 0 && rested_on != peeked key=`${peeked}`:
+    after(120, restOn)
+  action restOn:
+    rested_on = peeked
   state last_direction = ""
   state direction_hint = ""
   task notice_direction when ready && it.way != last_direction:
@@ -180,6 +192,7 @@ members App:
     placed = false
     back_to = 0
     drag = 0
+    over_page = 0
   action turned(s: Spot):
     // The second page of an open book is where you asked to be, though the book says its first.
     let same_spread = skipped && s.at <= here && here <= s.last
@@ -522,6 +535,24 @@ keyframes barsIn:
 keyframes barsOut:
   to opacity=0
 
+// A page you might go to. Its number stands in for a picture that hasn't come.
+component Ahead:
+  props:
+    p: Page
+    main: bool
+    at: string
+    show: bool
+  inject:
+    look: Look
+  view:
+    column(position="relative", width="100%", height="100%", flex=1, min-width=0, align-items="center", justify-content="center", background-color=look.night):
+      if p.opens && show:
+        image(`${at}/f/${p.print}`, position="absolute", inset=0, width="100%", height="100%", object-fit="contain", aria-label="")
+      elif !main:
+        text(`${p.at}`, class=Small, color=look.pale)
+      elif !p.opens:
+        text("This version can’t open this yet", class=Small, color=look.pale, text-align="center", padding=12)
+
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
 component Bars:
   props:
@@ -563,6 +594,13 @@ component Bars:
     go_back: action
     go_there: action
     keep: action
+    // The page being looked ahead to, if there is one.
+    peeked: number
+    rested: bool
+    // Two pages are seen together.
+    spreads: bool
+    hovered: action
+    stars: number[5000]
   inject:
     look: Look
     mac: bool
@@ -582,8 +620,19 @@ component Bars:
   derive page_count = drag == 0 && last > on ? `${on}–${last} of ${total}` : `${n} of ${total}`
   derive can_share = !absent.includes(on) && it.all.slice(max(0, on - 1), on).some(p => p.opens)
   derive can_share_last = last > on && !absent.includes(last) && it.all.slice(max(0, last - 1), last).some(p => p.opens)
-  derive under = first(it.all.slice(max(0, drag - 1)).slice(0, 1))
-  derive along = total > 1 ? min(1, max(0, (drag - 1) / (total - 1))) : 0
+  derive along = total > 1 ? min(1, max(0, (peeked - 1) / (total - 1))) : 0
+  // Looking ahead asks nobody else’s computer for anything, so an online chapter has only the number.
+  derive away = (it.release ?? "").startsWith("online.")
+  // What you’d land on: a page, or the two you’d see together.
+  derive around = it.all.slice(max(0, peeked - 2), peeked + 1)
+  derive landing = around.filter(p => p.at == peeked || (spreads && it.firsts.at(p.at - 1) != none && it.firsts.at(p.at - 1) == it.firsts.at(peeked - 1)))
+  derive landing_says = landing.length > 1 ? `${first(landing.map(p => p.at)) ?? peeked}–${landing.map(p => p.at).at(-1) ?? peeked}` : `${peeked}`
+  // Where it stands in the window, and whether there’s room for the next page on each side of it. Two together have no others.
+  derive panel = min(480, wide ? screen_width / 2 - screen_right - 24 : screen_width - screen_left - screen_right - 24)
+  derive panel_x = wide ? screen_width - screen_right - 12 - panel : screen_left + (screen_width - screen_left - screen_right - panel) / 2
+  derive peek_x = panel_x + (rtl ? 1 - along : along) * (panel - 136)
+  derive left_page = rtl ? peeked + 1 : peeked - 1
+  derive beside_it = !rested || spreads ? [] : around.filter(p => p.at != peeked && (p.at == left_page ? peek_x >= 104 : peek_x + 240 <= screen_width))
   view:
     column(position="absolute", inset=0, pointer-events="none", animation=(reduced ? "none" : "barsIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "barsOut 160ms cubic-bezier(0.5, 0, 0.9, 0.55) both"), justify-content="space-between", padding=`${screen_top + (mac ? 2 : 8)}px ${screen_right + 12}px ${max(16, screen_bottom + 8)}px ${screen_left + 12}px`):
       column(gap=8, width="100%", align-items="flex-start", pointer-events="none"):
@@ -604,18 +653,23 @@ component Bars:
       column(gap=12, width="100%", align-items=(wide ? "flex-end" : "center"), pointer-events="none"):
         if link_note != "":
           text(link_note, role="status", class=Small, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.card_corner, max-width="100%", box-sizing="border-box", testId="reader-link-note")
-        if drag > 0:
-          // It stands over the knob, wherever that is, and has its number on it until its picture comes.
+        if peeked > 0:
+          // It stands over the knob or the pointer, wherever that is, with the pages either side of it further back in the dark.
           row(width=control_width, max-width="30rem", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, pointer-events="none"):
             row(flex=max(0.001, along), min-width=0)
-            column(position="relative", height=200, aspect-ratio="600 / 880", flex-shrink=0, align-items="center", justify-content="center", overflow="hidden", border-radius=look.cover_corner, background-color=look.night, testId="peek"):
-              match under:
-                some(p):
-                  text(p.opens ? `${drag}` : "This version can’t open this yet", class=Small, color=look.pale, text-align="center", padding=12)
-                  if p.opens:
-                    image(`${at}/f/${p.print}`, position="absolute", inset=0, width="100%", height="100%", object-fit="contain", aria-label="")
-                none:
-                  text(`${drag}`, class=Small, color=look.pale)
+            if away:
+              text(landing_says, class=Strong, color=look.pale, background-color=look.night, padding="12px 20px", border-radius=look.pill_corner, font-variant-numeric="tabular-nums", testId="peek-number")
+            else:
+              // The others hang off it, so they never move it.
+              column(position="relative", width=(136 * max(1, landing.length)), height=200, flex-shrink=0, testId="peek"):
+                row(width="100%", height="100%", overflow="hidden", border-radius=look.cover_corner, flex-direction=(rtl ? "row-reverse" : "row")):
+                  for p in landing key=`${p.at}`:
+                    Ahead(p=p, main=true, at=at, show=!absent.includes(p.at))
+                column(position="absolute", left=0, right=0, bottom=8, align-items="center"):
+                  text(landing_says, class=Small, color=look.pale, background-color=look.night, padding="4px 12px", border-radius=look.pill_corner, font-variant-numeric="tabular-nums", testId="peek-number")
+                for p in beside_it key=`${p.at}`:
+                  column(position="absolute", left=(p.at == left_page ? -98 : 144), bottom=0, width=90, height=132, overflow="hidden", border-radius=look.cover_corner, opacity=0.6, testId=`peek-${p.at}`):
+                    Ahead(p=p, main=false, at=at, show=!absent.includes(p.at))
             row(flex=max(0.001, 1 - along), min-width=0)
         elif !(it.release ?? "").startsWith("online.") && it.way != "down" && last == total && total > 0 && back_to == 0:
           Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
@@ -629,7 +683,7 @@ component Bars:
         column(hover=overBars, gap=2, width=control_width, max-width="30rem", box-sizing="border-box", padding=8, border-radius=look.card_corner, background-color=look.night, pointer-events="auto"):
           row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
             Round(icon=(rtl ? "icon.after" : "icon.before"), says="Previous chapter", press=previous(0), off=(it.before == none), id="previous")
-            Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
+            Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped, hovered=hovered, stars=stars)
             Round(icon=(rtl ? "icon.before" : "icon.after"), says="Next chapter", press=next, off=(it.after == none), id="next")
           row(align-items="center", width="100%"):
             button(press=contents, appearance="none", flex=1, min-width=0, min-height=48, padding="0 0 0 8px", display="flex", gap=4, align-items="center", aria-label=`${chapter_name}. Choose chapter`, testId="contents"):

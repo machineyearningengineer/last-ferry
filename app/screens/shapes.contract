@@ -184,6 +184,8 @@ type Open = {
   series: string?,
   all: Page[5000],
   book: string,
+  // For every page, the first one it’s seen with when there are two at a time.
+  firsts: number[5000],
   // What was chosen about the pairs of an online series, and whether they’re moved along by a page here.
   shift: string,
   shifted: bool,

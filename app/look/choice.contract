@@ -65,9 +65,13 @@ component Dial:
     rtl: bool
     dragged: action
     dropped: action
+    // The page a pointer is over, or nought once it’s gone.
+    hovered: action
+    stars: number[5000]
   inject:
     look: Look
     mac: bool
+  derive starred = stars.map(n => `${n}`).join(" ")
   // The keys are here.
   state reached = false
   action reach:
@@ -93,9 +97,9 @@ component Dial:
       column(flex=1, min-width=0, height=48, tabindex=(total > 1 ? 0 : -1), keydown=keyed, focus=reach, blur=leave, position="relative", testId="slider-keys"):
         if reached:
           column(position="absolute", inset=0, box-sizing="border-box", border-width=2, border-style="solid", border-color=look.pale, border-radius=look.pill_corner, pointer-events="none", aria-hidden=true)
-        page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, width="100%", height=48, testId="slider")
+        page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, hovered=hovered, stars=starred, width="100%", height=48, testId="slider")
     else:
-      page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, flex=1, min-width=0, height=48, testId="slider")
+      page-helm(page=on, last=last, total=total, rtl=rtl, pale=look.pale, lamp=look.lamp, dragged=dragged, dropped=dropped, hovered=hovered, stars=starred, flex=1, min-width=0, height=48, testId="slider")
 
 // Some of it, from none to `most`. What you see is ours, and what you touch is the device's own slider.
 component Slide:
