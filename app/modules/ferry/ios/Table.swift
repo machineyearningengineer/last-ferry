@@ -93,6 +93,16 @@ extension UIScrollView {
   /// The part of it that's on the screen, in its own places.
   var seen: CGRect { bounds }
   var ended: Bool { bounds.maxY >= contentSize.height + adjustedContentInset.bottom - 1 }
+  /// Somebody's fingers have it.
+  var taken: Bool { isTracking || isDecelerating }
+  /// No, once it's at an end.
+  func slide(by y: CGFloat) -> Bool {
+    let top = -adjustedContentInset.top, foot = max(top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    let to = max(top, min(foot, contentOffset.y + y))
+    guard to != contentOffset.y else { return abs(y) < 0.5 }
+    contentOffset.y = to
+    return true
+  }
   /// What's on it now. Nothing is drawn where there's nothing.
   func drawn() -> CGImage? {
     guard bounds.width >= 1, bounds.height >= 1 else { return nil }

@@ -26,7 +26,7 @@ actor StreamPages {
   private var ready = false
 
   /// Pages stay in memory for turning back. Oldest use goes first.
-  private static let most = 24, room = 96 * 1024 * 1024
+  private static let most = 200, room = 96 * 1024 * 1024
   private var recent = [String: Data](), order = [String](), held = 0
   private var coming = [String: Task<Data, Error>]()
   /// How many pages each chapter has, so nobody asks for one after the last.
@@ -67,22 +67,27 @@ actor StreamPages {
     keep(data, as: key)
     return data
   }
-  /// The next two pages of a strip, so scrolling doesn't meet an empty one.
-  func after(_ key: String) {
+  /// The next two pages of a strip and the two before, so scrolling doesn't meet an empty one either way. `came` hears each
+  /// one's shape, so there's room for it before it's on the screen.
+  func around(_ key: String, came: @escaping @Sendable (String, _ wide: Int, _ tall: Int) -> Void) {
     let parts = key.split(separator: "/")
     guard parts.count == 4, let n = Int(parts[3]), let last = lengths["\(parts[1])/\(parts[2])"] else { return }
-    for page in [n + 2, n + 1] where page <= last {
+    for page in [n - 2, n - 1, n + 2, n + 1] where page >= 1 && page <= last {
       let next = (parts.dropLast() + ["\(page)"]).joined(separator: "/")
-      if recent[next] == nil, coming[next] == nil { Task { try? await bytes(next) } }
+      guard recent[next] == nil, coming[next] == nil else { continue }
+      Task { if let size = try? Self.size(await bytes(next)) { came(next, size.wide, size.tall) } }
     }
   }
   func shape(_ key: String) async throws -> String {
-    let data = try await bytes(key)
+    let size = try Self.size(await bytes(key))
+    return "{\"wide\":\(size.wide),\"tall\":\(size.tall)}"
+  }
+  private static func size(_ data: Data) throws -> (wide: Int, tall: Int) {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
           let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
           let wide = info[kCGImagePropertyPixelWidth] as? Int, let tall = info[kCGImagePropertyPixelHeight] as? Int
     else { throw URLError(.cannotDecodeContentData) }
-    return "{\"wide\":\(wide),\"tall\":\(tall)}"
+    return (wide, tall)
   }
   private func keep(_ data: Data, as key: String) {
     guard recent[key] == nil else { return }

@@ -244,6 +244,8 @@ extension NSScrollView {
   /// The part of it that's on the screen, in its own places.
   var seen: CGRect { convert(contentView.bounds, from: contentView) }
   var ended: Bool { contentView.bounds.maxY >= (documentView?.frame.maxY ?? 0) - 1 }
+  /// Somebody's fingers have it.
+  var taken: Bool { false }
   /// What's on it now. Nothing is drawn where there's nothing.
   func drawn() -> CGImage? {
     guard seen.width >= 1, seen.height >= 1, let sheet = bitmapImageRepForCachingDisplay(in: seen) else { return nil }
