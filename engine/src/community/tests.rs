@@ -201,6 +201,15 @@ fn a_vote_or_a_retraction_needs_its_comment_and_counts_once() -> R<()> {
     Ok(())
 }
 #[test]
+fn being_told_its_over_is_never_hidden_by_a_broken_line() {
+    let (broke, over) = (|| Err("the line broke".into()), || Err(call::No("It has ended").into()));
+    let told = |all: [R<()>; 2]| swap::worst(all).err().map(|e| e.is::<call::No>());
+    assert_eq!(told([broke(), over()]), Some(true));
+    assert_eq!(told([over(), broke()]), Some(true));
+    assert_eq!(told([Ok(()), broke()]), Some(false));
+    assert_eq!(told([Ok(()), Ok(())]), None);
+}
+#[test]
 fn only_a_whole_link_to_a_community_is_one() -> R<()> {
     let key = SecretKey::from_bytes([[1; 32]; 2]).public();
     let secret = "ab".repeat(32);

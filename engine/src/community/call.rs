@@ -113,7 +113,7 @@ const REMOVED: &str = "You were removed from this community, so a new link doesn
 
 /// They told us themselves that we can't come in. Silence never means that.
 #[derive(Debug)]
-pub(super) struct No(&'static str);
+pub(super) struct No(pub(super) &'static str);
 impl std::fmt::Display for No {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.0)

@@ -52,3 +52,39 @@ fn a_full_thread_still_accepts_a_signed_retraction() -> R<()> {
     assert_eq!(reopened.posts.len(), 1);
     Ok(())
 }
+#[test]
+fn a_ban_makes_room_to_write_and_a_member_has_a_share() -> R<()> {
+    let root = std::env::temp_dir().join(format!("ferry-share-{}", getrandom::u64()?));
+    fs::create_dir(&root)?;
+    let tmp = Local(root);
+    let identity = tmp.0.join("writer");
+    disk::make(&identity)?;
+    let me = disk::key(&identity)?.public();
+    let eve = ferry_core::SecretKey::from_bytes([[7; 32]; 2]).public();
+    let mut f = Folder { group: me, dir: tmp.0.join("talk"), identity, row: None };
+    fs::create_dir(&f.dir)?;
+    let (to, about) = (f.group, Print::of(b"release"));
+    let post = |by, number| {
+        let (name, say) = ("Me".into(), "Hello".into());
+        Comment { by, number, to, about, reply: None, page: None, place: None, pass: None, name, say }
+    };
+    let full = |by, most| -> R<Thread> {
+        let mut t = Thread::load(&f, about, vec![])?;
+        for number in 1..=most {
+            let p = post(by, number);
+            t.posts.insert(p.id()?, p);
+        }
+        Ok(t)
+    };
+    let (theirs, mine, nearly) = (full(eve, 4096)?, full(me, 256)?, full(me, 255)?);
+    let writes = |t: &Thread, f: &Folder| -> R<bool> {
+        Ok(t.write(&History::read(f)?, f, false, |_| Ok(()), |by, number| Ok(post(by, number))).is_ok())
+    };
+    assert!(!writes(&theirs, &f)?, "the chapter is full");
+    f.ban(eve)?;
+    assert!(writes(&theirs, &f)?, "a ban makes room");
+    assert!(writes(&mine, &f)?, "whoever keeps it has no share");
+    f.row = Some(json!({ "mine": false }));
+    assert!(!writes(&mine, &f)? && writes(&nearly, &f)?, "a member has one");
+    Ok(())
+}

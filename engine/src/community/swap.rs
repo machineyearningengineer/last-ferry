@@ -129,17 +129,20 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
         Ok(call)
     };
     let fetched = fetch(&talk, &again, &said, went);
-    for half in [sent, fetched] {
-        match half {
-            Ok(()) => {}
-            Err(e) if e.is::<No>() => return Err(e),
-            Err(e) => {
-                eprintln!("ferry: a community isn't all swapped yet: {e}");
-                return Ok(false);
-            }
+    match worst([sent, fetched]) {
+        Ok(()) => Ok(true),
+        Err(e) if e.is::<No>() => Err(e),
+        Err(e) => {
+            eprintln!("ferry: a community isn't all swapped yet: {e}");
+            Ok(false)
         }
     }
-    Ok(true)
+}
+/// What went wrong, if anything did. Being told it's over matters more than a broken line.
+pub(super) fn worst(all: impl IntoIterator<Item = R<()>>) -> R<()> {
+    let mut wrong: Vec<_> = all.into_iter().filter_map(Result::err).collect();
+    wrong.sort_by_key(|e| !e.is::<No>());
+    wrong.into_iter().next().map_or(Ok(()), Err)
 }
 /// Does this with each of them. One that breaks the line gets the next one a new line, so it never stops the rest.
 fn each<T>(
@@ -190,7 +193,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Wen
         went.got += 1;
         Ok(())
     });
-    whole.and(followed).and(all)
+    worst([whole, followed, all])
 }
 /// What we said and they don't have, oldest first, so an answer never comes before what it's about.
 fn send(talk: &Folder, line: Call, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Went) -> R<()> {
