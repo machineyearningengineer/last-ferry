@@ -1,11 +1,13 @@
 import AppKit
 import QuartzCore
 
-/// Pulls a strip along with the mouse, the way a finger does on a phone, and lets it run on when you let go.
+/// Pulls a strip along with the mouse, the way a finger does on a phone, and lets it run on when you let go. Its scroll bar is
+/// pulled from here too, so one press never does both.
 @MainActor final class Haul {
   private let strip: Strip
   private nonisolated(unsafe) var hand: Any?
   private weak var held: NSScrollView?
+  private weak var side: ShoreView?
   private var from = NSPoint.zero, pulling = false
   /// Where the hand was lately, to know how fast it let go.
   private var trail: [(at: Double, y: CGFloat)] = []
@@ -27,9 +29,18 @@ import QuartzCore
       // A press on a strip that's still running only stops it.
       let ran = stop()
       held = nil
+      if let bar = ShoreView.under(event, list: strip.list) {
+        side = bar
+        bar.press(event)
+        return nil
+      }
       guard !event.modifierFlags.contains(.control), let list = under(event) else { return event }
       (held, from, pulling, trail) = (list, event.locationInWindow, ran, [(event.timestamp, event.locationInWindow.y)])
     case .leftMouseDragged:
+      if let side {
+        side.pull(event)
+        return nil
+      }
       guard let held, held.window === event.window else { return event }
       let at = event.locationInWindow
       if !pulling {
@@ -40,6 +51,11 @@ import QuartzCore
       _ = move(held, by: at.y - (trail.last?.y ?? at.y))
       trail = trail.filter { event.timestamp - $0.at < 0.08 } + [(event.timestamp, at.y)]
     case .leftMouseUp:
+      if let bar = side {
+        side = nil
+        bar.free()
+        return nil
+      }
       guard let list = held else { return event }
       held = nil
       guard pulling else { return event }
@@ -54,15 +70,10 @@ import QuartzCore
     }
     return event
   }
-  /// The strip, if that's what you'd press there and not the controls over it or its own scroll bar.
+  /// The strip, if that's what you'd press there and not the controls over it.
   private func under(_ event: NSEvent) -> NSScrollView? {
     guard strip.list != "", strip.there, let all = event.window?.contentView, event.window === strip.slip.window, let list = strip.slip.list(strip.list),
       let hit = all.hitTest((all.superview ?? all).convert(event.locationInWindow, from: nil)), hit.isDescendant(of: list) else { return nil }
-    var view: NSView? = hit
-    while let here = view, here !== list {
-      if here is NSScroller { return nil }
-      view = here.superview
-    }
     return list
   }
   /// No, once it's at an end.

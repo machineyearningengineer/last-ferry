@@ -25,7 +25,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | Honbako | The cover lifts off the shelf and opens at your page. You can turn it off. The page you point at comes up with the ones beside it | A strip of every page along the bottom. In a long volume it never shows the whole way |
 | Paper Comic Reader | The window fits the page, and the shelf gets its own back | Changing size as you turn |
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |
-| Webtoon apps | One long strip, where a tap moves most of a screen. Ours is the top or the bottom, where your eyes are going, and never the sides | |
+| Webtoon apps | One long strip, where a tap moves most of a screen. Ours is the top or the bottom, where your eyes are going, and never the sides. Their scroll bar only says where you are. Ours has your stars and notes on it, when you reach for it | |
 | Comic sites | A short description, other names, chapter names and dates | Public scores, view counts and rows of buttons |
 | Video apps | A card always opens, and pausing a copy is somewhere else. A picture that says how far you are | A screen of numbers about other computers. Playing something just because you pointed at it |
 | Komga and Kavita | Reading what `ComicInfo.xml` says | |
