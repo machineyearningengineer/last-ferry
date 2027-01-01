@@ -1,5 +1,6 @@
 use Go, Pager, Plain, Drawn from "../look/parts.contract"
 use Look, Small, Strong, Touch from "../look/style.contract"
+use many from "./shapes.contract"
 
 type BackupChoice = { id: string, title: string, state: string, upto: string }
 type BackupRow = { id: string, title: string, state: string, upto: string, change: string, choices: BackupChoice[] }
@@ -79,7 +80,7 @@ component BackupReview:
     column(width="100%", gap=12):
       if item.state == "awaiting_approval":
         text("Review Mihon backup", class=Strong, color=look.ink, testId="backup-title")
-        text(`${item.total} changes, ${item.skipped} skipped, ${item.uncertain} to match`, color=look.sub, testId="backup-count")
+        text(`${many(item.total, "change")}, ${item.skipped} skipped, ${item.uncertain} to match`, color=look.sub, testId="backup-count")
         for r in item.rows key=r.id:
           column(width="100%", gap=4):
             text(r.title, class=Strong, color=look.ink)
@@ -96,7 +97,7 @@ component BackupReview:
       else:
         text(`${item.committed} of ${item.total} brought in, ${item.undone} checked for undo`, color=look.ink, class=Strong, testId="backup-receipt")
         if item.conflicts > 0:
-          text(`Kept later edits on ${item.conflicts} titles.`, color=look.sub, testId="backup-conflicts")
+          text(`Kept later edits on ${many(item.conflicts, "title")}.`, color=look.sub, testId="backup-conflicts")
         if item.state == "partial":
           Go(says="Continue import", press=saved("resume"), off=false, id="backup-resume")
           Plain(says="Stop here", press=saved("cancel"), id="backup-cancel")

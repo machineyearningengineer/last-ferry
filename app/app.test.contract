@@ -4930,6 +4930,7 @@ test "the reader opens a local chapter discussion only after a choice":
   clock data
   expect tree has "talk-message-1"
   expect tree has "talk-covered"
+  expect text "talk-votes-1" == "Page 1, 1 vote"
   tap "talk-filter"
   expect tree missing "talk-message-1"
   tap "talk-compose"
@@ -5203,7 +5204,7 @@ test "Mihon waits for a choice and approval, then recovers from a saved receipt"
   answer call "mihonBackup" with {"operation":"op","state":"undone","confirm":"","total":2,"committed":2,"undone":2,"skipped":0,"conflicts":1,"uncertain":0,"rows":[],"next":0,"picks":"{}"}
   tap "backup-undo"
   clock data
-  expect tree has "backup-conflicts"
+  expect text "backup-conflicts" == "Kept later edits on 1 title."
   expect tree missing "backup-undo"
 
 test "deliberately pasted private Kavita links enter local setup without a connection":

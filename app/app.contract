@@ -47,7 +47,7 @@ routes nav:
   series "/series/:id/:title"
   read "/read/:release"
   // Somewhere on a server of yours.
-  there "/there/:at/:title"
+  there "/there/:at/:name"
   // Every one below is a sheet. `openSheet` is the only way to one, and they’re all drawn by one part of the view.
   add "/add" modal detents="fit-content,large"
   details "/details/:subject" modal detents="medium,large"
@@ -1916,7 +1916,7 @@ component App:
     elif led_how == "story":
       toTie(first(params(led, "tie")) ?? "", first(params(led, "called")) ?? "")
     elif led_how == "online":
-      toOnline(path("there", first(params(led, "at")) ?? "", led_title), led_book, searchParam(top(led), "cover"))
+      toOnline(path("there", first(params(led, "at")) ?? "", first(params(led, "name")) ?? ""), led_book, searchParam(top(led), "cover"))
     elif led_how == "wait":
       toArriving()
     elif led_how == "book":
@@ -1962,7 +1962,7 @@ component App:
     left_open = open_now
     left_in = in_now
     left_id = id_now
-    left_title = first(params(nav, "title")) ?? ""
+    left_title = first(params(nav, in_now == "there" ? "name" : "title")) ?? ""
     left_cover = in_hand
   // Back to where you were in it. Leaving the reader lands on the series, like any other chapter.
   action goOnline(s: Series):
@@ -2523,16 +2523,16 @@ component App:
             if sought_here && !search_out:
               SeekBar(value=seeking, typed=typeSeeking, send=seekThere, hint="Search by title", says="Search this server", close=closeSeek, id="seek-there")
             else:
-              TopBar(says=e.params.title, id="there-title", left="back", from=0, off=false, press=back):
+              TopBar(says=e.params.name, id="there-title", left="back", from=0, off=false, press=back):
                 if pagesOf(e.params.at, leaves.slice(0, 64), onwards).some(p => p.series):
-                  BarButton(id="link-there", icon="icon.link", says="Linked title", open=false, off=false, press=toTie(`there ${e.params.at}`, e.params.title))
+                  BarButton(id="link-there", icon="icon.link", says="Linked title", open=false, off=false, press=toTie(`there ${e.params.at}`, e.params.name))
                 elif search_out:
                   BarSeek(value=seeking, typed=typeSeeking, send=seekThere, hint="Search by title", says="Search this server", off=false, clear=closeSeek, id="seek-there")
                 else:
                   BarButton(id="seek-there-open", icon="icon.seek", says="Search this server", open=false, off=false, press=openSeek)
                 if two_fits:
                   BarButton(id="beside-there", icon="icon.beside", says=(pane_open ? "Close the other side" : "Open something beside it"), open=pane_open, off=false, press=paneToggle)
-            There(heading=e.params.title, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, busy=pending(leaves), onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
+            There(heading=e.params.name, begun=begunAt(e.params.at, begun_here), asked=(begun_there.at == e.params.at ? asked_there : none), tying=pending(tied), answer=answerThere, known=(first(known_there.filter(k => k.at == e.params.at)) ?? Known(at="", things=[], usual="", now="")), stream=startStream, go_on=goOnThere, flip=flipThere, comparing=comparing, checked=compared, checking=pending(compared), problem=place_wrong, compare=comparePlace, close_place=closePlace, at=e.params.at, pages=pagesOf(e.params.at, leaves.slice(0, 64), onwards), again=askThere, busy=pending(leaves), onward=onwardThere, moving=moving, flow=flow, wishes=wishes, side=side, wide=beside, open=goInto, keep=keepThere, stop=stopThere, hush=hush)
             if change_wrong != "" && change_screen == `${e.id}`:
               Notice(says=change_wrong, wrong=true, undo=undo_stuck, press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, id="change-error")
         elif e.name != "read":
