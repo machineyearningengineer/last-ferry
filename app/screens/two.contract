@@ -1,6 +1,6 @@
 // A chapter in the other side, beside whatever the page is on. It turns, jumps and remembers its own place.
 use Gaps, Open, beside_at, chapter_says, kind_of, online, which_of, Written from "./shapes.contract"
-use Reader, barsIn, barsOut, pageAtPercent, tap_way from "./reader.contract"
+use Reader, barsIn, barsOut, pageAtPercent, row_page, tap_way from "./reader.contract"
 use Dial from "../look/choice.contract"
 use Round, Stub, stageOn from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
@@ -98,7 +98,7 @@ members App:
       two_skipped = true
       if two_strip:
         twoSave(n, true)
-        scrollIntoView("strip-two", `${n}`)
+        scrollIntoView("strip-two", `${two} ${n}`)
   action twoDragged(n: number):
     if n != two_drag:
       two_drag = n
@@ -156,11 +156,17 @@ members App:
   // A strip scrolls, so where you are is the first page with at least half of it showing.
   state two_top = 0
   state two_gone = 0
+  state two_row = ""
+  state two_foot = false
+  state two_head = false
   state two_placed = false
   derive two_half = first(two_it.all.filter(p => p.at == max(1, two_top)).map(p => pane_wide / 2 / (p.wide / p.tall))) ?? 0
   action twoMoved(x: number, y: number, e: ScrollEvent):
-    two_top = parseNumber(e.firstVisibleKey ?? "") ?? two_top
+    two_row = e.firstVisibleKey ?? two_row
+    two_top = row_page(e.firstVisibleKey ?? "") ?? two_top
     two_gone = e.firstVisibleOffset
+    two_foot = two_placed && e.scrollHeight - e.scrollTop - e.clientHeight < 2
+    two_head = two_placed && e.scrollTop < 2
     two_moving = two_placed
   derive two_passed = min(max(1, two_total), max(1, two_gone > two_half ? two_top + 1 : two_top))
   action twoRested:
@@ -174,12 +180,23 @@ members App:
     if two_ready && two_total > 0 && two_absent.isEmpty():
       twoSave(two_total, false)
   action twoScroll(way: number):
-    scrollIntoView("strip-two", `${max(1, two_top)}`, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
+    // Past either end, the next press goes on to the next chapter, the same as on the first side.
+    if (way > 0 && two_foot) || (way < 0 && two_head):
+      two_off = way
+    elif two_row != "":
+      scrollIntoView("strip-two", two_row, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
+  state two_off = 0
+  task two_go_past when two_off != 0:
+    after(1, twoGoPast)
+  action twoGoPast:
+    let past_it = two_off
+    two_off = 0
+    twoBeyond(past_it)
   action twoSlid(to: Slide):
     let n = to.page
     if two_ready && n >= 1 && n <= two_total:
       two_on = true
-      scrollIntoView("strip-two", `${n}`, offset=to.down)
+      scrollIntoView("strip-two", `${two} ${n}`, offset=to.down)
       if to.done:
         two_here = n
         two_last = n
@@ -196,8 +213,11 @@ members App:
     after(50, twoSettled)
   action twoSettled:
     if two_strip && two_ready:
+      two_row = `${two} ${two_rest}`
+      two_foot = false
+      two_head = false
       two_placed = true
-      scrollIntoView("strip-two", `${two_rest}`)
+      scrollIntoView("strip-two", `${two} ${two_rest}`)
 
   // The other half of `runKey`, for the side it doesn't know about. Turning and looking closer are the page's own.
   action twoKey(id: string):
@@ -311,7 +331,7 @@ component Beside:
   view:
     column(position="absolute", inset=0, overflow="hidden", background-color=(paper == "white" ? look.pale : look.night), testId="side-reader"):
       if ready:
-        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
+        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, above=[], below=[], bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
         if dim > 0:
           column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
       if bars || wrong || unsaved:

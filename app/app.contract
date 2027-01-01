@@ -1433,7 +1433,7 @@ component App:
       just_connected = it_is.at
       // You came from a chapter that wanted this.
       if chapter_wrong == "login":
-        refresh it
+        refresh chapter_told
   action letGo(which: string):
     if forgetting_now == which:
       dropping = ""
@@ -1830,12 +1830,13 @@ component App:
           link = ""
           via = ""
           linked_screen = ""
+          let in_book = release != ""
           fresh(item.page)
           linked_open = true
           previewing_link = true
           bars = true
           in_hand = ""
-          if release != "":
+          if in_book:
             nav = reset(nav, path("read", item.release))
           else:
             nav = push(below, path("read", item.release))
@@ -1952,7 +1953,7 @@ component App:
   state left_cover = "" persist
   state picked_up = false
   state came_back = ""
-  derive open_now = first(params(nav, "release")) ?? ""
+  derive open_now = release
   derive in_now = (first(params(nav, "at")) ?? "") != "" ? "there" : (first(params(nav, "id")) ?? "") != "" ? "series" : ""
   derive id_now = in_now == "there" ? first(params(nav, "at")) ?? "" : first(params(nav, "id")) ?? ""
   task pick_up when !picked_up:
@@ -2012,8 +2013,23 @@ component App:
     // It was only just found, and it has no name to open it by yet. It says so.
     if release == "":
       haptic("selection")
+      if top(nav).name == "series" && story.id != inside:
+        eager = inside
     else:
       openOver("", release, cover)
+  // You pressed Read before the series had loaded. It opens once it has, unless you leave first.
+  state eager = ""
+  task catch_up when eager != "" && top(nav).name == "series" && story.id == eager:
+    after(1, openEager)
+  action openEager:
+    eager = ""
+    let its_first = match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }
+    if its_first != "":
+      read(its_first)
+  task give_up when eager != "" && (top(nav).name != "series" || inside != eager || failed(story)):
+    after(1, forgetEager)
+  action forgetEager:
+    eager = ""
   action openOver(page_under: string, release: string, cover: string):
     let its_cover = opens ? cover : ""
     in_hand = its_cover
@@ -2739,7 +2755,7 @@ component App:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
               column(position="absolute", left=0, top=0, bottom=0, width="100%", overflow="hidden"):
-                Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next, bars=(bars && !tuning), stars=marksNow, slid=slid)
+                Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 // While you write on a page, the controls of the page behind are gone, not just covered.

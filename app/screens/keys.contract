@@ -175,7 +175,7 @@ members App:
       jumpFromHere(total)
     elif id == "read-on" || id == "read-back":
       if strip:
-        scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + (id == "read-on" ? 1 : -1) * screen.height * leap_part))
+        leapOn(id == "read-on" ? 1 : -1)
       else:
         send key_sent = steer(way=id)
     else:

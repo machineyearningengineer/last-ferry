@@ -82,7 +82,7 @@ Open **More → Privacy** to review shelf access. To report a problem, choose **
 |---|---|
 | Carry on | The amber button, at the top of the shelf and on every series |
 | See the chapters | Tap a cover, including the big one you’re in the middle of |
-| Turn the page | Swipe, or tap a side. A strip scrolls instead: tap the top or the bottom, or drag it, with the mouse too. How far a tap goes is in **How it reads**. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. A long chapter ending scrolls before Space takes you on |
+| Turn the page | Swipe, or tap a side. A strip scrolls instead: tap the top or the bottom, or drag it, with the mouse too. How far a tap goes is in **How it reads**. On a Mac, use the arrow keys, Space to go forward or Shift-Space to go back. At the end of a chapter a strip carries on into the next one, and back up into the one before |
 | Get somewhere in a strip | Drag the bar at its right side. It shows while the strip moves. On a Mac, point at the edge to bring it up, and on a phone hold it for a moment first. Dots are your stars and dashes are your notes, and it catches on each one. **Back to page** takes you back |
 | See the controls | Tap the middle or press Return on a Mac. Turning a page hides them |
 | Go to a page | Tap the page count, choose Page or Percent and enter a whole number. A percentage shows the destination before you go. Or drag the light along the route |
