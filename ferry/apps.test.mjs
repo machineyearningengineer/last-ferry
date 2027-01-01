@@ -52,7 +52,8 @@ const ask = (path, { password = made.password, method = "GET", headers } = {}) =
   const q = request({ host: lan, port: door, path, method, headers: headers ?? { "accept-encoding": "identity", authorization: basic(password), "user-agent": "KOReader/2026.07" } }, s => {
     const all = []; s.on("data", d => all.push(d)); s.on("end", () => ok({ code: s.statusCode, kind: s.headers["content-type"], name: s.headers["content-disposition"], long: Number(s.headers["content-length"]), body: Buffer.concat(all), text: Buffer.concat(all).toString() }))
   })
-  q.on("error", no); q.end()
+  // Ferry hangs up on a stranger, maybe just as this picks that line again. An app asks once more on a new one, and so does this.
+  q.on("error", e => q.reusedSocket && e.code === "ECONNRESET" ? ask(path, { password, method, headers }).then(ok, no) : no(e)); q.end()
 })
 const hrefs = (text, rel) => [...text.matchAll(/<link rel="([^"]+)"[^>]* href="([^"]+)"/g)].filter(m => m[1].endsWith(rel)).map(m => m[2])
 const titles = text => [...text.matchAll(/<entry><id>[^<]*<\/id><title>([^<]*)/g)].map(m => m[1])
