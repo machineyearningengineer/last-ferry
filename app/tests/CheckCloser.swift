@@ -66,7 +66,10 @@ extension NSScrollView {
       said.append((now, aloud))
       // A moment later, the way the screen does it.
       let share = fit * min(100, now) / 100
-      if share != strip.share { DispatchQueue.main.async { (strip.share = share, lay()) } }
+      if share != strip.share { DispatchQueue.main.async {
+        strip.share = share
+        lay()
+      } }
     }
     // This window is see-through, and still moves.
     closer.shown = { _ in true }
@@ -93,7 +96,10 @@ extension NSScrollView {
     CFRunLoopAddObserver(CFRunLoopGetMain(), earlier, .commonModes)
     // Only what's drawn counts, and that's after everything else in a turn of the loop.
     var drawn: () -> Void = {}, seen = 0
-    let after = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_950_000) { _, _ in MainActor.assumeIsolated { (seen += 1, drawn()) } }
+    let after = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_950_000) { _, _ in MainActor.assumeIsolated {
+      seen += 1
+      drawn()
+    } }
     CFRunLoopAddObserver(CFRunLoopGetMain(), after, .commonModes)
     pages.contentView.scroll(to: NSPoint(x: 0, y: 9000))
     mount()
@@ -132,7 +138,10 @@ extension NSScrollView {
       return closer.felt(Felt.on(event, window, spot))
     }
     let before = under(spot)
-    for _ in 0..<10 { (precondition(wheel(8)), wait()) }
+    for _ in 0..<10 {
+      precondition(wheel(8))
+      wait()
+    }
     precondition(closer.near > 1.1)
     // A page that's only just wider than the window never shows more at one side than the other for it.
     same(before, spot, "a wheel", across: false)
@@ -140,7 +149,10 @@ extension NSScrollView {
     wait(0.5)
     closer.act("fit")
     wait(0.5)
-    for _ in 0..<6 { (precondition(wheel(-8)), wait()) }
+    for _ in 0..<6 {
+      precondition(wheel(-8))
+      wait()
+    }
     precondition(closer.near < 0.95 && strip.share < fit, "and further away: \(closer.near)")
     wait(0.5)
 
