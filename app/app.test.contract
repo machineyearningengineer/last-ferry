@@ -1481,6 +1481,117 @@ test "a strip runs on into the next chapter":
   expect state release == "s1"
   expect state on == 1
 
+test "the end of a chapter offers what you might do, and none of it has to be pressed":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"s2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect state onto == "s2"
+  expect state placed == false
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s2","gaps":[],"asks":false,"id":"1","title":"Chapter 3","label":"Chapter 3","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"s1","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":null,"missing":0,"elsewhere":null}
+  clock +100
+  clock data
+  clock +100
+  expect name "end-discussion" == "Say something about Chapter 2"
+  expect name "end-write" == "Write a note on the last page of Chapter 2"
+  expect name "end-star" == "Star Chapter 2"
+  expect tree missing "end-said"
+  // The star and the discussion are for the chapter that ended.
+  answer call "star" with true
+  answer call "starred" with ["s1"]
+  tap "end-star"
+  clock data
+  expect name "end-star" == "Take the star off Chapter 2"
+  tap "end-write"
+  clock settle
+  expect state desk == 1
+  expect state desk_release == "s1"
+
+test "a chapter’s stop is as tall before it’s yours as after, and what you do there is for that chapter":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"s2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect state onto == "s2"
+  expect state placed == false
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s2","gaps":[],"asks":false,"id":"1","title":"Chapter 3","label":"Chapter 3","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"s1","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 4","label":"Chapter 4","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"4","release":"s3","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  clock +100
+  clock data
+  clock +100
+  // Two stops: the end of yours, and the end of the one laid under it.
+  expect layout "end" height == 358.90625
+  expect layout "near-end" height == 358.90625
+  expect name "near-star" == "Star Chapter 3"
+  tap "near-discussion"
+  clock settle
+  expect state talk_release == "s2"
+  expect state talk_label == "Chapter 3"
+  back
+  clock settle
+  // A note goes to its chapter first, and opens on its last page.
+  answer call "writtenIn" with {"release":"s2","raw":"[]","all":[]}
+  tap "near-write"
+  clock settle
+  clock data
+  clock +100
+  expect state release == "s2"
+  expect state desk == 1
+  expect state desk_release == "s2"
+
+test "one press at the end of a chapter goes on to the next":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"s2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect state onto == "s2"
+  expect state placed == false
+  clock +100
+  expect state placed == true
+  expect name "go-on" == "Go on to Chapter 3"
+  tap "go-on"
+  clock settle
+  expect state release == "s2"
+
+test "what somebody said about a chapter is at its end once you’ve had its discussion open":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"s2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect state onto == "s2"
+  expect state placed == false
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s2","gaps":[],"asks":false,"id":"1","title":"Chapter 3","label":"Chapter 3","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"s1","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":null,"missing":0,"elsewhere":null}
+  clock +100
+  clock data
+  clock +100
+  expect layout "end" height == 358.90625
+  tap "end-discussion"
+  clock settle
+  expect state talk_release == "s1"
+  answer call "chooseTalk" with {"key":"red","title":"Red"}
+  answer call "readTalk" with {"group":"red","release":"s1","messages":[{"id":"1","by":"B","name":"Jay","say":"What a last page","page":1,"votes":2,"release":"s1","state":"shown"},{"id":"2","by":"C","name":"Wren","say":"Yes","page":1,"votes":0,"release":"s1","state":"shown"}],"covered":1}
+  type "talk-key" "red"
+  tap "talk-choose"
+  clock data
+  clock +100
+  back
+  clock settle
+  expect tree has "end-said"
+  expect name "end-discussion" == "2 comments about Chapter 2. Jay: What a last page"
+  // It's on the same line, so nothing under it moves.
+  expect layout "end" height == 358.90625
+
 test "in a long strip, half a page is half of what's drawn, however wide the screen":
   answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":700,"tall":1400,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 1000x700

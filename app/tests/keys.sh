@@ -36,3 +36,5 @@ swiftc -swift-version 6 -parse-as-library modules/ferry/macos/Haul.swift tests/C
 swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/StreamPages.swift modules/ferry/apple/Tint.swift modules/ferry/apple/Prints.swift modules/ferry/apple/Lost.swift modules/ferry/apple/Ours.swift modules/ferry/apple/Ways.swift modules/ferry/apple/Helm.swift modules/ferry/apple/Shore.swift modules/ferry/macos/ShoreView.swift tests/CheckShore.swift -o "$work/shore"
 "$work/shore"
 "$work/hug"
+swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/apple/Sail.swift tests/CheckSail.swift -o "$work/sail"
+"$work/sail"

@@ -238,6 +238,7 @@ component App:
   members "./screens/deeper.contract"
   members "./screens/zoom.contract"
   members "./screens/keep.contract"
+  members "./screens/end.contract"
   members "./screens/notes.contract"
   members "./screens/discussion.contract"
   members "./screens/servers.contract"
@@ -317,6 +318,12 @@ component App:
     unpull
     openTwo
     berth
+    talked
+    starred_all = stars
+    starIt
+    toDiscussion
+    noteAfter
+    walkPast
   resource closet = closet(visit) as shape Closet else empty() when opened
   task change when closet.wearing != "" key=`${closet.look.join(" ")} ${closet.covers} ${closet.under} ${closet.shelf}`:
     after(1, changed)
