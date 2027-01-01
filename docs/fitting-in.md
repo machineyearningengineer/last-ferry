@@ -274,10 +274,11 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 |---|---|
 | Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
-| RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server. OPDS export is a prototype |
+| RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server, and [serve your own shelf as OPDS](other-apps.md) to an app you choose. **Tested with KOReader** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
 | What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **+**, then **From another app** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
-| Mihon, KOReader | Add-on for Mihon, OPDS for KOReader. Step 2. [E-readers today](clients.md#e-readers) |
+| KOReader | It reads your shelf over Wi-Fi, with a password you can end. [Set it up](other-apps.md). **Tested** |
+| Mihon | It can’t read your shelf yet |
 | BitTorrent | Export public work as a torrent. Step 3 |
 
 ## Give someone a reading list

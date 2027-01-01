@@ -1,6 +1,7 @@
 #![no_std]
 //! Authority ceiling for experimental, built-in adapters. The transport checks
 //! the selected connection and exact destination before sending anything.
+pub mod apps;
 pub mod relay;
 
 const KAVITA: &str = "opds:kavita-atom:0";

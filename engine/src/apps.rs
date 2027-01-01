@@ -1,0 +1,220 @@
+//! Passwords for reading this shelf in another app, such as KOReader. Each one is for one app and can be ended by itself. It
+//! only reads the catalogue in `opds.rs`. It never opens your own page, a private line, or anything another ferry may ask.
+//!
+//! These apps can't speak over a private line, so what they send and get can be read by whoever can watch that network.
+use crate::{
+    R,
+    action::{Action, Answer, Asked, Does, Kind, Need, may},
+    answers::{hex, many, now},
+    devices, disk, opds,
+    share::Site,
+    shelf::Shelf,
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ferry_core::{Print, name};
+use ferry_integrations::apps;
+use md5::{Digest, Md5};
+use serde_json::{Value, json};
+use std::path::Path;
+
+/// Every password, for any shelf. What's kept can't be typed in, but it's as private as the rest.
+const FILE: &str = "apps.json";
+const MOST: usize = 50;
+/// Typed on a small screen, so nothing in it looks like something else.
+const LETTERS: &[u8; 31] = b"abcdefghjkmnpqrstuvwxyz23456789";
+const LONG: usize = 16;
+/// They all ask for a name too. Any will do.
+const USER: &str = "ferry";
+
+/// An app that showed a password.
+pub(crate) struct App {
+    /// It may see what you keep private.
+    pub(crate) private: bool,
+}
+
+fn rows(home: &Path) -> R<Vec<Value>> {
+    disk::saved(&home.join(FILE), "list of passwords for other apps", |row| {
+        let text = |name: &str| row[name].as_str();
+        text("name").is_some() && text("shelf").is_some() && text("key").and_then(Print::read).is_some()
+    })
+}
+fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {
+    let _turn = disk::turn(home, FILE)?;
+    let mut all = rows(home)?;
+    let done = how(&mut all)?;
+    disk::secret(&home.join(FILE), &serde_json::to_vec_pretty(&all)?)?;
+    Ok(done)
+}
+fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
+    Ok(rows(home)?.into_iter().filter(|row| row["shelf"] == shelf.folder()).collect())
+}
+fn called(row: &Value) -> &str {
+    row["name"].as_str().unwrap_or("")
+}
+/// Whether any app has a password for this shelf.
+pub(crate) fn any(shelf: &Shelf, home: &Path) -> R<bool> {
+    Ok(!mine(shelf, home)?.is_empty())
+}
+/// Ends all of them, for every shelf, even if the list can't be read.
+pub(crate) fn end_all(home: &Path) -> R<bool> {
+    disk::end_all(home, FILE, rows)
+}
+
+/// 16 letters, which is 79 bits. Nobody can guess that, even with the list in hand.
+fn fresh() -> R<String> {
+    let (mut out, mut some) = (String::new(), [0; 32]);
+    while out.len() < LONG {
+        getrandom::fill(&mut some).map_err(|_| "couldn't make a password")?;
+        // 248 is 8 times 31. Past it, the first few letters would come up more often.
+        let fair = some.iter().filter(|b| **b < 248).filter_map(|b| LETTERS.get(usize::from(b % 31)));
+        out.extend(fair.take(LONG - out.len()).map(|b| char::from(*b)));
+    }
+    Ok(out)
+}
+/// What's kept of a password. KOReader only ever sends the MD5 of one when it syncs your place, so that comes first. MD5
+/// protects nothing here: the password is too long to guess, and only its SHA-256 is written down.
+fn kept(password: &str) -> Print {
+    Print::of(hex(&Md5::digest(password.as_bytes())).as_bytes())
+}
+/// The password in what an app sent.
+fn typed(basic: &str) -> Option<String> {
+    let both = String::from_utf8(STANDARD.decode(basic).ok()?).ok()?;
+    both.split_once(':').map(|(_, password)| password.to_string())
+}
+/// What an app is asking for, if it has a password that still works. Nothing else is said about why not, and it's looked up
+/// for every question, so ending one works at once.
+pub(crate) fn asked(site: &Site, head: &[u8]) -> Option<(apps::Asked, App)> {
+    // An app's own page on this computer has nothing here for anybody else.
+    if site.pass.app && site.pass.out.is_none() {
+        return None;
+    }
+    let asked = apps::asked(head)?;
+    let key = kept(&typed(&asked.basic)?).to_string();
+    let all = site.with(|shelf| mine(shelf, &site.home)).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
+    let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
+    Some((asked, App { private: row["private"] == true }))
+}
+
+const NAME: Need =
+    Need { name: "name", kind: Kind::Text, must: true, says: "Which app or device it's for. Only you see this" };
+pub(crate) const PASSWORD: Action = Action {
+    name: "password",
+    says: "Make a password for reading this shelf in another app, such as KOReader, until you end it",
+    needs: &[NAME, may("private", Kind::Yes, "Show it what you keep private too")],
+    does: Does::Keys,
+    run: password,
+};
+pub(crate) const PASSWORDS: Action = Action {
+    name: "passwords",
+    says: "Which other apps have a password for this shelf",
+    needs: &[],
+    does: Does::LooksFurther,
+    run: passwords,
+};
+pub(crate) const REVOKE: Action = Action {
+    name: "revoke",
+    says: "End one app's password. It stops working at once. Chapters it downloaded stay there",
+    needs: &[Need { says: "The name you gave it", ..NAME }],
+    does: Does::Changes,
+    run: revoke,
+};
+
+fn password(a: &Asked) -> R<Answer> {
+    disk::sharing(a.home)?;
+    let (shelf, app) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
+    let door = devices::door(&shelf)?.ok_or(
+        "The app has to be able to reach this computer. Leave `ferry share --network FOLDER` running, then try again",
+    )?;
+    let address = format!("{}{}", door.split("/#").next().unwrap_or_default(), opds::PATH);
+    let (password, private) = (fresh()?, a.yes("private"));
+    change(a.home, |all| {
+        let here = |row: &&Value| row["shelf"] == shelf.folder();
+        if all.iter().filter(here).any(|row| called(row) == app) {
+            let why = "has a password already. End it with `ferry revoke`, and then you can make another";
+            return Err(format!("{app} {why}").into());
+        }
+        if all.iter().filter(here).count() >= MOST {
+            return Err(format!("{MOST} apps have a password already. End one first").into());
+        }
+        let key = kept(&password).to_string();
+        all.push(json!({ "shelf": shelf.folder(), "name": app, "made": now(), "key": key, "private": private }));
+        Ok(())
+    })?;
+    let text = format!(
+        "For {app}:\n  Catalogue: {address}\n  Name:      {USER}\n  Password:  {password}\n\nThe password isn't shown again. \
+         Anybody who can watch this network can see it, and what {app} reads, so only use it on a network you trust. \
+         `ferry revoke '{app}' FOLDER` ends it."
+    );
+    let data = json!({ "name": app, "address": address, "user": USER, "password": password, "private": private });
+    Ok(Answer::new(data, text))
+}
+fn passwords(a: &Asked) -> R<Answer> {
+    let all = mine(&a.shelf()?, a.home)?;
+    let since = |row: &Value| match now().saturating_sub(row["made"].as_u64().unwrap_or(0)) / 86_400 {
+        0 => "today".into(),
+        days => format!("{} ago", many(days, "day")),
+    };
+    let line = |row: &Value| {
+        let more = if row["private"] == true { ", and sees what you keep private" } else { "" };
+        format!("{}, made {}{more}", called(row), since(row))
+    };
+    let text = if all.is_empty() {
+        "No other app has a password. `ferry password NAME FOLDER` makes one".into()
+    } else {
+        all.iter().map(line).collect::<Vec<_>>().join("\n")
+    };
+    let row = |row: &Value| json!({ "name": row["name"], "made": row["made"], "private": row["private"] == true });
+    Ok(Answer::new(json!({ "apps": all.iter().map(row).collect::<Vec<_>>() }), text))
+}
+fn revoke(a: &Asked) -> R<Answer> {
+    let (shelf, app) = (a.shelf()?, name::clean(a.text("name").unwrap_or("")));
+    let ended = change(a.home, |all| {
+        let before = all.len();
+        all.retain(|row| row["shelf"] != shelf.folder() || called(row) != app);
+        Ok(before - all.len())
+    })?;
+    if ended == 0 {
+        return Err(format!("{app} has no password here. `ferry passwords FOLDER` lists them").into());
+    }
+    let text = format!("{app}'s password has stopped working. Chapters it downloaded stay there");
+    Ok(Answer::new(json!({ "ended": app }), text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::BTreeSet, fs};
+
+    #[test]
+    fn a_password_can_be_typed_and_never_repeats() {
+        let all: BTreeSet<String> = (0..200).map(|_| fresh().unwrap()).collect();
+        assert_eq!(all.len(), 200);
+        assert!(all.iter().all(|one| one.len() == LONG && one.bytes().all(|b| LETTERS.contains(&b))));
+        let used: BTreeSet<u8> = all.iter().flat_map(|one| one.bytes()).collect();
+        assert_eq!(used.len(), LETTERS.len());
+    }
+    #[test]
+    fn what_koreader_sends_to_sync_is_the_same_password() {
+        // `printf ferry | md5`
+        assert_eq!(kept("ferry"), Print::of(b"46171b077997b166bb30cf5494eff2f8"));
+        assert_eq!(typed("ZmVycnk6YTpi").as_deref(), Some("a:b"));
+        assert_eq!(typed("ZmVycnk="), None);
+        assert_eq!(typed("!"), None);
+    }
+    #[test]
+    fn a_stolen_key_ends_them_all_even_in_a_damaged_list() {
+        let home = std::env::temp_dir().join(format!("ferry-apps-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        assert!(!end_all(&home).unwrap());
+        let row = json!({ "shelf": "x", "name": "a", "key": kept("a").to_string(), "made": 1, "private": false });
+        change(&home, |all| {
+            all.push(row);
+            Ok(())
+        })
+        .unwrap();
+        assert!(end_all(&home).unwrap() && rows(&home).unwrap().is_empty());
+        fs::write(home.join(FILE), "{ damaged").unwrap();
+        assert!(rows(&home).is_err() && end_all(&home).unwrap() && rows(&home).unwrap().is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+}

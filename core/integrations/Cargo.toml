@@ -18,3 +18,7 @@ path = "../laws/integrations.rs"
 [[test]]
 name = "relay"
 path = "../laws/relay.rs"
+
+[[test]]
+name = "apps"
+path = "../laws/apps.rs"
