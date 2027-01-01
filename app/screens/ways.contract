@@ -149,6 +149,7 @@ component Rack:
     hush: action
     aim: string
     menu: action
+    hold: action
     lift: action
     settle: action
     enter: action
@@ -185,7 +186,7 @@ component Rack:
       row(width="100%", height=(tall + 8), align-items="flex-end"):
         for h in heaps key=h.id:
           column(width=min(96, room / max(1, heaps.length)), height=tall, flex-shrink=0):
-            Pile(h=h, finder=finder, at=at, open=false, layout="spines", way=Way(x=0, y=0, size=1, shown=1), glide="none", tall=tall, aim=aim, press=unfold, enter=enter, leave=leave, land=landIn)
+            Pile(h=h, finder=finder, at=at, open=false, layout="spines", way=Way(x=0, y=0, size=1, shown=1), glide="none", tall=tall, aim=aim, press=unfold, hold=hold, enter=enter, leave=leave, land=landIn)
         for s in all key=s.id:
           link(id=`cover--0-${s.id}`, title=s.title, href=leads(s, ""), press=touch(s), hover=over(s.id), draggable=true, dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 0, s.id, s.title), dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id), text-decoration="none", display="flex", position="relative", width=(thick(s, covers) * fit + (out == s.id ? cover : 0)), flex-shrink=0, height=tall, overflow="hidden", -exact-layout-transition=(reduced ? "none" : "280ms cubic-bezier(0.45, 0, 0.1, 1)"), testId=`series-${s.id}`, aria-label=whole(s)):
             row(width="100%", height=tall):

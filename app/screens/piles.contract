@@ -85,6 +85,7 @@ component Pile:
     tall: number
     aim: string
     press: action
+    hold: action
     enter: action
     leave: action
     land: action
@@ -95,7 +96,7 @@ component Pile:
   derive row = layout == "list"
   view:
     column(flex=1, min-width=0, position="relative", translate=`${way.x}px ${way.y}px`, scale=way.size, opacity=way.shown, transition=glide, dropAccept="x-exact/comic", drop=land(h.id), dragenter=enter(`pile ${h.id}`), dragleave=leave(`pile ${h.id}`)):
-      button(press=press(h.id), title=h.title, min-width=0, appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
+      button(id=`pile-${h.id}`, press=press(h.id), contextmenu=hold(`pile ${h.id}`, h.title, `pile-${h.id}`), title=h.title, min-width=0, appearance="none", width="100%", testId=`pile-${h.id}`, aria-label=`${h.title}, pile, ${held(h)}`, aria-expanded=open):
         if layout == "spines":
           Bound(h=h, at=at, tall=tall)
         elif row:

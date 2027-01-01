@@ -29,8 +29,8 @@ use Bin, Undo from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
 use SentList, SentPile, Pile, Piles, Rest, Tray, Within, after_heaps, heaped, tray from "./screens/piles.contract"
 use FilterMenu, FilterStart, Filters, Kept, Sought, choices, filtering, filters, joined, noted, recall, section, tagged from "./screens/filter.contract"
-use Menu, MenuRow, MenuTear, Near, row_tall from "./look/menu.contract"
-use Person, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
+use Deeds, Menu, MenuRow, MenuTear, Near, row_tall from "./look/menu.contract"
+use Person, PlaceDeeds, Rail, Tally, bare_view, titled, views from "./screens/rail.contract"
 use Destination, Comparison, ServerAccess, ServerReview, Servers, StreamNotice, There, known_of, begunAt, carried from "./screens/servers.contract"
 use Headings, MatchedField from "./screens/columns.contract"
 use Elsewhere from "./screens/elsewhere.contract"
@@ -112,7 +112,8 @@ component App:
   derive menu_fits = menu_open == "paned" ? pane_open : menu_open == "chapter" || menu_open == "how" ? top(nav).name == "read" : menu_open == "whole" ? top(nav).name == "series" : top(nav).name == "home"
   derive menu = menu_fits && menu_on == `${top(nav).id}` ? menu_open : ""
   // A menu at the pointer isn't there until it knows where that is. Until then the page still answers.
-  derive menu_there = menu != "" && !(mac && (menu == "cover" || menu == "paned") && pending(pointer))
+  derive at_pointer = ["cover", "paned", "place"].includes(menu)
+  derive menu_there = menu != "" && !(mac && at_pointer && pending(pointer))
   action closeMenu:
     menu_open = ""
   action showMenu(which: string):
@@ -128,7 +129,7 @@ component App:
   state opener = ""
   state pressed = Near(x=0, y=0, width=0, height=0)
   // Reading settings can open with the controls put away, so they hang from the corner their button is in.
-  derive hung = (menu == "cover" || menu == "paned") && mac && pointer.y > 0 ? pointer : pressed
+  derive hung = at_pointer && mac && pointer.y > 0 ? pointer : pressed
   derive near = menu == "how" ? Near(x=(screen.width - 372), y=46, width=0, height=0) : Near(x=(hung.x - page_x), y=hung.y, width=hung.width, height=hung.height)
   action openAt(which: string, source: string):
     let from = frame(source)
@@ -198,7 +199,7 @@ component App:
   derive berth = mac ? (window.safeAreaTop > 0 && page_x == 0 ? 84 : 12) : 0
   // There's room to keep somewhere to type in the bar. Narrower than this, a button turns the whole bar into it.
   derive search_out = mac && screen.width >= 760
-  resource pointer = pointedAt(held_id, held_no) as shape Near else empty() when mac && (menu == "cover" || menu == "paned")
+  resource pointer = pointedAt(menu == "place" ? `place ${place_at}` : held_id, held_no) as shape Near else empty() when mac && at_pointer
   derive menu_width = min(248, screen.width - 32)
   derive edges = mac ? "none" : "auto"
   // The Duo keeps its buttons down one side. The same room on the other side keeps the crease in the middle.
@@ -233,6 +234,7 @@ component App:
   members "./screens/keys.contract"
   members "./screens/two.contract"
   members "./screens/panes.contract"
+  members "./screens/rail.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
   state worn: string[16] = [] persist
@@ -665,7 +667,7 @@ component App:
     refresh holding
   // Long enough to read and reach. What you removed from the shelf stays up, because that's a bigger thing to lose.
   // A pending or failed undo needs its own retry, even after the usual ten seconds.
-  task forget_step when (undoable == "pile" || undoable == "read") && (stepping_back == "" || stepping_back != step_back) key=step_back:
+  task forget_step when ["pile", "read", "part"].includes(undoable) && (stepping_back == "" || stepping_back != step_back) key=step_back:
     after(10000, hideUndo)
   // The one in your hand. It isn't somewhere to drop.
   state grabbed = ""
@@ -1087,7 +1089,9 @@ component App:
       changeFailed(undone_screen, "Ferry couldn’t bring this back. Try again.")
   action undoIt(id: string):
     haptic("selection")
-    if id == "pile" || id == "read":
+    if id == "part":
+      unhide()
+    elif id == "pile" || id == "read":
       if !pending(stepped):
         clearChange()
         stepped_screen = active_screen
@@ -2130,7 +2134,7 @@ component App:
   // How far into what it shows you are. A step that asks something of its own has one back.
   derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : ""
   derive deep = staged || inner_step != ""
-  derive heading = showing == "contents" ? (it.series ?? "Chapters") : showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : sheet_title(showing)
+  derive heading = showing == "contents" ? (it.series ?? "Chapters") : showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
   derive fills = ["details", "contents", "topics"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
@@ -2266,13 +2270,13 @@ component App:
                 text(import_wrong, role="alert", class=Small, color=look.ink, flex=1, testId="import-error")
                 button(press=clearImport, appearance="none", width=48, height=48, aria-label="Dismiss", testId="clear-import"):
                   Drawn(name="icon.close", size=20, color=look.sub)
-            if undoable != "" && undoable != "pile":
+            if undoable != "" && undoable != "pile" && undoable != "part":
               Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=false)
             row(flex=1, min-height=0, background-color=look.bg, inert=menu_there, animation=(reduced || !landing ? "none" : "stageOn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) both")):
               if docked:
                 column(width=rail_wide, opacity=(resizing == "rail" && shutting ? 0.4 : 1), flex-shrink=0, min-height=0, box-sizing="border-box", background-color=look.bg, position="relative", z-index=2, animation=(reduced ? "none" : "leftIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="docked")
-                  Edge(right=true, held=(resizing == "rail"), says="Drag to resize the list", slid=pullRail, settled=letRail, rise=(undoable != "" && undoable != "pile" || change_wrong != "" || file_progress != "" || import_wrong != "" ? 0 : bar_tall), id="rail-edge")
-                  Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(tallied, show), show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                  Edge(right=true, held=(resizing == "rail"), says="Drag to resize the list", slid=pullRail, settled=letRail, rise=(undoable != "" && undoable != "pile" && undoable != "part" || change_wrong != "" || file_progress != "" || import_wrong != "" ? 0 : bar_tall), id="rail-edge")
+                  Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
               column(flex=1, min-width=0, min-height=0, background-color=look.bg, -exact-layout-transition=(mac && !reduced && resizing == "" ? "240ms cubic-bezier(0.45, 0, 0.1, 1)" : "none"), pointer-events=(crossing ? "none" : "auto")):
                 if piled && !broken && !empty:
                   Filters(it=looked_for, on=filtering, making=making_tab, whole=whole, within=(visiting != "" || show == "" ? "" : place_name), staged=(visiting == "" && ["updated", "reading", "new", "read"].includes(show)), tab=tab_same, was=tab_open, side=side, mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, clear=clearFilters, hide=compose)
@@ -2341,14 +2345,14 @@ component App:
                                   column(flex=1, min-width=0)
                           elif shape == "spines" && r.id != "going":
                             column(width="100%", box-sizing="border-box", padding=`8px ${side}px 0`, min-width=0, translate=(redrawn ? "0 12px" : "0 0"), opacity=(redrawn ? 0 : 1), transition=glide):
-                              Rack(heaps=r.heaps, finder=(mac && top(nav).name == "home"), unfold=unfold, landIn=landIn, all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
+                              Rack(heaps=r.heaps, finder=(mac && top(nav).name == "home"), unfold=unfold, landIn=landIn, all=r.series, at=at, room=room, covers=spines, out=out, mac=mac, slide=slide, open=open, hush=hush, aim=aim, menu=openMenu, hold=placeMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                           else:
                             row(width="100%", box-sizing="border-box", min-width=0, gap=(beside ? 24 : 16), padding=`8px ${side}px`, align-items="flex-start"):
                               if r.id == "going":
                                 for item in front.slice(0, 1) key=item.s.id:
                                   Carry(s=item.s, preview=(item.preview ?? ""), at=at, width=card, cover=carried, main=true, open=open, read=read, menu=openMenu, lift=liftIt, settle=settle, aim=aim, enter=enter, leave=leaveIt, land=landOn)
                               for h in r.heaps key=h.id:
-                                Pile(h=h, finder=(mac && top(nav).name == "home"), at=at, open=(unfolded == h.id), way=(resettled ? way(cells.indexOf(h.id), laid_shape == shape ? laid_cells.indexOf(h.id) : -1, laid, laid_as) : Way(x=0, y=0, size=1, shown=1)), glide=glide, layout=shape, tall=standing(spines), aim=aim, press=unfold, enter=enter, leave=leaveIt, land=landIn)
+                                Pile(h=h, finder=(mac && top(nav).name == "home"), at=at, open=(unfolded == h.id), way=(resettled ? way(cells.indexOf(h.id), laid_shape == shape ? laid_cells.indexOf(h.id) : -1, laid, laid_as) : Way(x=0, y=0, size=1, shown=1)), glide=glide, layout=shape, tall=standing(spines), aim=aim, press=unfold, hold=placeMenu, enter=enter, leave=leaveIt, land=landIn)
                               for s in r.series key=s.id:
                                 Book(side="", s=s, at=at, beneath=beneath, peek=(mac && opens && !reduced), way=(resettled ? way(cells.indexOf(s.id), laid_shape == shape ? laid_cells.indexOf(s.id) : -1, laid, laid_as) : Way(x=0, y=0, size=1, shown=1)), glide=glide, row=(listed ? thumb(covers) : 0), open=open, hush=hush, aim=aim, menu=openMenu, lift=liftIt, settle=settle, enter=enter, leave=leaveIt, land=landOn)
                               if r.id == host_row:
@@ -2376,14 +2380,14 @@ component App:
               button(press=peekIn, appearance="none", position="absolute", inset=0, aria-label="Close the list", testId="peek-away")
               column(position="absolute", left=0, top=bar_tall, bottom=0, width=rail_wide, opacity=(resizing == "rail" && shutting ? 0.4 : 1), box-sizing="border-box", background-color=look.panel, animation=(reduced ? "none" : "leftIn 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), -exact-exit-animation=(reduced ? "none" : "leftOut 240ms cubic-bezier(0.45, 0, 0.1, 1) both"), testId="peeking")
                 Edge(right=true, held=(resizing == "rail"), says="Drag to resize the list", slid=pullRail, settled=letRail, rise=0, id="rail-edge")
-                Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(tallied, show), show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=true, edge=20, tall=screen.height, aim=aim, pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
             // Take a comic to the edge, and the piles come out to meet it.
             if mac && grabbed != "" && !railing:
               column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
-            if undoable == "pile":
+            if undoable == "pile" || undoable == "part":
               column(position="absolute", z-index=5, left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
-                  Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
+                  Undo(says=undo_says, press=undoIt(undoable), hide=hideUndo, over=true)
             if menu == "new" || menu == "bring":
               AddMenu(wide=menu_width, add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
             elif menu == "dress":
@@ -2391,12 +2395,14 @@ component App:
                 column(padding-top=16):
                   Wardrobe(tall=min(720, screen.height - 84), edge=20, it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves)
             elif menu == "other":
-              Menu(says="More shelf options", wide=menu_width, tall=(43 + 10 * row_tall(mac)), id="shelf-menu"):
+              Menu(says="More shelf options", wide=menu_width, tall=(43 + (hidden_parts.isEmpty() ? 10 : 11) * row_tall(mac)), id="shelf-menu"):
                 column(padding=8):
                   MenuRow(id="marks", says="Starred", icon="icon.star", picked="", off=false, run=toMarks)
                   MenuRow(id="notes", says="Your notes", icon="icon.marker", picked="", off=false, run=toNotes)
                   if !empty:
                     MenuRow(id="batch-open", says="Edit multiple series", icon="icon.tick", picked="", off=false, run=selectSeveral("all"))
+                  if !hidden_parts.isEmpty():
+                    MenuRow(id="parts-all", says="Show hidden tabs", icon="icon.rail", picked="", off=false, run=showParts)
                   MenuRow(id="removed-open", says="Recently removed", icon="icon.bin", picked="", off=false, run=toRemoved)
                   MenuTear()
                   MenuRow(id="devices-open", says="Your devices", icon="icon.devices", picked="", off=false, run=toDevices)
@@ -2422,6 +2428,10 @@ component App:
                       if held_id != "":
                         MenuRow(id="wear", says="Use its cover", icon="icon.photo", picked="", off=false, run=wearHeld)
                       MenuRow(id="take-out", says="Take off this pile", icon="icon.off", picked="", off=false, run=takeHeld)
+            elif menu == "place" && (!mac || !pending(pointer)):
+              Menu(says=place_says, wide=212, tall=(25 + place_deeds.length * row_tall(mac)), id="place-menu"):
+                column(padding=8):
+                  PlaceDeeds(all=place_deeds, beside=placeBeside, servers=toServers, about=placeAbout, edit=placeEdit, every=showParts, hide=placeHide, off=placeOff, drop=placeDrop)
             elif filtering(menu):
               FilterMenu(it=looked_for, set=setFilters)
         elif e.name == "series":
@@ -2609,8 +2619,11 @@ component App:
                     Arriving(traffic=traffic, sharing=(sharing_here && !failed(traffic)), changing=pending(sharing_changed), toggle=switchSharing, tall=tall, all=moving, at=at, edge=(20 + gutter), open=openArriving, hush=hush, drop=drop)
                 elif showing == "piles":
                   Piles(tall=tall, edge=(20 + gutter), all=stacks, has=holding, asking=pending(restacked), name=pile_name, at=at, flip=filePile, typed=typePile, make=makePile)
+                elif showing == "place":
+                  Deeds():
+                    PlaceDeeds(all=place_deeds, beside=placeBeside, servers=toServers, about=placeAbout, edit=placeEdit, every=showParts, hide=placeHide, off=placeOff, drop=placeDrop)
                 elif showing == "rail":
-                  Rail(sources=hosts, browse_source=browseSource, manage_sources=toServers, all=views(tallied, show), show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
+                  Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
                 elif showing == "keys":
                   KeyList(under=top(below).name, edge=(20 + gutter), tall=tall)
                 elif showing == "sent":

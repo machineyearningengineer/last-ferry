@@ -271,36 +271,40 @@ component PaneChoose:
   inject:
     look: Look
     mac: bool
+  // These are only for choosing, so holding one does nothing.
+  state held = false
+  action nothing:
+    held = false
   view:
     scroll(id="pane-choose-list", flex=1, min-height=0, width="100%", testId="pane-choose-list"):
       column(width="100%", max-width="30rem", box-sizing="border-box", padding="4px 8px 24px"):
         if here != "":
-          Way(says=`Chapters of ${here_name}`, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("series", here, here_name)), id="beside-here")
+          Way(says=`Chapters of ${here_name}`, n=-1, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("series", here, here_name)), hold=nothing, id="beside-here")
         if !going.isEmpty():
           text("Carry on", role="heading", aria-level=3, class=Small, color=look.sub, padding="8px 12px 4px")
           for s in going.filter(s => !online(s) && !told_of(s)).slice(0, 5) key=s.id:
             match s.now:
               some(now):
-                Way(says=`${s.title}, ${now.label}`, n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("read", now.release ?? "", "")), id=`beside-read-${s.id}`)
+                Way(says=`${s.title}, ${now.label}`, n=-1, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("read", now.release ?? "", "")), hold=nothing, id=`beside-read-${s.id}`)
               none:
                 column(width=0)
         text("Your shelf", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
         for v in all key=v.id:
-          Way(says=v.says, n=v.n, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", v.id, v.says)), id=`beside-${v.id == "" ? "all" : v.id}`)
+          Way(says=v.says, n=v.n, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", v.id, v.says)), hold=nothing, id=`beside-${v.id == "" ? "all" : v.id}`)
         for v in kept key=v.id:
-          Way(says=v.name, n=v.count, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${v.where}`, v.name)), id=`beside-${v.id}`)
+          Way(says=v.name, n=v.count, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${v.where}`, v.name)), hold=nothing, id=`beside-${v.id}`)
         if !piles.isEmpty():
           text("Piles", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
         for h in piles key=h.id:
-          Way(says=h.title, n=h.count, on=false, mac=mac, covers=h.covers, heap=true, at=at, press=pick(beside_at("shelf", `pile ${h.id}`, h.title)), id=`beside-${h.id}`)
+          Way(says=h.title, n=h.count, icon="", on=false, mac=mac, covers=h.covers, heap=true, at=at, press=pick(beside_at("shelf", `pile ${h.id}`, h.title)), hold=nothing, id=`beside-${h.id}`)
         if !people.isEmpty():
           text("People", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
         for p in people key=p.where:
-          Way(says=p.name, n=p.count, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${p.where}`, p.name)), id=`beside-${p.where}`)
+          Way(says=p.name, n=p.count, icon="icon.people", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("shelf", `where ${p.where}`, p.name)), hold=nothing, id=`beside-${p.where}`)
         text("What you kept", role="heading", aria-level=3, class=Small, color=look.sub, padding="16px 12px 4px")
-        Way(says="Starred", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("stars", "", "Starred")), id="beside-stars")
-        Way(says="Your notes", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("notes", "", "Your notes")), id="beside-notes")
-        Way(says="Downloads", n=-1, on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("downloads", "", "Downloads")), id="beside-downloads")
+        Way(says="Starred", n=-1, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("stars", "", "Starred")), hold=nothing, id="beside-stars")
+        Way(says="Your notes", n=-1, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("notes", "", "Your notes")), hold=nothing, id="beside-notes")
+        Way(says="Downloads", n=-1, icon="", on=false, mac=mac, covers=[], heap=false, at=at, press=pick(beside_at("downloads", "", "Downloads")), hold=nothing, id="beside-downloads")
 
 // Part of your shelf. It's always covers in here, however the page lays them out.
 component PaneShelf:
