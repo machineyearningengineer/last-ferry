@@ -26,17 +26,19 @@ const read = (who, release, page) => must(who, "read", release, `${tmp}/${who}`,
 
 const [ann, eve] = ["ann", "eve"], books = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [n, some()]))
 for (const n in books) put(ann, n, books[n])
-const link = await share(ann); await Promise.all([copy("ben", link), copy("cat", link, "--opened")])
+let link = await share(ann); await Promise.all([copy("ben", link), copy("cat", link, "--opened")])
 const old = await list("ben"), listed = await list("cat")
 for (const n of [2, 5, 7]) { for (const page of [3, 9]) await mark("ben", old[n].release, page); await read("ben", old[n].release, 9) }
 for (const n of [3, 6]) { await mark("ben", old[n].release, 9); await read("ben", old[n].release, 12) }
 // Cat only has the lists. One chapter is whole, and of another only the place is known.
 await must("cat", "resume", `${tmp}/cat`, "--id", listed[2].release, "--keep-free", "0"); for (const n of [2, 5]) await read("cat", listed[n].release, 9)
 
+// Ann stops sharing first, as the guide says to. A share that's still going can sign the fix before the note is written.
+{ const p = up.pop(); p.kill("SIGKILL"); await new Promise(ok => p.on("exit", ok)) }
 for (const n of [1, 2, 3, 4, 5, 6]) { books[n][8] = picture(); put(ann, n < 4 ? n : `${n}v2`, books[n]) }
 books[7].splice(1, 0, picture()); put(ann, 7, books[7])
 const note = "Fixed a typo on page 9", noted = await must(ann, "look", `${tmp}/ann`, "--note", note)
-T("the signed correction note is attached", noted.noted > 0); await new Promise(ok => setTimeout(ok, 300))
+T("the signed correction note is attached", noted.noted > 0); link = await share(ann)
 const sent = await copy("ben", link), now = await list("ben")
 T("only the pages that changed are sent", sent.bytes_fetched === 7 * picture().length, `${sent.bytes_fetched} bytes, ${sent.bytes_reused} were here`)
 const other = [undefined, "the same name", "the same name", "the same name", "v2", "v2", "v2"]
