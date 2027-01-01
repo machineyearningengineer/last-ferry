@@ -52,7 +52,7 @@ final class Crease: ExactNativeView {
   var list = "", calm = false
   var turned: (Bool) -> Void = { _ in }
   private var folded = false
-  private weak var moved: CALayer?
+  private weak var moved: ExactNativeView?
 
   #if os(macOS)
   typealias Page = NSScrollView
@@ -63,7 +63,7 @@ final class Crease: ExactNativeView {
     super.viewDidMoveToWindow()
     setAccessibilityElement(false)
     NotificationCenter.default.removeObserver(self)
-    guard window != nil else { moved?.sublayerTransform = CATransform3DIdentity; return }
+    guard window != nil else { leave(); return }
     // Every page says when it moves. The list may not be there yet, and may be another one later.
     NotificationCenter.default.addObserver(self, selector: #selector(slid), name: NSView.boundsDidChangeNotification, object: nil)
     follow()
@@ -82,12 +82,31 @@ final class Crease: ExactNativeView {
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    if window == nil { watch = nil; watched = nil; moved?.sublayerTransform = CATransform3DIdentity } else { follow() }
+    if window == nil { watch = nil; watched = nil; leave() } else { follow() }
   }
   override func layoutSubviews() { super.layoutSubviews(); follow() }
   private func scrolled(_ page: Page) -> CGFloat { page.contentOffset.y + page.adjustedContentInset.top }
   #endif
 
+  /// This goes first when you leave a page, while the page is still sliding away, so what it moved stays where it is until that
+  /// has gone too. Then it's put back, because it may be used again for something else.
+  private func leave() {
+    guard let moved else { return }
+    let first = moved.subviews.first
+    Task { @MainActor [weak self, weak moved, weak first] in
+      for _ in 0..<120 {
+        guard let moved, moved.window != nil, moved.subviews.first === first, self?.window == nil else { break }
+        try? await Task.sleep(for: .milliseconds(16))
+      }
+      guard let moved, self?.moved !== moved || self?.window == nil else { return }
+      #if os(macOS)
+      let layer = moved.layer
+      #else
+      let layer: CALayer? = moved.layer
+      #endif
+      layer?.sublayerTransform = CATransform3DIdentity
+    }
+  }
   func follow() {
     var above = superview
     while let here = above {
@@ -129,7 +148,7 @@ final class Crease: ExactNativeView {
     #else
     let layer = slide.layer
     #endif
-    moved = layer
+    moved = slide
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     layer.sublayerTransform = CATransform3DMakeTranslation(0, (part - 1) * slide.bounds.height, 0)
