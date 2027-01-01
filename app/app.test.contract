@@ -3516,7 +3516,7 @@ test "a failed comic reports the problem and leaves the shelf usable":
   clock data
   expect tree has "import-error"
   expect tree has "series-1"
-  tap "clear-import"
+  tap "notice-hide"
   expect tree missing "import-error"
 
 test "a cover comes from a saved page, with its size and a way back":
