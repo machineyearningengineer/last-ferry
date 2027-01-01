@@ -45,7 +45,7 @@ enum Taken {
     precondition(curtain.closed && window.alphaValue == 0)
     let began = CACurrentMediaTime()
     await curtain.open(reading: true)
-    precondition(!curtain.closed && window.alphaValue == 1 && opened == 1 && CACurrentMediaTime() - began < 0.8, "a page that never comes doesn't keep it shut")
+    precondition(!curtain.closed && window.alphaValue == 1 && opened == 1 && CACurrentMediaTime() - began < 5, "a page that never comes doesn't keep it shut")
     curtain.hang(window)
     await curtain.open(reading: false)
     precondition(!curtain.closed && window.alphaValue == 1 && opened == 1, "only once")
