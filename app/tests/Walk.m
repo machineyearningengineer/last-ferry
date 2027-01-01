@@ -312,8 +312,9 @@ static void flick(void) {
   atomic_store(&way, LATE);
   until(@"no series to open", now(), ^{ return press(@[@"series-"]); }, ^{
     until(@"the book wouldn’t open", now(), ^{ return press(@[@"begin ", @"carry "]); }, ^{
+      // Every file it opens waits, and a series takes many. Any longer and Ferry rightly gives up on it.
+      after(1.5, ^{ atomic_store(&way, NOW); });
       until(@"the book never came", now(), ^{ return reading(); }, ^{
-        atomic_store(&way, NOW);
         after(2.5, ^{
           note(@"right three times, and Esc");
           for (int n = 0; n < 3; n++) key(124, [NSString stringWithFormat:@"%C", (unichar)NSRightArrowFunctionKey]);

@@ -119,6 +119,32 @@ test "Read works before the series has loaded":
   expect state release == "r2"
   expect state eager == ""
 
+test "Read tries again when the series couldn’t be loaded":
+  size 466x678
+  clock data
+  fail call "about" as unavailable times 1
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "begin" == "Read"
+  expect tree has "load-retry"
+  expect state eager == ""
+  // It fails again, so the press is forgotten and nothing opens by itself later.
+  fail call "about" as unavailable times 1
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect tree has "load-retry"
+  expect state eager == ""
+  answer call "about" with {"is":null,"maybe":null,"sources":null,"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":2,"read":1,"cover":"aa","first":"r1","sending":false,"now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"usual":"Moth, in English","blurb":"A lamplighter walks the harbour.","also":["L’Heure bleue"],"people":["Ann"],"tags":["Harbour"],"makers":["Moth","Zed"],"maker":null,"way":null,"rating":null,"private":false,"with":[]}
+  tap "begin"
+  clock data
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state eager == ""
+
 test "leaving a series before it has loaded forgets that you pressed Read":
   size 466x678
   clock data

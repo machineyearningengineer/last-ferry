@@ -2015,6 +2015,8 @@ component App:
     if release == "":
       haptic("selection")
       if top(nav).name == "series" && story.id != inside:
+        if failed(story):
+          retryChapters()
         eager = inside
     else:
       openOver("", release, cover)
@@ -2027,7 +2029,7 @@ component App:
     let its_first = match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }
     if its_first != "":
       read(its_first)
-  task give_up when eager != "" && (top(nav).name != "series" || inside != eager || failed(story)):
+  task give_up when eager != "" && (top(nav).name != "series" || inside != eager || (failed(story) && !pending(story))):
     after(1, forgetEager)
   action forgetEager:
     eager = ""
