@@ -26,6 +26,7 @@ final class FerryModule: ExactModule {
       PageDesk.tag: PageDesk.factory { _, events in PageDesk(events: events) }, PageMarks.tag: PageMarks.factory { _, events in PageMarks(events: events) },
       LongPage.tag: LongPage.factory { _, events in LongPage(events: events) },
       StripPlace.tag: StripPlace.factory { _, events in StripPlace(events: events) }, SideLine.tag: SideLine.factory { _, events in SideLine(events: events) },
+      ClipHold.tag: ClipHold.factory { _, events in ClipHold(events: events) },
       FoldMark.tag: FoldMark.factory { _, events in FoldMark(events: events) }, FoldBar.tag: FoldBar.factory { _, events in FoldBar(events: events) },
       HoppingBoat.tag: HoppingBoat.factory { _, events in HoppingBoat(events: events) },
       SheetGlide.tag: SheetGlide.factory { _, events in SheetGlide(events: events) }, FocusRing.tag: FocusRing.factory { _, events in FocusRing(events: events) },
