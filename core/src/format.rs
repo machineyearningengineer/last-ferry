@@ -101,6 +101,8 @@ shape! {
     number: u64 => "Goes up with every change.",
     items: Vec<Item> => "In the owner’s order. Never sorted by label.",
     parts: Option<Vec<Print>> [default] => "The rest of a long shelf, in order. Each one is a bare list of entries, under f/.",
+    about: Option<String> [default] => "One line from the owner about themselves. Only their word. A reader shows the first 300 characters.",
+    links: Option<Vec<String>> [default] => "Where else to find the owner. Only their word. A reader shows the first five HTTPS addresses in full, and opens none by itself.",
 }
 
 shape! {

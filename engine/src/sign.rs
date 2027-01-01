@@ -153,7 +153,7 @@ fn put(shelf: &Shelf, key: &SecretKey, name: &str, all: bool, items: Vec<Item>, 
     let last = shelf.own("number")?.and_then(|n| n.parse().ok()).unwrap_or(0);
     let number = next_number(last, SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_secs());
     let (items, parts) = in_parts(shelf, all, items)?;
-    let raw = list::seal(&Library { by, name: name.into(), number, items, parts }, key)?;
+    let raw = list::seal(&Library { by, name: name.into(), number, items, parts, about: None, links: None }, key)?;
     let now = Latest { shelf: Some(id), by, number, list: Print::of(&raw) };
     shelf.set(&named(all, "library"), std::str::from_utf8(&raw)?)?;
     shelf.set(&named(all, "newest"), std::str::from_utf8(&list::seal(&now, key)?)?)?;

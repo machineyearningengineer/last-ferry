@@ -98,7 +98,9 @@
         "name": { "type": "text", "what": "What people see" },
         "number": { "type": "count", "what": "Goes up with every change" },
         "items": { "list": "item", "what": "In the owner’s order. Never sorted by label" },
-        "parts": { "list": "print", "optional": true, "least": 1, "most": 4096, "what": "The rest of a long shelf, in order. Each one is a bare list of entries, under f/" }
+        "parts": { "list": "print", "optional": true, "least": 1, "most": 4096, "what": "The rest of a long shelf, in order. Each one is a bare list of entries, under f/" },
+        "about": { "type": "text", "optional": true, "what": "One line from the owner about themselves. Only their word. A reader shows the first 300 characters" },
+        "links": { "list": "web", "optional": true, "what": "Where else to find the owner. Only their word. A reader shows the first five HTTPS addresses in full, and opens none by itself" }
       }
     },
     "item": {

@@ -185,7 +185,7 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
         ("line", json!({"line":"cd".repeat(32)}), "line", json!("CD".repeat(32))),
         (
             "library",
-            json!({"number":1,"name":"Stories","items":[item],"parts":["de".repeat(32)]}),
+            json!({"number":1,"name":"Stories","items":[item],"parts":["de".repeat(32)],"about":"I draw boats","links":["https://boats.example/"]}),
             "parts",
             json!(["short"]),
         ),
