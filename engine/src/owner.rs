@@ -8,6 +8,7 @@ use ferry_core::{
 };
 use std::{
     fs,
+    net::IpAddr,
     path::Path,
     sync::{
         Arc,
@@ -76,15 +77,36 @@ pub(crate) fn link_for(shelf: &Shelf, home: &Path, site: &str) -> R<String> {
     at(shelf, &lent(&page(home)?, site))
 }
 
+/// Where somebody called from.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum From {
+    /// This computer.
+    Here,
+    /// This home's network.
+    Near,
+    /// Another home, through a router or a helper. A helper may well be on this computer, and that proves nothing.
+    Outside,
+}
+impl From {
+    pub(crate) fn new(far: bool, who: IpAddr) -> From {
+        match far {
+            true => From::Outside,
+            false if who.is_loopback() => From::Here,
+            false => From::Near,
+        }
+    }
+}
+
 /// What they asked, and who they are. It's worked out again for every question, because whatever forwards calls may put
 /// several people's on one line.
 pub(crate) fn who(
     site: &Site,
     head: &[u8],
-    near: bool,
+    from: From,
     line: Option<Print>,
     way: &mut Option<Way>,
 ) -> (Result<Request, Refusal>, Caller) {
+    let near = from == From::Here;
     let through = |pass: &str| http::request(head, Some(pass), true).ok().filter(|asked| asked.thing.is_some());
     let Pass { secret, app, out } = &site.pass;
     if near && line.is_none() {
@@ -99,6 +121,6 @@ pub(crate) fn who(
         }
     }
     let heard = http::request(head, (*app && out.is_none()).then_some(secret.as_str()), near);
-    let caller = invite::asking(site, line, heard.as_ref().ok(), way);
+    let caller = invite::asking(site, line, heard.as_ref().ok(), way, from);
     (heard, caller)
 }

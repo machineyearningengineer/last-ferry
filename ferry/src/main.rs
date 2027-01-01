@@ -100,7 +100,9 @@ fn run() -> R<ExitCode> {
         let word = plain.next().ok_or_else(|| format!("{name} needs a {}\n\n{}", need.name, help::after(&name)))?;
         told.insert(need.name.into(), Value::String(word));
     }
-    let (Some(folder), None) = (plain.next(), plain.next()) else {
+    // A helper has no shelf, so there's no folder to say.
+    let folder = plain.next().or_else(|| (name == "helper").then(String::new));
+    let (Some(folder), None) = (folder, plain.next()) else {
         return Err(format!("{name} needs one folder\n\n{}", help::after(&name)).into());
     };
     // A draft needs no library. Even looking up the default home can change its permissions.

@@ -7,7 +7,7 @@ use crate::{
     arriving::{coming, copy, forget, hold, resume},
     community,
     devices::{join, pair, sync},
-    entry, gone, hide, history, invite, keep, liking, limit, pack, people, pile,
+    entry, gone, hide, history, invite, keep, liking, limit, outside, pack, people, pile,
     reading::{MARK, MARKS, NOTE as JOT, NOTES, about, pages, read, reading, shift, stay, turn},
     room, servers, sites, spare, view,
 };
@@ -173,6 +173,8 @@ pub const ALL: &[Action] = &[
     apps::PASSWORD,
     apps::PASSWORDS,
     apps::REVOKE,
+    outside::OUTSIDE,
+    outside::helper::HELPER,
     hide::PRIVATE,
     hide::SHOWN,
     entry::REMEMBER,

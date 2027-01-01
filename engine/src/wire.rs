@@ -71,6 +71,10 @@ impl Timed {
             set => set,
         }
     }
+    /// The connection, for somebody who keeps time another way.
+    pub(crate) fn back(self) -> TcpStream {
+        self.s
+    }
     /// The first byte they sent, still there to be read.
     pub(crate) fn first(&self) -> io::Result<Option<u8>> {
         self.wait()?;
