@@ -108,7 +108,7 @@ component Cover:
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
               if inked:
-                cover-art(cover=src, round=corner, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
+                cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
               else:
                 image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-label="")
           if part > 0:
@@ -118,7 +118,7 @@ component Cover:
                 Dashes(color=look.ink, down=false, up=false)
       else:
         if inked:
-          cover-art(cover=src, round=corner, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
+          cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
           image(src, border-radius=corner, width="100%", aspect-ratio="600 / 880", object-fit="cover", background-color=look.rule, aria-label="")
       // So its book can be taken from here.
@@ -329,6 +329,8 @@ component SeekLine:
   view:
     row(width="100%", height=36, box-sizing="border-box", position="relative", align-items="center", border-width=edge(look), border-style="solid", border-color=look.rule, border-radius=look.pill_corner, background-color=look.panel, testId=`${id}-frame`):
       input(id=id, type="search", value=value, input=typed, submit=send, disabled=off, autofocus=now, enterkeyhint="search", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Small, width="100%", height=36, box-sizing="border-box", padding="0 40px", border-radius=0, background-color="transparent", color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
       column(position="absolute", left=12, top=0, bottom=0, justify-content="center", pointer-events="none", aria-hidden=true):
         Drawn(name="icon.seek", size=20, color=look.sub)
 
@@ -351,6 +353,8 @@ component Seek:
   view:
     Stub(tall=48, id=`${id}-frame`):
       input(id=id, type="search", value=value, input=typed, submit=send, autofocus=now, enterkeyhint="search", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Entry, min-height=48, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
 
 keyframes stageOn:
   from opacity=0 translate="32px 0"
@@ -465,8 +469,12 @@ component NoteField:
       column(width="100%", height=tall, box-sizing="border-box", padding="16px 20px"):
         if live:
           textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
+            ::placeholder
+              color=look.sub
         else:
           textarea(value=value, change=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=(tall - 32), box-sizing="border-box", padding=0, border-width=0, background-color=look.panel, color=look.ink, testId=id)
+            ::placeholder
+              color=look.sub
 
 // The same on the night, beside somebody’s pictures, whatever theme the rest wears.
 component NightNote:
@@ -481,6 +489,8 @@ component NightNote:
   view:
     column(width="100%", box-sizing="border-box", padding="12px 16px", border-radius=look.card_corner, border-width=2, border-style="solid", border-color=look.mist):
       textarea(value=value, input=typed, placeholder=hint, aria-label=says, appearance="none", width="100%", height=52, box-sizing="border-box", padding=0, border-width=0, background-color=look.night, color=look.pale, testId=id)
+        ::placeholder
+          color=look.mist
 
 // Somewhere to paste or type one thing. Return does the same as the button under it.
 component Field:
@@ -496,6 +506,8 @@ component Field:
   view:
     Stub(tall=54, id=`${id}-frame`):
       input(value=value, input=typed, submit=send, enterkeyhint="go", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
 
 // Somewhere to type a password. Nobody can read it over your shoulder, and your device can fill it in.
 component Secret:
@@ -511,6 +523,8 @@ component Secret:
   view:
     Stub(tall=54, id=`${id}-frame`):
       input(type="password", autocomplete="current-password", value=value, input=typed, submit=send, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
 
 // What you call something. It's kept when you leave it.
 component NameField:
@@ -525,6 +539,8 @@ component NameField:
   view:
     Stub(tall=54, id=`${id}-frame`):
       input(value=value, change=named, enterkeyhint="done", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
 
 // A number, on the keys a phone has for them. It's the only thing you came to do, so it's ready to type in.
 component NumberField:
@@ -540,6 +556,8 @@ component NumberField:
   view:
     Stub(tall=54, id=`${id}-frame`):
       input(value=value, input=typed, submit=send, inputmode="numeric", autofocus=true, enterkeyhint="go", placeholder=hint, aria-label=says, appearance="none", class=Entry, border-radius=look.card_corner, background-color=look.panel, color=look.ink, testId=id)
+        ::placeholder
+          color=look.sub
 
 // A button with a picture, for floating over somebody's pages.
 component Round:

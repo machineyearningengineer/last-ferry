@@ -77,6 +77,8 @@ component Filters:
       row(width="100%", box-sizing="border-box", padding=`0 ${side}px 4px`, gap=16, align-items="center", height=(mac ? 44 : 52), role="group", aria-label="Name this tab", testId="tab-naming"):
         row(flex=1, min-width=0, max-width=360, height=(mac ? 32 : 40), box-sizing="border-box", padding="0 12px", align-items="center", border-width=edge(look), border-style="solid", border-color=look.rule, border-radius=look.pill_corner, background-color=look.panel):
           input(id="tab-name", value=name, input=typeName, submit=saveTab, autofocus=true, enterkeyhint="done", placeholder="Name this tab", aria-label="Name of this tab", appearance="none", class=Small, flex=1, min-width=0, height="100%", padding=0, border-width=0, border-radius=0, background-color="transparent", color=look.ink, testId="tab-name")
+            ::placeholder
+              color=look.sub
         FilterWord(says="Save", strong=true, off=(name.trim() == "" || asking), mac=mac, press=saveTab, id="tab-save")
         if tab.id != "":
           FilterWord(says="Remove", strong=false, off=asking, mac=mac, press=removeTab, id="tab-remove")

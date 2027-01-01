@@ -68,6 +68,7 @@ final class CoverArt: LocalFerry_CoverArt {
   }
   override func update(_ props: Props) {
     art.print.cornerRadius = CGFloat(Double(props.round.dropLast(2)) ?? 0)
+    art.print.contentsGravity = props.whole ? .resizeAspect : .resizeAspectFill
     cover = props.cover
     show()
   }
@@ -94,5 +95,9 @@ final class CoverArt: LocalFerry_CoverArt {
     art.print.contents = image
     CATransaction.commit()
   }
-  override func destroy() { load?.cancel() }
+  override func destroy() {
+    watch.stop()
+    art.placed = {}
+    load?.cancel()
+  }
 }

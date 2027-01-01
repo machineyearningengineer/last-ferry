@@ -76,10 +76,11 @@ module:
     prop on: bool
     prop dark: string
     prop light: string
-  // A cover in those two colours. `round` is how round its corners are.
+  // A cover in those two colours. `round` is how round its corners are, and `whole` shows all of it instead of filling its place.
   view cover-art:
     prop cover: string
     prop round: string
+    prop whole: bool
   // The line between two sides, to drag. `slid` says how far across the window it is, out of 100.
   // `settled` says "back" for a double click, which puts it where it started.
   view side-line:

@@ -3434,6 +3434,26 @@ test "Carry on shows your saved page beside its cover without changing how it op
   expect state release == "r2"
   expect state on == 5
 
+test "the page on Carry on wears the theme's two colours with its cover, and opens in its own place":
+  answer call "reading" with [{"preview":"p5","s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"coming":null,"job":"","now":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r2","page":5,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}}}]
+  size 466x678
+  clock data
+  clock settle
+  tap "other"
+  tap "dress-open"
+  clock settle
+  tap "inked"
+  clock settle
+  expect state inked == true
+  tap "dismiss-menu"
+  clock settle
+  expect tree has "preview-1"
+  tap "carry-1"
+  clock settle
+  clock data
+  expect state release == "r2"
+  expect state on == 5
+
 test "the reader groups chapters under the same volumes as the series":
   size 466x678
   clock data

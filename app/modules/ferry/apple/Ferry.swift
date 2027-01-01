@@ -287,7 +287,10 @@ final class Flow: LocalFerry_CoverFlow {
       FlowLook(base: props.base, bg: props.bg, rule: props.rule, ink: props.ink, sub: props.sub, night: props.night, lamp: props.lamp, lit: props.lit, corner: props.corner, tint: CoverTint.now),
       go: props.go, jump: props.jump, now: props.now)
   }
-  override func destroy() { stage.close() }
+  override func destroy() {
+    tint.stop()
+    stage.close()
+  }
 }
 
 /// The back of a book.
@@ -301,7 +304,10 @@ final class Spine: LocalFerry_BookSpine {
         title: props.called, more: props.more, cover: props.cover, part: props.here, top: props.clear, ink: props.ink, sub: props.sub, rule: props.rule, pale: props.pale, night: props.night,
         font: props.family, corner: props.corner, tint: CoverTint.now))
   }
-  override func destroy() { stage.painter.close() }
+  override func destroy() {
+    tint.stop()
+    stage.painter.close()
+  }
 }
 
 /// A screen can ask for something before the library has opened, such as the chapter you were in when you quit. It waits

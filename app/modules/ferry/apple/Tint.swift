@@ -46,5 +46,7 @@ struct CoverTint: Hashable, Sendable {
   init() {
     watch = NotificationCenter.default.addObserver(forName: CoverTint.changed, object: nil, queue: nil) { [weak self] _ in MainActor.assumeIsolated { self?.again() } }
   }
+  /// Whoever asked has gone, though what it drew may still be on its way out.
+  func stop() { again = {} }
   isolated deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
 }
