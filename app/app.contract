@@ -2372,11 +2372,12 @@ component App:
             if mac && grabbed != "" && !railing:
               column(position="absolute", left=0, top=0, bottom=0, width=28, dropAccept="x-exact/comic", drop=landOff("edge"), dragenter=peekOut, testId="edge")
             if undoable == "pile":
-              column(position="absolute", left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
+              column(position="absolute", z-index=5, left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
                   Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
             if choosing_theme:
-              column(position="absolute", inset=0):
+              // Everything else is off while you choose, so this has to be in front of the shelf or there's no way out.
+              column(position="absolute", inset=0, z-index=5):
                 ThemePreview(name=trial_theme, busy=pending(theme_choice), wrong=theme_wrong, cycle=cycleTheme, keep=keepTheme, cancel=cancelTheme)
             if menu == "new" || menu == "bring":
               AddMenu(wide=menu_width, add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
