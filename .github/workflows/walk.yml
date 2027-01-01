@@ -24,6 +24,9 @@ jobs:
       - run: cargo build --release --locked -p ferry
       - run: cargo build --release --locked -p exact-cli --bin exact
         working-directory: .exact-source
+      # Exact builds the app offline, so everything it may need has to be here first.
+      - run: cargo fetch --locked
+        working-directory: .exact-source
       # Exact checks app.ts with these, and looks for them in this place. See "TypeScript tools" in its docs/site/pages/start.md.
       - name: Get the TypeScript tools Exact needs
         run: |

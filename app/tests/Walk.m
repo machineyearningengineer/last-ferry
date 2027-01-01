@@ -344,7 +344,11 @@ static void contain(void) {
   putClass(NSMenu.class, @selector(popUpContextMenu:withEvent:forView:), ^(id _, id menu, id event, id v) {});
   put(NSApplication.class, @selector(terminate:), ^(id _, id from) {});
   // As if somebody were using it, which puts the dark behind "Just the page". Not on your own Mac unless you ask, because you'd see it.
-  if (getenv("WALK_USED")) put(NSApplication.class, @selector(isActive), ^BOOL(id _) { return YES; });
+  if (getenv("WALK_USED")) {
+    put(NSApplication.class, @selector(isActive), ^BOOL(id _) { return YES; });
+    // A Mac spends the first click on a window behind the others on bringing it forward, and this one never comes forward.
+    put(NSView.class, @selector(acceptsFirstMouse:), ^BOOL(id _, id event) { return YES; });
+  }
   put(NSApplication.class, @selector(activateIgnoringOtherApps:), ^(id _, BOOL all) {});
   NSPasteboard *ours = [NSPasteboard pasteboardWithUniqueName];
   putClass(NSPasteboard.class, @selector(generalPasteboard), ^id(id _) { return ours; });
