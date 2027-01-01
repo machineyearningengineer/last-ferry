@@ -29,7 +29,7 @@ final class FerryModule: ExactModule {
       FoldMark.tag: FoldMark.factory { _, events in FoldMark(events: events) }, FoldBar.tag: FoldBar.factory { _, events in FoldBar(events: events) },
       HoppingBoat.tag: HoppingBoat.factory { _, events in HoppingBoat(events: events) },
       SheetGlide.tag: SheetGlide.factory { _, events in SheetGlide(events: events) }, FocusRing.tag: FocusRing.factory { _, events in FocusRing(events: events) },
-      PageHelm.tag: PageHelm.factory { _, events in PageHelm(events: events) },
+      PageHelm.tag: PageHelm.factory { _, events in PageHelm(events: events) }, StripRoute.tag: StripRoute.factory { _, events in StripRoute(events: events) },
     ]
   }
   let device = Device()

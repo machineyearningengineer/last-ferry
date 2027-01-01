@@ -356,6 +356,8 @@ They’re there when a chapter opens, and they go four seconds after the last th
 
 Point at the route and what you’d land on comes up right over it: a page, or the two you’d see together. Slow down on a page and the ones on either side come up too, further back in the dark, where there’s room for them. Dragging does the same. Looking ahead never asks a server for a page, so an online chapter shows only the number. The route stays a line, and not a row of pictures, because a line shows all of a book of any length.
 
+A strip has a scroll bar at its side. It’s only a bar: no light, because the route has the one light on the screen, and no line behind it. It’s there while the strip moves and gone just under a second later, and it never shows at the same time as the other controls unless you’re reaching for it. Reach for it and it gets wider, and small marks show where your stars and notes are. Hold it and the page number comes beside it, it catches on each mark, and everything else goes. While it’s hidden it takes no presses, so the page underneath still has its whole edge.
+
 ### Changing shelf views
 
 Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. A comic that’s in both crosses to its new place at its new size. One that’s new here, or comes from more than three rows away, docks in where it stands. Never turn one cover into another. The same goes for sorting, filtering, and the rail pushing the shelf aside. A window being pulled moves its covers at once, since your hand is already doing it.

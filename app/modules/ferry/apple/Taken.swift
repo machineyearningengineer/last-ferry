@@ -108,7 +108,8 @@ final class StripPlace: LocalFerry_StripPlace {
   }
 }
 
-private extension ExactNativeView {
+extension ExactNativeView {
+  /// Everything inside this view whose name starts like this.
   func all(named start: String) -> [ExactNativeView] {
     subviews.flatMap { child -> [ExactNativeView] in
       #if os(macOS)
