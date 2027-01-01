@@ -12,6 +12,8 @@ const tmp = mkdtempSync(tmpdir() + "/ferry-keep-"), stops = []
 const { check: T, exit } = reporter()
 process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
 const picture = png(2000), ferry = command(FERRY, tmp, true), SECRET = "a heron at the window", QUOTE = "nobody saw the boat"
+// As each is written down, so a page's random letters can't spell one by chance.
+const KEPT = [SECRET, QUOTE, "[1111,2222]", '"jot"', '"jotted"'], found = text => KEPT.filter(one => text.includes(one))
 for (const who of ["desk", "tablet", "guest"]) mkdirSync(`${tmp}/${who}/Low Tide`, { recursive: true })
 writeFileSync(`${tmp}/desk/Low Tide/Chapter 1.cbz`, zip([1, 2, 3].map(n => [`${n}.png`, picture()])))
 await ferry("desk", "look")
@@ -20,6 +22,10 @@ await ferry("desk", "note", release, "--page", "2", "--note", SECRET)
 await ferry("desk", "note", release, "--page", "3", "--quote", QUOTE, "--boxes", "100 100 900 200")
 await ferry("desk", "note", release, "--page", "3", "--line", "1111 2222 3333 4444")
 await ferry("desk", "mark", release, "--whole")
+
+{ // A file with all of it in, so the search below is known to find each one.
+  await ferry("desk", "export", `${tmp}/all.json`)
+  T("the search finds each one where it's written down", found(readFileSync(`${tmp}/all.json`, "utf8")).length === KEPT.length, found(readFileSync(`${tmp}/all.json`, "utf8")).join(", ")) }
 
 const p = spawn(FERRY, ["share", `${tmp}/desk`, "--network", "--port", "0", "--data", `${tmp}/desk-data`])
 stops.push(() => p.kill("SIGKILL"))
@@ -36,7 +42,7 @@ const link = await invited(FERRY, p, `${tmp}/desk`, `${tmp}/desk-data`)
   }
   const good = [...seen].filter(([, r]) => r.status === 200), all = good.map(([, r]) => r.body).join("\n")
   T("a guest can read the comic", good.some(([at]) => at === `/f/${release}`), [...seen].map(([at, r]) => `${r.status} ${at.slice(0, 20)}`).join(", "))
-  T("and finds no note, highlight, drawing or star", !all.includes(SECRET) && !all.includes(QUOTE) && !all.includes("1111") && !all.includes("jot"))
+  T("and finds no note, highlight, drawing or star", !found(all).length, found(all).join(", "))
 }
 { await ferry("guest", "copy", link)
   const notes = (await ferry("guest", "notes")).is.notes, marks = (await ferry("guest", "marks")).is.marks
