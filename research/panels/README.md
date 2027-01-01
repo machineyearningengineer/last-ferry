@@ -13,7 +13,7 @@ We draw the pages, so we know where every panel is. There are 19 kinds, and no o
 | Of what it found, how much was a panel | 99.2% | 73.2% |
 | Of the panels there, how many it found | 85.1% | 60.1% |
 | Pages with every panel right, or rightly shown whole | 77.5% | 38.5% |
-| Pages where every panel was found, and the order was right | 100% | 98.0% |
+| When it found every panel, how often the order was right | 100% | 98.0% |
 | Pages that would show the reader something wrong | 117 | 707 |
 
 A panel counts as found when it and the real one share at least half of the area they cover together. “Close” in the results asks for 80%. Apple’s finder only finds rectangles, so the order is ours in both columns.
@@ -22,7 +22,7 @@ Of the 117 wrong pages, 60 are small panels set inside bigger ones, which it nev
 
 ## On real pages
 
-Our pages are tidier than real ones, so these numbers say more about what it can’t do than how often it’ll work. We also looked at [Pepper&Carrot](https://www.peppercarrot.com) by David Revoy, which is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The pages aren’t in this repository, and one of us judged them by eye.
+Our pages are tidier than real ones, so these numbers say more about what it can’t do than how often it’ll work. We also looked at [Pepper&Carrot](https://www.peppercarrot.com) by David Revoy, which is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The pages aren’t in this repository, and an AI agent judged them by eye, so nobody has checked that count.
 
 | Pages | Went by panels | All right | Wrong | Shown whole |
 |---|---|---|---|---|
@@ -39,4 +39,11 @@ cargo run --release -p ferry-panels --example panels -- time     # how long a pa
 cargo run --release -p ferry-panels --example panels -- save DIR # the pages, to look at
 ```
 
-On a Mac, build [mac.swift](mac.swift) with `swiftc -O`. It draws what was found over the pages, and runs Apple’s finder on them.
+Put `sure` in place of `time` to see what each way of saying “sure enough” would cost. Apple’s side needs a Mac, and the pages from `save`:
+
+```sh
+swiftc -O research/panels/mac.swift -o /tmp/panels-mac
+/tmp/panels-mac vision DIR > /tmp/vision.txt
+cargo run --release -p ferry-panels --example panels -- compare /tmp/vision.txt
+/tmp/panels-mac draw OUT.png 6 620 DIR/Grid-1000.pgm DIR/Inset-1000.pgm   # what was found, numbered
+```

@@ -42,7 +42,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 - **To start,** look closer, the way you do now: press the middle twice, or `z`. If Ferry is sure of the panels, the one you pressed fills the window. With the key, it’s the first. Otherwise it does what it does today. There’s no new button or setting, and pinching still goes wherever you like.
 - **To move,** do what turns a page: press a side, swipe, or use the arrows or Space. Each goes to the next panel, and Shift+Space goes back. After the last one the page turns to the first panel of the next. Going back lands on the last. Nothing else changes. One press in the middle still shows the controls.
-- **To see where you are,** look at the route. Its light stays on the page, and the outline round it, which shows how much you can see, shrinks to the panel. There’s no second light and no number. VoiceOver says “Panel 3 of 7”.
+- **To see where you are,** look at the page: one panel fills the window. When the controls are up, the route says so too. Its light stays on the page, and the outline round it, which shows how much you can see, shrinks to the panel. There’s no second light and no number. VoiceOver says “Panel 3 of 7”.
 - **To stop,** press the middle twice, press `z`, or pinch out. You’re back on the same page. Esc does it too, and the next Esc closes the book. Leaving never waits for a move to end.
 - **A page it isn’t sure of** is shown whole, and the next press turns it. You’re still going by panels on the page after. A wrong guess hides part of the story, and a whole page never does.
 - **Two pages side by side** go one page at a time, in the order you read. A wide picture of two pages works the same way.
