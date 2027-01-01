@@ -34,6 +34,8 @@ import QuartzCore
 
   /// A pinch, two fingers tapping, or Command and a wheel. Says whether it was one.
   func felt(_ event: NSEvent) -> Bool {
+    // Ordinary scrolling, which comes many times a second, so nothing is looked for.
+    if event.type == .scrollWheel, !event.modifierFlags.contains(.command), !rolling, mark == nil { return false }
     guard let list, event.window === list.window, !list.isHiddenOrHasHiddenAncestor else { return false }
     let at = list.convert(event.locationInWindow, from: nil)
     guard list.bounds.contains(at) else { return false }

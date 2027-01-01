@@ -71,6 +71,12 @@ try:
     check("strip: further away", "50%" in told["texts"], told["texts"])
     told = run("pages-less", opens("Pages") + less + "wait:400;wait-for:near:200;")
     check("pages: never smaller than they fit", told["script"]["missed"] == ["wait-for:near:200"], told["texts"])
+    # How close you were is the book's, so it goes when you leave. While it isn't 100% the controls say so.
+    leave, again = "press:leave;wait:2000;", lambda title: f"press:series-{ids[title]};wait:3000;"
+    for name, first, then, keys, was in (("strip-left", "Strip", "Strip", less * 2, "50%"), ("strip-to-pages", "Strip", "Pages", less * 2, "50%"), ("pages-to-strip", "Pages", "Strip", plus * 3, "200%")):
+        before = run(name + "-before", opens(first) + keys + "wait:2500;key:x:36;wait:600;")
+        told = run(name, opens(first) + keys + "wait:400;" + leave + again(then))
+        check(f"{name}: leaving puts it back", was in before["texts"] and not told["script"]["missed"] and any(" of 10" in t for t in told["texts"]) and not any(t.endswith("%") for t in told["texts"]), before["texts"], told["script"]["missed"], told["texts"])
     # Somewhere in the middle, closer and back leaves you there, and so does opening it again.
     def on(told): return [t for t in told["texts"] if " of 10" in t]
     there, bars = opens("Strip") + "scroll:strip:5200;wait:900;", "wait:2500;key:x:36;wait:600;"
