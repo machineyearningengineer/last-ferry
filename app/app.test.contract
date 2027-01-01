@@ -1323,6 +1323,27 @@ test "a long strip is one column, and stays where you were when the screen folds
   expect tree missing "style"
   expect tree missing "paper"
 
+test "a strip runs on into the next chapter":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":{"title":"Chapter 3","label":"Chapter 3","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"3","release":"s2","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":0,"elsewhere":null}
+  size 466x678
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state release == "s1"
+  expect state onto == "s2"
+  expect state placed == false
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s2","gaps":[],"asks":false,"id":"1","title":"Chapter 3","label":"Chapter 3","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":300,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"","lang":"English","revision":1,"volume":null,"number":"2","release":"s1","page":null,"pages":2,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":null,"missing":0,"elsewhere":null}
+  // Near the end the next one is asked for, and once it’s here it’s laid under yours, so there’s no more to ask for.
+  clock +100
+  expect state placed == true
+  clock data
+  clock +100
+  expect state wanted_next == ""
+  // Yours is still yours until you get there.
+  expect state release == "s1"
+  expect state on == 1
+
 test "in a long strip, half a page is half of what's drawn, however wide the screen":
   answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":700,"tall":1400,"opens":true,"alt":null},{"at":2,"print":"p2","wide":700,"tall":1400,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":false,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
   size 1000x700

@@ -1,7 +1,7 @@
-use Gaps, Open, Strip, many, Page from "./shapes.contract"
+use Gaps, Open, Run, Strip, many, Page from "./shapes.contract"
 use Dial, Names, Pick from "../look/choice.contract"
 use Menu, MenuRow, MenuTear, row_tall from "../look/menu.contract"
-use Go, NumberField, Pale, Pill, Round, chevron from "../look/parts.contract"
+use Dashes, Drawn, Go, NumberField, Pale, Pill, Round, Stop, chevron from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use book_keys from "./keys.contract"
 use { book-pages, give, long-page, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
@@ -32,7 +32,9 @@ members App:
   state leap = "most" persist
   derive leap_part = leap == "half" ? 0.5 : leap == "whole" ? 1 : 0.85
 
-  derive release = first(params(nav, "release")) ?? ""
+  // The address is the chapter you opened. Scrolling on into another leaves it alone, because a new address starts the strip over.
+  derive opened_at = first(params(nav, "release")) ?? ""
+  derive release = opened_at != "" && run.from == opened_at ? first(run.on.map(o => o.release ?? "")) ?? opened_at : opened_at
   // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
   // is shown, or your old place would be written down as your newest.
   state opening = 0
@@ -45,14 +47,18 @@ members App:
   action agreeStream:
     if its_server != "":
       agreed = agreed.concat([its_server]).slice(-100)
-  resource it = chapter(release, opening, linked_open) as shape Open else empty() when release != "" && !unasked
-  derive ready = it.release == some(release) && (it.opening ?? opening) == opening
+  resource chapter_told = chapter(release, opening, linked_open) as shape Open else empty() when release != "" && !unasked
+  derive answered = chapter_told.release == some(release) && (chapter_told.opening ?? opening) == opening
+  // Scrolling on into a chapter that’s already on the screen doesn’t wait to be told what’s in it.
+  derive brought_on = answered ? none : first(run.on.filter(o => o.release == some(release)))
+  derive it = match brought_on { case some(o) => o, case none => chapter_told }
+  derive ready = answered || brought_on != none
   // Asking again forgets what went wrong, so this remembers it until there's an answer. Otherwise the page would go blank.
   state retried = ""
   state retried_why = ""
-  derive retrying = retried == `${release} ${opening}` && pending(it)
-  derive chapter_wrong = retrying ? retried_why : match failure(it) { case some(f) => f.code, case none => "" }
-  derive chapter_failed = (failed(it) || retrying) && !ready
+  derive retrying = retried == `${release} ${opening}` && pending(chapter_told)
+  derive chapter_wrong = retrying ? retried_why : match failure(chapter_told) { case some(f) => f.code, case none => "" }
+  derive chapter_failed = (failed(chapter_told) || retrying) && !ready
   // The one thing that helps with what went wrong.
   action retryChapter:
     if chapter_wrong == "login":
@@ -62,7 +68,7 @@ members App:
     else:
       retried_why = chapter_wrong
       retried = `${release} ${opening}`
-      refresh it
+      refresh chapter_told
   // On a Mac the window's own buttons come and go with ours.
   resource hidden = chromeless(top(nav).name == "read" && !bars) as shape bool else empty() when mac
   // Pages still on their way. Opening a chapter asks for the ones you're looking at first.
@@ -203,10 +209,10 @@ members App:
         mark_problem = marking_for
   state choosing_for = ""
   derive way_wrong = choosing_for == release && failed(chosen) && !pending(chosen)
-  mutation chosen as shape bool refreshes it, story
+  mutation chosen as shape bool refreshes chapter_told, story
   state wanting_for = ""
   derive keep_wrong = wanting_for == release && failed(wanted) && !pending(wanted)
-  mutation wanted as shape bool refreshes it, flow
+  mutation wanted as shape bool refreshes chapter_told, flow
   action keepIt:
     haptic("selection")
     wanting_for = release
@@ -237,6 +243,8 @@ members App:
     last = 0
     top_page = 0
     gone = 0
+    run = Run(up=[], on=[], down=[], from="")
+    starts = starts + 1
     skipped = false
     sliding = false
     placed = false
@@ -279,7 +287,7 @@ members App:
       skipped = true
       if strip:
         savePage(n, true)
-        scrollIntoView("strip", `${n}`)
+        scrollIntoView("strip", `${release} ${n}`)
   action enterPage:
     drag = 0
     openSheet("pageentry", path("pageentry"), "")
@@ -417,7 +425,7 @@ members App:
       keptMore()
   state shifting_for = ""
   derive shift_wrong = shifting_for == release && failed(moved_pairs) && !pending(moved_pairs)
-  mutation moved_pairs as shape bool refreshes it
+  mutation moved_pairs as shape bool refreshes chapter_told
   action shiftPages:
     if ready && !pending(moved_pairs):
       shifting_for = release
@@ -431,19 +439,36 @@ members App:
   action measuredPage(size: PageSize):
     if !measured_pages.some(m => m.key == size.key) && size.ratio > 0:
       let across = screen.width * share / 100
-      let was = strip && gone > 0 ? first(it.all.filter(p => p.at == top_page && p.print == size.key).map(p => across * p.tall / p.wide)) ?? 0 : 0
+      let was = strip && gone > 0 && top_row == `${release} ${top_page}` ? first(it.all.filter(p => p.at == top_page && p.print == size.key).map(p => across * p.tall / p.wide)) ?? 0 : 0
       measured_pages = measured_pages.concat([size]).slice(-5000)
       // The list keeps your place when a page above the screen changes. When you're at the end of that page, keep the next one still.
       if was > 0 && was != across / size.ratio && gone + screen.height > was:
-        scrollIntoView("strip", `${top_page}`, offset=(gone + across / size.ratio - was))
+        scrollIntoView("strip", `${release} ${top_page}`, offset=(gone + across / size.ratio - was))
   state top_page = 0
   state gone = 0
   // It starts at the top, and is taken to your page. Until then it can't say where you are.
   state placed = false
   action moved(x: number, y: number, e: ScrollEvent):
-    top_page = parseNumber(e.firstVisibleKey ?? "") ?? top_page
+    let row = e.firstVisibleKey ?? top_row
+    let n = row_page(row)
+    let over = first(up_run.concat(down_run).filter(o => row.startsWith(`${o.release ?? ""} `)))
+    // The stop above your first page is still yours, so looking back at it doesn’t change chapters.
+    let back_a_bit = over != none && n == none && up_run.some(o => o.release == (match over { case some(o) => o.release, case none => none }))
+    top_row = row
     gone = e.firstVisibleOffset
+    foot = placed && e.scrollHeight - e.scrollTop - e.clientHeight < 2
+    head = placed && e.scrollTop < 2
     sliding = placed
+    if back_a_bit:
+      top_page = 1
+    elif over == none:
+      top_page = n ?? top_page
+    elif placed:
+      match over:
+        some(o):
+          ride(o, n ?? o.all.length)
+        none:
+          sliding = placed
   // A page from a server has its own shape once it's here.
   derive half = first(it.all.filter(p => p.at == max(1, top_page)).map(p => screen.width * share / 200 / (first(measured_pages.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)))) ?? 0
   derive passed = min(max(1, total), max(1, gone > half ? top_page + 1 : top_page))
@@ -452,11 +477,14 @@ members App:
       turned(Spot(at=passed, last=passed))
     sliding = false
     skipped = false
+    // Only the chapter on each side is kept.
+    if up_run.length > 1 || down_run.length > 1:
+      run = Run(up=up_run.slice(-1), on=run.on, down=down_run.slice(0, 1), from=run.from)
   // A list doesn't always say that it stopped.
   task rest_late when strip && sliding key=`${top_page} ${round(gone)}`:
     after(500, rested)
   action ended:
-    if ready && !previewing_link && total > 0 && absent.isEmpty():
+    if ready && !previewing_link && total > 0 && absent.isEmpty() && (down_run.isEmpty() || at_end):
       savePage(total, false)
   // The strip's scroll bar. The controls go while it's held, and letting go far from where it was can be taken back.
   state slid_from = 0
@@ -465,7 +493,7 @@ members App:
     if ready && n >= 1 && n <= total:
       let began = slid_from == 0 ? on : slid_from
       slid_from = to.done ? 0 : began
-      scrollIntoView("strip", `${n}`, offset=to.down)
+      scrollIntoView("strip", `${release} ${n}`, offset=to.down)
       if to.done:
         previewing_link = false
         if (n - began) * (n - began) > 4:
@@ -481,17 +509,102 @@ members App:
   action touched(e: MouseEvent):
     let toward = taps ? tap_way(e.clientY, screen.height) : 0
     if toward != 0:
-      scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + toward * screen.height * leap_part))
+      leapOn(toward)
     else:
       middle("")
-  task settle key=(strip && ready ? `${release} ${beside} ${share} ${screen.width}` : ""):
+  task settle key=(strip && ready ? `${starts} ${opened_at} ${beside} ${share} ${screen.width}` : ""):
     after(50, settled)
   action settled:
     // It may have been two pages side by side until now.
     if strip && ready:
       last = rest_at
+      top_row = `${release} ${rest_at}`
+      foot = false
+      head = false
       placed = true
-      scrollIntoView("strip", `${rest_at}`)
+      scrollIntoView("strip", `${release} ${rest_at}`)
+
+  // A strip carries on into the next chapter, and back up into the one before. Each is laid at its end of yours before you get
+  // there, and becomes the one you’re reading once its page is at the top of the screen.
+  state starts = 0
+  state run: Run = Run(up=[], on=[], down=[], from="")
+  derive up_run = run.up
+  derive down_run = run.down
+  state top_row = ""
+  state foot = false
+  state head = false
+  derive online_now = release.startsWith("online.")
+  // The last of it is on the screen.
+  derive at_end = strip && placed && (top_row == `${release} end` || (total > 0 && top_page > 0 && total - top_page < 12 && sum(it.all.filter(p => p.at >= top_page).map(p => screen.width * share / 100 / (first(measured_pages.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)))) - gone <= screen.height + 1))
+  task end_seen when at_end key=release:
+    after(1, ended)
+  // Somebody else’s server is asked only once you’re at the end, and never for the one before.
+  derive onto = match it.after { case some(e) => e.release ?? "", case none => "" }
+  derive back_onto = match it.before { case some(e) => e.release ?? "", case none => "" }
+  derive want_below = strip && ready && placed && down_run.isEmpty() && onto != "" && onto != two && (online_now ? at_end : on > total - 4) ? onto : ""
+  derive want_above = strip && ready && placed && up_run.isEmpty() && back_onto != "" && back_onto != two && !online_now && on < 4 ? back_onto : ""
+  derive wanted_next = want_below != "" ? want_below : want_above
+  resource next_told = chapter(wanted_next, opening, true) as shape Open else empty() when wanted_next != ""
+  derive joins = wanted_next != "" && next_told.release == some(wanted_next) && next_told.way == "down" && !next_told.asks && !next_told.all.isEmpty()
+  // Nothing is laid above you while you’re moving.
+  task join when joins && (want_below != "" || !sliding) key=wanted_next:
+    after(1, joinIt)
+  action joinIt:
+    if joins && want_below != "":
+      run = Run(up=run.up, on=run.on, down=[next_told], from=run.from)
+    elif joins && !sliding:
+      let yours = top_row == "" ? `${release} ${rest_at}` : top_row
+      run = Run(up=[next_told], on=run.on, down=run.down, from=run.from)
+      // At the very start a list shows what’s put there, so your place is said again.
+      scrollIntoView("strip", yours, offset=gone)
+  action ride(o: Open, n: number):
+    let all = up_run.concat([it]).concat(down_run)
+    let from = all.map(r => r.release ?? "").indexOf(release)
+    let to = all.map(r => r.release ?? "").indexOf(o.release ?? "")
+    if to > from && absent.isEmpty() && total > 0 && !previewing_link:
+      savePage(total, false)
+    run = Run(up=all.slice(max(0, to - 5), to).slice(0, 5), on=[o], down=all.slice(to + 1).slice(0, 5), from=opened_at)
+    linked_open = false
+    previewing_link = false
+    wanting_for = ""
+    choosing_for = ""
+    shifting_for = ""
+    mark_problem = ""
+    share_problem = ""
+    marksFor = ""
+    opening = opening + 1
+    target = n
+    here = 0
+    last = 0
+    top_page = n
+    skipped = false
+    slid_from = 0
+    back_to = 0
+    drag = 0
+    over_page = 0
+  // A tap or a key. Where a chapter doesn’t run on by itself, one more at the end goes to the next.
+  action leapOn(way: number):
+    if (way > 0 && foot) || (way < 0 && head):
+      off_end = way
+    elif top_row != "":
+      scrollIntoView("strip", top_row, behavior="smooth", offset=(gone + way * screen.height * leap_part))
+  state off_end = 0
+  task go_past when off_end != 0:
+    after(1, goPast)
+  action goPast:
+    let past_it = off_end
+    off_end = 0
+    beyond(past_it)
+  // The stop itself is a way on too.
+  action walkOn:
+    if down_run.isEmpty():
+      next()
+    else:
+      scrollIntoView("strip", `${onto} 1`, behavior="smooth")
+
+// A row of a strip is called by its chapter and its page, so it stays the same row when you read on into it.
+fn row_page(key: string) -> number? = parseNumber(key.split(" ").at(-1) ?? "")
+fn rows_of(o: Open, near: bool, absent: number[5000]) -> Strip[5001] = o.all.map(p => Strip(id=`${o.release ?? ""} ${p.at}`, page=some(p), near=near, absent=absent.includes(p.at), done="", next="")).concat([Strip(id=`${o.release ?? ""} end`, page=none, near=near, absent=false, done=(o.label == "" ? o.title : o.label), next=(match o.after { case some(e) => e.label == "" ? e.title : e.label, case none => "" }))])
 
 // Which way a tap scrolls a strip: back from the top third of the screen, on from the bottom third. A key or VoiceOver
 // presses a page without touching it anywhere, which comes as 0, and that's the middle.
@@ -531,6 +644,9 @@ component Reader:
     ended: action
     touched: action
     next: action
+    // The chapters a strip runs on into, either side of this one.
+    above: Open[5]
+    below: Open[5]
     discuss: action
     // The controls are showing.
     bars: bool
@@ -542,36 +658,82 @@ component Reader:
     if it.way == "down":
       strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true, sized=shortcut)
       list(id=list, virtualized=true, scrollbar-width="none", listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
-        for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
+        for s in above.map(o => rows_of(o, true, o.gaps)).flat().concat(rows_of(it, false, absent)).concat(below.map(o => rows_of(o, true, o.gaps)).flat()) key=s.id:
           column(width="100%"):
             match s.page:
               some(p):
                 column(width="100%", position="relative", margin-bottom=(loose ? 12 : 0)):
                   if !p.opens:
                     column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), padding=32, box-sizing="border-box", align-items="center", justify-content="center"):
-                      text("This version can’t open this yet", class=Name, color=look.mist, text-align="center", aria-hidden=true, testId=`cant-${p.at}`)
-                  elif absent.includes(p.at):
+                      text("This version can’t open this yet", class=Name, color=look.mist, text-align="center", aria-hidden=true, testId=`${s.near ? "near-" : ""}cant-${p.at}`)
+                  elif s.absent:
                     column(width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), align-items="center", justify-content="center"):
                       text(`${p.at}`, class=Name, color=look.mist, aria-hidden=true)
                   elif p.print.startsWith("online/") || (p.wide > 0 && p.tall >= 8192 && p.tall >= p.wide * 4):
-                    long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(first(sizes.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)), pointer-events="none", aria-hidden=true, testId=`tiles-${p.at}`)
+                    long-page(measured=measure, source=`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(first(sizes.filter(m => m.key == p.print).map(m => m.ratio)) ?? (p.wide / p.tall)), pointer-events="none", aria-hidden=true, testId=`${s.near ? "near-" : ""}tiles-${p.at}`)
                   else:
                     image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
-                  if kept_on.includes(p.at):
+                  if !s.near && kept_on.includes(p.at):
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
-                  button(press=touched, contextmenu=held(p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
+                  button(press=touched, contextmenu=held(s.near ? 0 : p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`${s.near ? "near" : "page"}-${p.at}`)
               none:
-                // The last 140 is kept clear for the controls that float there.
-                column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
-                  text(ending(it), text-align="center", white-space="pre-line", class=Name)
-                  Pale(says="Discuss this chapter", press=discuss, id="end-discussion")
-                  if it.after != none:
-                    column(width="100%", max-width="22rem"):
-                      Go(says="Go on", press=next, off=false, id="go-on")
+                EndStop(done=s.done, next=s.next, missing=(s.near ? 0 : it.missing), near=s.near, joined=(s.near || !below.isEmpty()), go=next, discuss=discuss)
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
       book-pages(keys=book_keys(), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, position="absolute", inset=0, testId="book")
+
+// The end of a chapter in a strip, drawn as what it is: a stop on the way. The line you came along is solid, and dashes carry
+// on to the next. Nothing here has to be pressed, because reading on goes straight through it.
+component EndStop:
+  props:
+    done: string
+    next: string
+    missing: number
+    // It belongs to the chapter before or after yours.
+    near: bool
+    // The next chapter is right under it.
+    joined: bool
+    go: action
+    discuss: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", align-items="center", padding="0 24px", box-sizing="border-box", testId=(near ? "near-end" : "end")):
+      column(width="100%", max-width="20rem"):
+        row(width="100%", gap=16, min-height=148, align-items="stretch"):
+          column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
+            column(width=2, height=64, background-color=look.ink)
+            Stop(is="done", size=20)
+            if next != "":
+              Dashes(color=look.ink, down=true, up=false)
+          column(flex=1, min-width=0, gap=2):
+            // Level with the stop beside it.
+            column(height=59)
+            text(done, class=Strong, color=look.ink)
+            text(next == "" ? "Finished. That’s the last one here." : "Finished", class=Small, color=look.sub)
+          if !near:
+            column(flex-shrink=0):
+              column(height=50)
+              button(press=discuss, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Discuss this chapter", testId="end-discussion"):
+                Drawn(name="icon.talk", size=22, color=look.sub)
+        if next != "":
+          button(press=go, appearance="none", width="100%", aria-label=`Go on to ${next}`, testId=(near ? "near-on" : "go-on")):
+            row(width="100%", gap=16, min-height=(missing > 0 ? 156 : 132), align-items="stretch"):
+              column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
+                column(height=48, width=2):
+                  Dashes(color=look.ink, down=false, up=true)
+                Stop(is=(joined ? "next" : "here"), size=20)
+                if joined:
+                  Dashes(color=look.ink, down=true, up=false)
+              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
+                column(height=40)
+                text(next, class=Name, color=look.ink)
+                if missing > 0:
+                  text(`${many(missing, "chapter")} missing before this`, class=Small, color=look.sub)
+      // Room for the controls, unless the next chapter is right there.
+      if !joined:
+        column(height=(next == "" ? 140 : 120), flex-shrink=0)
 
 // Entering a page changes nothing until Go. Return and the button use the same check.
 component PageEntry:
