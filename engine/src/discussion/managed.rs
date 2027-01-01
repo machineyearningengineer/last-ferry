@@ -1,8 +1,8 @@
 //! The talk of a community Ferry looks after itself, in its private data. Everything that arrives here came from somebody
 //! else, so each file is checked first and its name is always worked out again.
 use super::{
-    ADMISSION, BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Response, Thread,
-    data, disk, fs, govern, json,
+    BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Response, data, disk, fs,
+    govern, json,
 };
 use crate::community;
 use ferry_core::{
@@ -18,26 +18,29 @@ pub(crate) const MOST: u64 = if Comment::MOST > Decision::MOST { Comment::MOST }
 const HINT: usize = 1 << 10;
 /// The most messages a community can hold.
 pub(crate) const ALL: usize = CANDIDATES;
-/// How much of a community can come from other people. What's left is for taking things back.
-const ROOM: usize = CANDIDATES - ADMISSION;
 
 /// A comment, a vote or a retraction that's signed by whoever it says.
+#[derive(Clone, Copy)]
 pub(crate) struct Message {
     pub(crate) id: Print,
     pub(crate) by: PublicKey,
     pub(crate) number: u64,
     pub(crate) retracts: bool,
-    release: Print,
+    /// The comment that a vote or a retraction is about.
+    pub(crate) answers: Option<Print>,
+    pub(crate) release: Print,
 }
 impl Message {
     pub(crate) fn read(raw: &[u8], group: PublicKey) -> Option<Message> {
         let (to, message) = if let Ok(p) = list::open_claimed::<Comment>(raw) {
-            (p.to, Message { id: p.id().ok()?, by: p.by, number: p.number, retracts: false, release: p.about })
+            let id = p.id().ok()?;
+            (p.to, Message { id, by: p.by, number: p.number, retracts: false, answers: None, release: p.about })
         } else {
             let r = list::open_claimed::<Response>(raw).ok()?;
             let id = Print::of(&serde_json::to_vec(&r).ok()?);
             let retracts = r.action == "retract";
-            (r.to, Message { id, by: r.by, number: r.number, retracts, release: r.about })
+            let answers = Some(r.comment);
+            (r.to, Message { id, by: r.by, number: r.number, retracts, answers, release: r.about })
         };
         (to == group).then_some(message)
     }
@@ -51,7 +54,9 @@ pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
     Some((json!({ "series": words("series"), "label": words("label") }), raw))
 }
 fn close(hint: &Value, raw: &[u8]) -> Vec<u8> {
-    [hint.to_string().as_bytes(), b"\n", raw].concat()
+    // The message matters more than the words beside it.
+    let hint = Some(hint.to_string()).filter(|hint| hint.len() < HINT).unwrap_or_else(|| "{}".into());
+    [hint.as_bytes(), b"\n", raw].concat()
 }
 
 impl Folder {
@@ -112,23 +117,6 @@ impl Folder {
     pub(crate) fn note(&self, release: Print, id: Print, hint: &Value) -> R<()> {
         disk::secret(&self.dir.join(format!("{release}-{id}.about")), hint.to_string().as_bytes())
     }
-    /// Keeps a message somebody sent, if there's room.
-    pub(crate) fn keep(&self, m: &Message, hint: &Value, raw: &[u8]) -> R<()> {
-        let files = self.files(None)?;
-        let all: usize = files.values().map(Vec::len).sum();
-        let here = files.get(&m.release).map_or(0, Vec::len);
-        if all >= if m.retracts { CANDIDATES } else { ROOM } {
-            return Err("This community is full".into());
-        }
-        if !m.retracts && here >= ADMISSION {
-            let t = Thread::load(self, m.release, files.get(&m.release).cloned().unwrap_or_default())?;
-            if t.posts.len() + t.votes.len() >= ADMISSION {
-                return Err("This chapter has reached its 4,096 message limit".into());
-            }
-        }
-        self.note(m.release, m.id, hint)?;
-        disk::secret(&self.dir.join(format!("{}-{}.comment", m.release, m.id)), raw)
-    }
     /// Keeps the decisions that come next, in order. It stops at the first that doesn't follow.
     pub(crate) fn follow(&self, some: &[Vec<u8>]) -> R<()> {
         let mut h = History::read(self)?;
@@ -147,10 +135,6 @@ impl Folder {
         let at = govern::identity(home, group)?;
         disk::make(&at)?;
         disk::key(&at)
-    }
-    /// Whether this writer may say something new just now.
-    pub(crate) fn hears(&self, by: PublicKey) -> R<()> {
-        Ok(History::read(self)?.policy.check_post(by)?)
     }
     pub(crate) fn banned(&self, by: PublicKey) -> R<bool> {
         Ok(History::read(self)?.policy.banned(by))

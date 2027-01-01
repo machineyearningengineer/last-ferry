@@ -7,7 +7,7 @@ use crate::{
     way::Way,
 };
 use ferry_core::{SecretKey, http::Caller, list};
-use ferry_discussion::Comment;
+use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
 struct Home(PathBuf);
@@ -32,6 +32,18 @@ impl Drop for Home {
 }
 fn way(n: u8) -> Way {
     Way::from_link(Caller::Member, Print::from_bytes([n; 32]))
+}
+fn says(to: PublicKey, writer: &SecretKey, about: &[u8], number: u64) -> R<(Message, Vec<u8>)> {
+    let (by, about) = (writer.public(), Print::of(about));
+    let (name, say) = ("Ben".into(), "Hi".into());
+    let said = Comment { by, to, number, about, name, say, page: None, place: None, reply: None, pass: None };
+    let raw = list::seal(&said, writer)?;
+    Ok((Message::read(&raw, to).ok_or("it's a good message")?, raw))
+}
+fn does(m: &Message, to: PublicKey, writer: &SecretKey, number: u64, action: &str) -> R<(Message, Vec<u8>)> {
+    let (by, about, comment, action) = (writer.public(), m.release, m.id, action.into());
+    let raw = list::seal(&Response { by, number, to, about, comment, action }, writer)?;
+    Ok((Message::read(&raw, to).ok_or("it's a good answer")?, raw))
 }
 fn live(home: &Path) -> R<usize> {
     Ok(ways(home)?.iter().filter(|way| way.scope.is_some()).count())
@@ -81,20 +93,7 @@ fn what_arrives_is_checked_and_its_words_are_cleaned() -> R<()> {
     let home = Home::new("arrives")?;
     let (here, other) = (home.community("One")?, home.community("Two")?);
     let writer = SecretKey::from_bytes([[8; 32]; 2]);
-    let said = Comment {
-        by: writer.public(),
-        to: here,
-        number: 1,
-        about: Print::of(b"release"),
-        name: "Ben".into(),
-        say: "Hi".into(),
-        page: None,
-        place: None,
-        reply: None,
-        pass: None,
-    };
-    let raw = list::seal(&said, &writer)?;
-    let message = Message::read(&raw, here).ok_or("it's a good message")?;
+    let (message, raw) = says(here, &writer, b"release", 1)?;
     assert!(message.by == writer.public() && Message::read(&raw, other).is_none(), "it's only for one community");
     assert!(Message::read(&[&raw[..], b" x"].concat(), here).is_none());
     let sent = [&b"{\"series\":\"Night\\u202e\\n Garden\",\"label\":7,\"more\":1}\n"[..], &raw].concat();
@@ -103,13 +102,102 @@ fn what_arrives_is_checked_and_its_words_are_cleaned() -> R<()> {
     assert!(managed::open(&raw).is_none() && managed::open(&[b' '; 2000]).is_none());
 
     let talk = Folder::managed(&home.0, here)?;
-    talk.keep(&message, &json!({}), &raw)?;
+    talk.store(&message, &raw)?;
     assert_eq!(talk.messages()?.len(), 1);
     assert!(talk.follow(&[raw]).is_err(), "a comment is never a decision");
-    assert!(talk.hears(writer.public()).is_ok() && !talk.banned(writer.public())?);
+    assert!(talk.kept()?.hears(writer.public()).is_ok() && !talk.banned(writer.public())?);
     talk.ban(writer.public())?;
     talk.ban(writer.public())?;
-    assert!(talk.hears(writer.public()).is_err() && talk.decisions()?.len() == 2, "banned once");
+    assert!(talk.kept()?.hears(writer.public()).is_err() && talk.decisions()?.len() == 2, "banned once");
+    Ok(())
+}
+#[test]
+fn somebody_who_was_removed_cannot_stay_through_another_link() -> R<()> {
+    let home = Home::new("again")?;
+    let community = home.community("One")?;
+    let (ben, eve) = (SecretKey::from_bytes([[7; 32]; 2]).public(), SecretKey::from_bytes([[8; 32]; 2]).public());
+    let sits = |n: u8, by: PublicKey| {
+        members::with(&home.0, way(n).key(), |row| {
+            row["by"] = json!(by.to_string());
+            Ok(())
+        })
+    };
+    members::add(&home.0, community, "Ben", way(1).key())?;
+    members::add(&home.0, community, "Ben's phone", way(2).key())?;
+    sits(1, ben)?;
+    // They sit down with the other link after the first one ended, and before they're banned.
+    let who = members::remove(&home.0, community, "Ben", |by| {
+        assert!(by == ben);
+        sits(2, ben).map(|_| ())
+    })?;
+    assert!(who == [ben] && live(&home.0)? == 0, "every link they hold has ended");
+    // A member can have another link, and it replaces one they never used.
+    members::add(&home.0, community, "Eve", way(3).key())?;
+    sits(3, eve)?;
+    members::add(&home.0, community, "Eve", way(4).key())?;
+    members::add(&home.0, community, "Eve", way(5).key())?;
+    assert!(live(&home.0)? == 2 && sits(4, eve)?.is_none() && sits(5, eve)?.is_some());
+    assert_eq!(host::joined(&home.0, community)?, 1, "two links are still one member");
+    Ok(())
+}
+#[test]
+fn one_member_cannot_fill_a_chapter_and_a_ban_makes_room() -> R<()> {
+    let home = Home::new("room")?;
+    let here = home.community("One")?;
+    let talk = Folder::managed(&home.0, here)?;
+    let keys: Vec<_> = (1..=17).map(|n| SecretKey::from_bytes([[n; 32]; 2])).collect();
+    let mut kept = talk.kept()?;
+    let (message, _) = says(here, &keys[0], b"one", 1)?;
+    // Sixteen of them, and everything each can say here.
+    for (n, key) in (0u64..).zip(&keys[..16]) {
+        for number in 1..=256 {
+            let id = Print::of(&[n, number].map(u64::to_le_bytes).concat());
+            let m = Message { id, by: key.public(), number, ..message };
+            if number == 256 || n == 0 {
+                kept.admits(&m, here)?;
+            }
+            kept.add(m, PathBuf::new());
+        }
+        let more = Message { id: Print::of(b"more"), by: key.public(), number: 257, ..message };
+        assert!(kept.admits(&more, here).is_err(), "nobody gets more than their share");
+        assert!(kept.admits(&Message { release: Print::of(b"two"), ..more }, here).is_ok(), "the next chapter is open");
+    }
+    let last = Message { id: Print::of(b"last"), by: keys[16].public(), ..message };
+    assert!(kept.admits(&last, here).is_err(), "the chapter is full");
+    talk.ban(keys[0].public())?;
+    let mut after = talk.kept()?;
+    kept.all().for_each(|(m, at)| after.add(*m, at.clone()));
+    assert!(after.admits(&last, here).is_ok(), "a ban makes room");
+    assert_eq!(after.all().filter(|(m, _)| !after.counts(m)).count(), 256);
+    Ok(())
+}
+#[test]
+fn a_vote_or_a_retraction_needs_its_comment_and_counts_once() -> R<()> {
+    let home = Home::new("answers")?;
+    let here = home.community("One")?;
+    let talk = Folder::managed(&home.0, here)?;
+    let (ben, cat) = (SecretKey::from_bytes([[7; 32]; 2]), SecretKey::from_bytes([[8; 32]; 2]));
+    let fits = |m: &Message| -> R<bool> { Ok(talk.kept()?.admits(m, here).is_ok()) };
+    let (said, raw) = says(here, &ben, b"one", 1)?;
+    let (back, back_raw) = does(&said, here, &ben, 2, "retract")?;
+    let (vote, vote_raw) = does(&said, here, &cat, 1, "vote")?;
+    assert!(!fits(&back)? && !fits(&vote)?, "there's nothing to answer yet");
+    talk.store(&said, &raw)?;
+    assert!(fits(&back)? && fits(&vote)?, "right after its comment it's fine");
+    assert!(!fits(&does(&said, here, &cat, 2, "retract")?.0)?, "only its writer takes it back");
+    talk.store(&vote, &vote_raw)?;
+    assert!(!fits(&does(&said, here, &cat, 9, "vote")?.0)?, "one vote each");
+    assert!(!fits(&does(&vote, here, &cat, 3, "retract")?.0)?, "a vote isn't a comment");
+    talk.store(&back, &back_raw)?;
+    assert!(!fits(&does(&said, here, &ben, 9, "retract")?.0)?, "once is enough");
+    // What's written down about them says the same as the messages do, and a damaged line is only read again.
+    let list = dir(&home.0, here).join("talk/kept.txt");
+    let all = |talk: &Folder| -> R<Vec<_>> {
+        Ok(talk.kept()?.all().map(|(m, _)| (m.id, m.by, m.number, m.retracts, m.answers, m.release)).collect())
+    };
+    let before = all(&talk)?;
+    std::fs::write(&list, "half a li")?;
+    assert!(before.len() == 3 && all(&talk)? == before && all(&talk)? == before);
     Ok(())
 }
 #[test]

@@ -10,7 +10,7 @@ use crate::{
 };
 use ferry_core::{Print, http::Caller, name};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 /// How long somebody waits for a link to answer.
 const LINK: Duration = Duration::from_secs(20);
@@ -137,6 +137,7 @@ fn communities(a: &Asked) -> R<Answer> {
             "ended" => "ended",
             "away" => "their Ferry is away",
             "never" => "not reached yet",
+            "partly" => "joined, and not everything is here yet",
             _ if own => "yours",
             _ => "joined",
         };
@@ -229,7 +230,10 @@ fn join(a: &Asked) -> R<Answer> {
 }
 fn list(a: &Asked) -> R<Answer> {
     let (community, row) = mine(a)?;
-    let all = members::of(a.home, community)?;
+    let mut all = members::of(a.home, community)?;
+    // Another link for the same member is still one member.
+    let mut seen = BTreeSet::new();
+    all.retain(|row| row["by"].is_null() || seen.insert((word(row, "name").to_string(), word(row, "by").to_string())));
     let one = |row: &Value| json!({ "name": row["name"], "joined": row["by"].is_string(), "made": row["made"], "by": row["by"] });
     let line = |row: &Value| {
         format!("{}, {}", word(row, "name"), if row["by"].is_string() { "joined" } else { "hasn't used the link yet" })
@@ -243,12 +247,12 @@ fn list(a: &Asked) -> R<Answer> {
 fn remove(a: &Asked) -> R<Answer> {
     let (community, _) = mine(a)?;
     let who = name::clean(a.text("name").unwrap_or(""));
-    // The way in goes first, so nothing more arrives while the rest is written down.
-    let writers = members::end(a.home, community, &who)?;
     let talk = Folder::managed(a.home, community)?;
-    for by in &writers {
-        talk.ban(*by).map_err(|e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}"))?;
-    }
+    // The way in goes first, so nothing more arrives while the rest is written down.
+    let writers = members::remove(a.home, community, &who, |by| {
+        let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
+        Ok(talk.ban(by).map_err(but)?)
+    })?;
     let data = json!({ "removed": who, "by": writers.first().map(ToString::to_string) });
     Ok(Answer::new(data, format!("{who} can't come in any more, and what they said is hidden")))
 }
@@ -291,6 +295,7 @@ fn sync(a: &Asked) -> R<Answer> {
         let (state, went) = went.map_or(("away", Default::default()), |went| (state(&row), went));
         let how = match state {
             "ok" => format!("{} sent, {} new", went.sent, went.got),
+            "partly" => format!("{} sent, {} new, and the rest comes next time", went.sent, went.got),
             "ended" => "this has ended".into(),
             _ => "their Ferry is away. What you said is sent once it's back".into(),
         };

@@ -38,8 +38,11 @@ fn a_full_thread_still_accepts_a_signed_retraction() -> R<()> {
     let p = post(42);
     let id = p.id()?;
     fs::write(f.dir.join(format!("{release}-{id}.comment")), list::seal(&p, &key)?)?;
-    assert!(t.write(false, |_| Ok(()), |_, _| Ok(post(4097))).is_err());
+    let h = History::read(&f)?;
+    assert!(t.write(&h, &f, false, |_| Ok(()), |_, _| Ok(post(4097))).is_err());
     t.write(
+        &h,
+        &f,
         true,
         |_| Ok(()),
         |by, number| Ok(Response { by, number, to: f.group, about: release, comment: id, action: "retract".into() }),

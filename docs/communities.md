@@ -34,7 +34,7 @@ ferry community-sync Books
 
 `community-look` says what the link is for without using it. `comment`, `comments`, `respond`, `replies`, `rules` and `moderate` leave out the folder, because Ferry looks after the files. Use `all` instead of a release to read every chapter’s comments. Each one comes with the series and chapter its writer’s Ferry called it, because you may have another copy. Nobody signs those words, so treat them as a hint.
 
-**When the host is away.** Write as usual. Your comment is kept and sent once their Ferry is back, and `ferry communities Books` says how many are waiting. While your shelf is open, Ferry tries about once a minute. `community-sync` tries now. One host that’s away never holds up another community. If the host’s address changes, ask for a new link. You stay the same writer.
+**When the host is away.** Write as usual. Your comment is kept and sent once their Ferry is back, and `ferry communities Books` says how many are waiting. While your shelf is open, Ferry tries about once a minute. `community-sync` tries now. One host that’s away never holds up another community. If a lot is waiting, or a line breaks, `community-sync` says the community is `partly` done, and the next sync carries on from there. If the host’s address changes, ask for a new link. The host runs `community-invite` again with the same name, and you stay the same member. An earlier link for that name stops working if nobody has used it.
 
 **What the host sees.** Everything. They see every comment, who wrote it, who voted, your address, and the series and chapter you named. It’s private from people outside, and it isn’t secret from the host. Other members’ Ferries get every comment too, including hidden ones and ones waiting for review. Ferry doesn’t show those, but somebody could open the files.
 
@@ -42,7 +42,7 @@ ferry community-sync Books
 
 **Leaving and ending.** `community-leave` takes a community off your list. What you sent stays there, and anything still waiting is only sent if you come back. The same link lets you back in until the host ends it. `community-end` ends every invitation and deletes nothing. If somebody stole your key and you restore it with `--stolen`, every community invitation ends along with the others.
 
-**Limits.** Each member can send 4,096 comments and votes, and a community holds 12,288. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
+**Limits.** Each member can send 256 comments and votes in one chapter and 4,096 in all. A chapter takes 4,096 and a community holds 12,288. The host’s own only count towards those last two. You can vote for a comment once. What somebody said stops counting once they’re removed, so that makes room. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
 
 ## Try a discussion in a folder of your own
 

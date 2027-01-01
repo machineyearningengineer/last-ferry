@@ -453,9 +453,9 @@ Whoever starts a community keeps its messages, and members swap with that ferry 
 |---|---|
 | `GET /talk` with a new link | `{"community", "name", "about", "proof"}`. `proof` is a signed `line` list for this line, by the community’s key. So nobody can say they keep a community they don’t |
 | `PUT /talk` | A `line` list signed by the writer’s key. `{"in": true}`, or `{"in": false, "no": "used"}` or `"removed"`. The first writer to do this is the only one the link is for. Each new line needs it again |
-| `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids |
+| `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids, with comments before what answers them. Nothing from a banned writer is listed, except to that writer |
 | `GET /talk/ID` | One message or decision |
-| `PUT /talk/ID` | One comment or response. `{"kept": true}` or `{"kept": false}` |
+| `PUT /talk/ID` | One comment or response. `{"kept": true}` or `{"kept": false}`. A vote or a retraction is only kept once, and only if its comment is here |
 
 Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends, `/talk` says `{"ended": true}`.
 

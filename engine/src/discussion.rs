@@ -1,6 +1,7 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
 mod govern;
 mod inbox;
+mod kept;
 pub(crate) mod managed;
 use crate::{
     R,
@@ -209,6 +210,8 @@ impl Thread {
     }
     fn write<L: List>(
         &self,
+        h: &History,
+        f: &Folder,
         retract: bool,
         before: impl FnOnce(Print) -> R<()>,
         make: impl FnOnce(PublicKey, u64) -> R<L>,
@@ -217,10 +220,15 @@ impl Thread {
             return Err("Too many files for this chapter. Check for duplicate or damaged copies".into());
         }
         // One vote per writer and post. A retraction never competes for the final place.
-        if !retract && self.posts.len() + self.votes.len() >= ADMISSION {
+        let writers = || self.posts.values().map(|post| post.by).chain(self.votes.iter().map(|(_, by)| *by));
+        if !retract && writers().filter(|by| !h.policy.banned(*by)).count() >= ADMISSION {
             return Err("This chapter has reached its 4,096 message limit".into());
         }
         let key = disk::key(&self.identity)?;
+        // Their Ferry would turn it away, so say it now.
+        if !retract && f.joined() && writers().filter(|by| *by == key.public()).count() >= kept::SHARE {
+            return Err("You've said as much as one member can in this chapter".into());
+        }
         let _lock = disk::turn(&self.identity, "sequence")?;
         let counter = self.identity.join("number");
         let last = if counter.try_exists()? { fs::read_to_string(&counter)?.parse::<u64>()? } else { 0 };
@@ -243,7 +251,8 @@ fn beside(a: &Asked, f: &Folder, release: Print, id: Print) -> R<()> {
         return Ok(());
     }
     if let Some(work) = a.shelf()?.work_of(&release)? {
-        f.note(release, id, &json!({ "series": work.series.as_ref().unwrap_or(&work.title), "label": work.label }))?;
+        let (series, label) = (work.series.as_ref().unwrap_or(&work.title), &work.label);
+        f.note(release, id, &json!({ "series": community::called(series), "label": community::called(label) }))?;
     }
     f.waits(id, f.joined())
 }
@@ -276,6 +285,8 @@ fn comment(a: &Asked) -> R<Answer> {
         return Err("There's no such page".into());
     }
     t.write(
+        &h,
+        &f,
         false,
         |id| beside(a, &f, t.release, id),
         |by, number| {
@@ -310,6 +321,8 @@ fn respond(a: &Asked) -> R<Answer> {
     let post = t.post(&comment)?;
     let action = a.text("action").unwrap_or_default().to_owned();
     t.write(
+        &h,
+        &f,
         action == "retract",
         |id| beside(a, &f, t.release, id),
         |by, number| {

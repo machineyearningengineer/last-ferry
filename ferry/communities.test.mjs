@@ -32,8 +32,10 @@ const share = (who, port = "0", ...more) => new Promise((ok, no) => {
 const jpg = readFileSync(new URL("./page.jpg", import.meta.url))
 for (const who of ["ann", "ben", "cat", "dan"]) mkdirSync(`${tmp}/${who}`)
 writeFileSync(`${tmp}/ann/Night Garden - Chapter 1.cbz`, zip([["1.jpg", jpg], ["2.jpg", jpg]]))
+// As long as a file name can be. Written down, each of these letters takes six bytes.
+writeFileSync(`${tmp}/ann/Long${"\u0001".repeat(100)}${"word ".repeat(20)}.cbz`, zip([["1.jpg", jpg]]))
 await run("ann", "look")
-const release = (await run("ann", "shelf")).works[0].release
+const works = (await run("ann", "shelf")).works, long = works.find(w => w.title.startsWith("Long"))?.release, release = works.find(w => w.release !== long).release
 
 let ann = await share("ann"); const port = ann.port, at = `127.0.0.1:${port}`
 const made = await run("ann", "community", "Night Garden", "--about", "Night Garden"), key = made.community
@@ -101,6 +103,17 @@ T("a reply reaches whoever it's for", (await replies())?.[0]?.id === answer.id, 
 await run("ann", "moderate", key, "hide", answer.id, "--release", release); await sync("ben")
 T("what the host hides is hidden for everybody", (await replies()).length === 0 && !(await comments("ben")).comments.some(c => c.id === answer.id))
 
+// Titles nobody expected, and words beside a message that something else has damaged.
+const wordy = await run("ann", "comment", key, long, "Ann", "A very long title"); let got = await sync("ben")
+T("a very long title stops nothing", long && wordy.id && got.state === "ok" && (await run("ben", "comments", key, long, "--reveal")).comments?.some(c => c.id === wordy.id && Buffer.byteLength(c.series) <= 120), got)
+const beside = (who, id, about = release) => `${tmp}/${who}-data/communities/${sha(key)}/talk/${about}-${id}.about`, huge = JSON.stringify({ series: "x".repeat(50_000), label: "1" })
+const odd = await run("ann", "comment", key, release, "Ann", "Beside something huge"); writeFileSync(beside("ann", odd.id), huge)
+const even = await run("ann", "comment", key, release, "Ann", "After it"); got = await sync("ben")
+T("nor does one message that's too big here", (await comments("ben")).comments.filter(c => [odd.id, even.id].includes(c.id)).length === 2, got)
+const mineOdd = await run("ben", "comment", key, release, "", "Mine is too big"); writeFileSync(beside("ben", mineOdd.id), huge)
+const mineEven = await run("ben", "comment", key, release, "", "Mine after it"); got = await sync("ben")
+T("nor there", (await comments("ann")).comments.filter(c => [mineOdd.id, mineEven.id].includes(c.id)).length === 2, got)
+
 // A second person with Ben's link.
 const used = await run("cat", "community-join", ben, "Cat")
 T("a used link from somebody else is refused", /used this link/.test(used.error), used)
@@ -149,6 +162,15 @@ const send = async (l, [id, raw]) => { const said = await l.ask(`/talk/${id}`, "
 const l = await sit(eve, evil), good = write(evil)
 T("she can say something", await send(l, good) === true)
 T("sending it again changes nothing", await send(l, good) === true)
+const respond = (comment, action) => { const it = { by: evil.id, to: key, number: ++number, about: release, comment, action }; return [sha(JSON.stringify(it)), Buffer.from(`{}\n${seal(evil, { kind: "response", ...it })}`)] }
+T("a vote counts", await send(l, respond(annsPost.id, "vote")) === true)
+T("a second vote on the same comment isn't kept", await send(l, respond(annsPost.id, "vote")) === false)
+T("nor a vote on nothing", await send(l, respond("ab".repeat(32), "vote")) === false)
+T("nor taking back what was never said", await send(l, respond("ab".repeat(32), "retract")) === false)
+T("nor what somebody else said", await send(l, respond(annsPost.id, "retract")) === false)
+{ const slip = write(evil, { say: "A slip" }); await send(l, slip)
+  T("taking back a comment works right after it", await send(l, respond(slip[0], "retract")) === true)
+  T("once is enough", await send(l, respond(slip[0], "retract")) === false) }
 const talk = `${tmp}/ann-data/communities/${sha(key)}/talk`, count = () => readdirSync(talk).filter(n => n.endsWith(".comment")).length, before = count()
 T("but not as somebody else", await send(l, write(other)) === false)
 T("nor for another community", await send(l, write(evil, {}, other.id)) === false)
@@ -160,6 +182,11 @@ T("none of it was kept", count() === before && !readdirSync(talk).some(n => n.in
 { const big = await sit(eve, evil), said = await big.ask(`/talk/${"ab".repeat(32)}`, "PUT", undefined, 60_000)
   T("something too big is refused before it's read", no(said), said.slice(0, 40)); T("and that line is over", /^(closed)?$/.test(await big.ask("/talk"))); big.end() }
 T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "E ve" && c.series === "Night Garden" && !c.mine })())
+
+{ const chapter = sha("another chapter"), kept = []
+  for (let n = 0; n < 257; n++) kept.push(await send(l, write(evil, { about: chapter })))
+  T("one member can't fill a chapter", kept.slice(0, 256).every(k => k === true) && kept[256] === false, kept.lastIndexOf(true))
+  T("and still has room in the next one", await send(l, write(evil, { about: sha("the next chapter") })) === true) }
 
 // Removing her while she's on the line.
 T("her line is open", (await l.ask(`/talk/${ids[0]}`)).startsWith("HTTP/1.1 200") || (await l.ask("/talk")).startsWith("HTTP/1.1 200"))
@@ -199,16 +226,34 @@ T("once you've left, it's gone from your list", (await run("ben", "communities")
 const back = await run("ben", "community-join", ben, "Ben B")
 T("the same link lets you back in", back.community === key && (await comments("ben")).comments.some(c => c.id === late.id && c.mine && c.sent), back)
 
+// The host's address changed, so Ben asks for another link, as the guide says.
+const moved = await run("ann", "community-invite", key, "Ben", "--at", at)
+T("somebody who joined can have another link", moved.link && moved.link !== ben, moved)
+const unused = await run("ann", "community-invite", key, "Ben", "--at", at)
+T("another one replaces the one they never used", unused.link && /ended/.test((await run("cat", "community-look", moved.link ?? "")).error), unused)
+const same = await run("ben", "community-join", unused.link ?? "", "Ben B"), bensRows = (await run("ann", "community-members", key)).members.filter(m => m.name === "Ben")
+T("they're the same member after it", same.community === key && bensRows.length === 1 && bensRows[0].joined && (await comments("ben")).comments.some(c => c.id === late.id && c.mine), [same, bensRows])
+
 // Dan's line breaks after the host has let them in and before they hear so.
-{ const list = `${tmp}/dan-data/communities.json`, ends = []; let cut = true
-  const pass = createServer(a => { const b = connect(port, "127.0.0.1"); ends.push(a, b); for (const s of [a, b]) { s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy() }) }
-    a.pipe(b); b.on("data", d => cut && existsSync(list) ? b.destroy() : a.write(d)) })
+{ const list = `${tmp}/dan-data/communities.json`, ends = []; let cut = true, after = Infinity, lines = Infinity
+  const pass = createServer(a => { if (lines-- <= 0) return a.destroy(); let bytes = 0; const b = connect(port, "127.0.0.1"); ends.push(a, b); for (const s of [a, b]) { s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy() }) }
+    a.pipe(b); b.on("data", d => cut && existsSync(list) || (bytes += d.length) > after ? b.destroy() : a.write(d)) })
   await new Promise(ok => pass.listen(0, "127.0.0.1", ok)); stops.push(() => pass.close())
   const link = (await run("ann", "community-invite", key, "Dot", "--at", `127.0.0.1:${pass.address().port}`)).link, broke = await run("dan", "community-join", link, "Dot")
   const seated = (await run("ann", "community-members", key)).members.find(m => m.name === "Dot")
   T("a join can break halfway", broke.error && seated.joined && (await run("dan", "communities")).communities[0]?.state === "never", [broke, seated])
-  cut = false; const after = await run("dan", "community-join", link, "Dot")
-  T("and the same link carries on", after.community === key && (await run("dan", "communities")).communities[0].state === "ok", after)
+  cut = false; const joined = await run("dan", "community-join", link, "Dot")
+  T("and the same link carries on", joined.community === key && (await run("dan", "communities")).communities[0].state === "ok", joined)
+  // A backlog that never gets through, on a line that breaks and then can't be reached.
+  for (let n = 0; n < 12; n++) await run("ann", "comment", key, release, "Ann", `Backlog ${n} ${"x".repeat(1500)}`)
+  const mine = await run("dan", "comment", key, release, "", "Dot's own words"); after = 60_000; lines = 1
+  const broken = await sync("dan"), reached = (await comments("ann")).comments.some(c => c.id === mine.id)
+  T("a backlog never holds up what you said", reached && broken.sent === 1, broken)
+  T("and it says it isn't finished", broken.state === "partly" && (await run("dan", "communities")).communities[0].state === "partly", broken)
+  lines = Infinity; const on = await sync("dan")
+  T("a line that breaks is opened again for the rest", on.got > 0 && on.state === "partly", on)
+  after = Infinity; const all = await sync("dan"), seen = (await comments("dan")).comments
+  T("until everything is here", all.state === "ok" && seen.filter(c => /^Backlog/.test(c.say)).length === 12 && seen.every(c => c.sent), all)
   const wrong = await run("dan", "community-join", ben, "Dot")
   T("somebody else's link never costs you your own", /used/.test(wrong.error) && (await sync("dan")).state === "ok", wrong)
   for (const s of ends) s.destroy(); pass.close() }

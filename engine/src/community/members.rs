@@ -64,14 +64,22 @@ pub(crate) fn end_all(home: &Path) -> R<bool> {
 pub(super) fn one(home: &Path, way: Print) -> R<Option<Value>> {
     Ok(rows(home)?.into_iter().find(|row| print(row) == Some(way)))
 }
+/// Does something while an invitation still works. Nobody can end it until that's done, so it has to be quick.
+pub(super) fn during<T>(home: &Path, way: Print, how: impl FnOnce(&Value) -> R<T>) -> R<Option<T>> {
+    let _turn = disk::turn(home, FILE)?;
+    rows(home)?.iter().find(|row| print(row) == Some(way) && live(row)).map(how).transpose()
+}
 /// Changes one invitation, if it still works.
 pub(super) fn with<T>(home: &Path, way: Print, how: impl FnOnce(&mut Value) -> R<T>) -> R<Option<T>> {
     change(home, |all| all.iter_mut().find(|row| print(row) == Some(way) && live(row)).map(how).transpose())
 }
 pub(super) fn add(home: &Path, community: PublicKey, name: &str, way: Print) -> R<()> {
     change(home, |all| {
-        let here = || all.iter().filter(|row| is(row, community) && live(row));
-        if here().any(|row| word(row, "name") == name) {
+        let theirs = |row: &Value| is(row, community) && live(row) && word(row, "name") == name;
+        if all.iter().any(|row| theirs(row) && row["by"].is_string()) {
+            // They've joined, so this is a new way in for them. One they never used is no good any more.
+            all.iter_mut().filter(|row| theirs(row) && row["by"].is_null()).for_each(|row| row["ended"] = json!(true));
+        } else if all.iter().any(theirs) {
             return Err(format!("{name} has a link already. Remove them first, and then you can make another").into());
         }
         if all.iter().filter(|row| live(row)).count() >= MOST {
@@ -106,6 +114,24 @@ pub(super) fn end(home: &Path, community: PublicKey, name: &str) -> R<Vec<Public
         }
         Ok(who)
     })
+}
+/// Ends what somebody uses, hides what they said, and ends it again. Until they're banned, another link they hold lets
+/// them back in.
+pub(super) fn remove(
+    home: &Path,
+    community: PublicKey,
+    name: &str,
+    hide: impl Fn(PublicKey) -> R<()>,
+) -> R<Vec<PublicKey>> {
+    let mut who = end(home, community, name)?;
+    who.iter().try_for_each(|by| hide(*by))?;
+    for by in end(home, community, name)? {
+        if !who.contains(&by) {
+            hide(by)?;
+            who.push(by);
+        }
+    }
+    Ok(who)
 }
 pub(super) fn end_every(home: &Path, community: PublicKey) -> R<()> {
     change(home, |all| {

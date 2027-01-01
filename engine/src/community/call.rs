@@ -53,7 +53,7 @@ impl Call {
     pub(super) fn open(to: &Place, most: Duration) -> R<Call> {
         let until = Instant::now() + most;
         let away = |e| format!("Couldn't reach the Ferry that keeps this community: {e}");
-        let (s, line) = dial(&to.host).and_then(|s| tls::call(Timed::new(s, QUIET)?)).map_err(away)?;
+        let (s, line) = dial(&to.host).and_then(|s| tls::call(Timed::new(s, QUIET.min(most))?)).map_err(away)?;
         let mut call = Call { s: Box::new(s), line, host: to.host.clone(), until };
         let proof = to.way.as_ref().ok_or("You need an invitation")?.prove(to.by, line)?;
         let raw = call.get(Thing::Line(Some(proof)), 32 << 10)?;

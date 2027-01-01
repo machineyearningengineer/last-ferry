@@ -1,12 +1,12 @@
 //! What a member hears from the Ferry that keeps their community. Everything they send is somebody else's word.
-use super::{find, is, key, members, word};
+use super::{dir, find, key, members};
 use crate::{
     R,
     discussion::{
         Folder,
         managed::{self, MOST, Message},
     },
-    tls,
+    disk, tls,
     way::Way,
 };
 use ferry_core::{
@@ -16,12 +16,9 @@ use ferry_core::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
-
-/// What one member gets to send in all. Taking something back is always allowed for everything they could have said.
-const EACH: u64 = 4096;
 
 /// Who a member showed they are on this line, and where the messages they were told about are.
 #[derive(Default)]
@@ -64,7 +61,11 @@ pub(crate) fn answer(
             json!({ "kept": kept }).to_string().into()
         }
         (Some(id), None, Some(_)) => match seat.files.get(&id) {
-            Some(path) => Folder::wrapped(path)?,
+            // One that can't be read never ends the line for the rest.
+            Some(path) => match Folder::wrapped(path) {
+                Ok(sent) => sent,
+                Err(_) => return Ok(None),
+            },
             None => return Ok(None),
         },
         (Some(_), _, None) => return Ok(None),
@@ -85,18 +86,28 @@ fn claim(
         return Ok(Some("used"));
     }
     let talk = Folder::managed(home, community)?;
-    let no = members::with(home, way.key(), |row| {
-        Ok(match key(row, "by") {
-            Some(by) if by != said.by => Some("used"),
-            Some(_) => None,
-            None if talk.banned(said.by)? => Some("removed"),
-            None => {
-                row["by"] = json!(said.by.to_string());
-                None
-            }
-        })
+    let by = members::one(home, way.key())?.and_then(|row| key(&row, "by"));
+    if by.is_none() && talk.banned(said.by)? {
+        return Ok(Some("removed"));
+    }
+    let sat = members::with(home, way.key(), |row| {
+        if key(row, "by").is_none() {
+            row["by"] = json!(said.by.to_string());
+        }
+        Ok(key(row, "by") == Some(said.by))
     })?;
-    let no = no.unwrap_or(Some("used"));
+    let no = if sat != Some(true) {
+        Some("used")
+    } else if by.is_none() && talk.banned(said.by)? {
+        // They were removed while they sat down.
+        members::with(home, way.key(), |row| {
+            row["ended"] = json!(true);
+            Ok(())
+        })?;
+        Some("removed")
+    } else {
+        None
+    };
     seat.by = no.is_none().then_some(said.by);
     Ok(no)
 }
@@ -120,16 +131,21 @@ fn about(
         "proof": String::from_utf8(talk.proof(line)?)?,
     });
     if by.is_some() {
-        let (decisions, messages) = (talk.decisions()?, talk.messages()?);
+        let (decisions, kept) = (talk.decisions()?, talk.kept()?);
+        // What somebody was banned for stays here. Their own is always listed, so their Ferry knows it arrived.
+        let some = kept.all().filter(|(m, _)| Some(m.by) == by || kept.counts(m));
+        // Comments first, so what answers one never comes before it.
+        let mut messages: Vec<_> = some.map(|(m, path)| (m.answers.is_some(), m.id, path.clone())).collect();
+        messages.sort();
         said["decisions"] = decisions.iter().map(|(id, _)| json!(id)).collect();
-        said["messages"] = messages.keys().map(|id| json!(id)).collect();
+        said["messages"] = messages.iter().map(|(_, id, _)| json!(id)).collect();
         said["members"] = json!(joined(home, community)?);
-        seat.files = decisions.into_iter().chain(messages).collect();
+        seat.files = decisions.into_iter().chain(messages.into_iter().map(|(_, id, path)| (id, path))).collect();
     }
     Ok(said)
 }
 pub(super) fn joined(home: &Path, community: PublicKey) -> R<usize> {
-    Ok(members::of(home, community)?.iter().filter(|row| is(row, community) && key(row, "by").is_some()).count())
+    Ok(members::of(home, community)?.iter().filter_map(|row| key(row, "by")).collect::<BTreeSet<_>>().len())
 }
 /// Keeps one message, if it's theirs, for this community, and called what it says.
 fn take(home: &Path, community: PublicKey, way: &Way, by: PublicKey, id: Print, sent: &[u8]) -> R<()> {
@@ -139,26 +155,23 @@ fn take(home: &Path, community: PublicKey, way: &Way, by: PublicKey, id: Print, 
         return Err("it's from somebody else".into());
     }
     let talk = Folder::managed(home, community)?;
-    // Under the same lock that ends an invitation, so nothing arrives once somebody has been removed.
-    let kept = members::with(home, way.key(), |row| {
-        if key(row, "by") != Some(by) {
-            return Err("the invitation is somebody else's".into());
-        }
-        if talk.messages()?.contains_key(&id) {
-            return Ok(());
-        }
-        let count = row["count"].as_u64().unwrap_or(0);
-        if count >= if message.retracts { 2 * EACH } else { EACH } {
-            return Err(format!("{} has sent as much as one member can", word(row, "name")).into());
-        }
-        if !message.retracts {
-            talk.hears(by)?;
-        }
-        talk.keep(&message, &hint, raw)?;
-        row["count"] = json!(count + 1);
-        Ok(())
+    // One message at a time here, so two can't both take the last place. Other communities don't wait for it.
+    let _turn = disk::turn(&dir(home, community), "keep")?;
+    let kept = talk.kept()?;
+    if kept.has(id) {
+        return Ok(());
+    }
+    if !message.retracts {
+        kept.hears(by)?;
+    }
+    kept.admits(&message, community)?;
+    talk.note(message.release, id, &hint)?;
+    // Under the lock that ends an invitation, so nothing arrives once somebody has been removed.
+    let stored = members::during(home, way.key(), |row| match key(row, "by") == Some(by) {
+        true => talk.store(&message, raw),
+        false => Err("the invitation is somebody else's".into()),
     })?;
-    kept.ok_or_else(|| "the invitation has ended".into())
+    stored.map(|_| ()).ok_or_else(|| "the invitation has ended".into())
 }
 
 impl Folder {
