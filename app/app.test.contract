@@ -746,9 +746,16 @@ test "a note you were writing is kept when the chapter changes":
   tap "reader-write"
   clock data
   type "desk-note" "Come back"
+  // A link can come while you write, and it's the only thing that changes the chapter then.
+  type "app" "/join?link=ferry%3Akey%2Frelease%3Fpage%3Dprint"
+  clock settle
+  clock data
+  clock +10
+  clock settle
+  answer call "openComic" with {"release":"s1","page":1}
   // This only passes if the note is sent, and sent again.
   fail call "jot" as unavailable times 1
-  tap "next"
+  tap "copy-go"
   clock data
   expect tree missing "desk"
   expect state desk_tries == 3

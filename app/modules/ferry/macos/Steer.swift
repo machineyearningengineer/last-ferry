@@ -57,7 +57,8 @@ import ExactAppModules
     return go(event.modifierFlags.contains(.shift) ? "back" : "next")
   }
 
-  /// Down from what you typed goes to what it found, and so does Return in a search. Escape leaves a search with nothing in it.
+  /// Down from what you typed goes to what it found, and so does Return in a search. Escape leaves what you're typing in, and the
+  /// next one goes on from there, so a search keeps its words until then. In a sheet it closes the sheet.
   private func typed(_ event: NSEvent) -> Bool {
     guard let window, (event.window ?? window) === window else { return false }
     // A slider would keep up and down to itself, and there'd be no way off it.
@@ -69,7 +70,7 @@ import ExactAppModules
     switch event.specialKey {
     case .downArrow: return go("into")
     case .carriageReturn, .enter: return search && !words.string.isEmpty && go("into")
-    case _ where event.keyCode == 53 && search && words.string.isEmpty: return window.makeFirstResponder(root(window))
+    case _ where event.keyCode == 53 && window.sheetParent == nil: return window.makeFirstResponder(root(window))
     default: return false
     }
   }

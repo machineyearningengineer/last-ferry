@@ -319,20 +319,23 @@ members App:
       previous(0)
     else:
       previous(5000)
+  // A turn still on its way when you go back doesn't open another chapter in place of the one that's closing.
   action next:
-    match it.after:
-      some(e):
-        fresh(0)
-        nav = replace(reading, path("read", e.release ?? ""))
-      none:
-        bars = true
+    if !put_away:
+      match it.after:
+        some(e):
+          fresh(0)
+          nav = replace(reading, path("read", e.release ?? ""))
+        none:
+          bars = true
   action previous(from: number):
-    match it.before:
-      some(e):
-        fresh(from)
-        nav = replace(reading, path("read", e.release ?? ""))
-      none:
-        bars = true
+    if !put_away:
+      match it.before:
+        some(e):
+          fresh(from)
+          nav = replace(reading, path("read", e.release ?? ""))
+        none:
+          bars = true
   // Copy only the signed name. Sharing the picture itself stays on the long press.
   state linking_for = ""
   state linking_opening = 0
@@ -605,6 +608,24 @@ component Ahead:
         text("This version can’t open this yet", class=Small, color=look.pale, text-align="center", padding=12)
 
 // They float over the page, so showing them never moves it. On an open screen they keep to one side of the crease.
+keyframes waitIn:
+  from opacity=0
+  to opacity=1
+
+// The way back while a chapter is still coming, in the place it has once you're reading. Most chapters are here before it shows.
+component Waiting:
+  props:
+    top: number
+    left: number
+    back: action
+  inject:
+    mac: bool
+    berth: number
+    reduced: bool
+  view:
+    row(padding=`${top + (mac ? 2 : 8)}px 0 0 ${left + 12 + max(0, berth - 12)}px`, animation=(reduced ? "none" : "waitIn 240ms cubic-bezier(0.2, 0.7, 0.1, 1) 500ms both"), testId="waiting"):
+      Round(icon="icon.back", says="Back", press=back, off=false, id="wait-back")
+
 component Bars:
   props:
     hint: string

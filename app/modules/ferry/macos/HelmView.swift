@@ -67,7 +67,12 @@ final class HelmView: NSView {
     helm.release()
   }
 
-  override func isAccessibilityEnabled() -> Bool { helm.works }
+  /// Exact stops clicks getting here while a menu is open, and doesn't say so. VoiceOver has to be stopped as well.
+  private var behind: Bool {
+    guard let holder = superview, let outer = holder.superview else { return false }
+    return holder.hitTest(holder.convert(CGPoint(x: frame.midX, y: frame.midY), to: outer)) == nil
+  }
+  override func isAccessibilityEnabled() -> Bool { helm.works && !behind }
   override func accessibilityValue() -> Any? { NSNumber(value: helm.stop) }
   override func setAccessibilityValue(_ value: Any?) {
     if let page = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init), page.isFinite, abs(page) < 1e6 { helm.jump(to: Int(page.rounded())) }

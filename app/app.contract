@@ -16,7 +16,7 @@ use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.co
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
 use timing from "./look/motion.contract"
-use Bars, ChapterMenu, PageEntry, Reader, asksFirst from "./screens/reader.contract"
+use Bars, ChapterMenu, PageEntry, Reader, Waiting, asksFirst from "./screens/reader.contract"
 use Feedback, Privacy from "./screens/feedback.contract"
 use has_star from "./screens/keep.contract"
 use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
@@ -2151,8 +2151,9 @@ component App:
       putDown()
   // The page that’s being put away. An answer that comes late must not close whatever is there by then.
   state putting = ""
+  derive put_away = putting != "" && putting == active_screen
   action putDown:
-    if putting != "" && putting == active_screen:
+    if put_away:
       leave()
     putting = ""
   // The one thing the next step out closes. Escape and Back both go by it. Back leaves what you typed, and the other side.
@@ -2182,7 +2183,7 @@ component App:
     elif from == "page":
       leavePage()
   action leavePage:
-    if top(nav).name == "read" && ((opens && in_hand != "" && !pane_open) || hugging) && putting != active_screen:
+    if top(nav).name == "read" && ((opens && in_hand != "" && !pane_open) || hugging) && !put_away:
       offerSeen()
       // The window is the shelf’s own again before the shelf is, whether or not there’s a book to close. Going back a second time
       // doesn’t wait for either.
@@ -2740,7 +2741,8 @@ component App:
                 Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=next)
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
-                if bars && !tuning:
+                // While you write on a page, the controls of the page behind are gone, not just covered.
+                if bars && !tuning && desk == 0:
                   Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, absent=absent, screen_left=screen.safeAreaLeft, link_note=reader_link_note, it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, back=back, contents=toContents, options=showHow, bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, rested=(rested_on == peeked), spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow)
                 else:
                   // The thinnest sign of how far you are, for when everything else is out of the way.
@@ -2754,6 +2756,8 @@ component App:
                       text("Retry", class=Strong, color=look.pale)
                   button(press=dismissProblem, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Dismiss", testId="reader-dismiss"):
                     Drawn(name="icon.close", size=20, color=look.pale)
+            else:
+              Waiting(top=(mac ? 0 : screen.safeAreaTop), left=screen.safeAreaLeft, back=back)
             if desk > 0 && ready:
               WritingDesk(source=`${at}/f/${first(it.all.filter(p => p.at == desk).map(p => p.print)) ?? ""}`, page=desk, marks=kept_raw, tool=desk_tool, chosen=desk_on, quote=desk_quote, note=desk_note, again=desk_again, wrong=desk_wrong, stuck=desk_stuck, undo=(!desk_made.isEmpty()), top=(mac ? 0 : screen.safeAreaTop), bottom=(screen.keyboardHeight > 0 ? 0 : screen.safeAreaBottom), pick=pickTool, lit=litIt, drew=drewIt, chose=choseIt, typed=typeNote, take_back=takeBack, remove=removeIt, done=closeDesk, drop=shutDesk)
             // Reach for the top of the window and the controls come back.
@@ -2761,11 +2765,11 @@ component App:
               column(position="absolute", left=0, right=0, top=0, height=28, hover=reachTop, aria-hidden=true, testId="reach-top")
       // What just happened, over the page it happened on. There's one at a time.
       if change_wrong != "" && change_screen == `${top(below).id}` && top(below).name != "read" && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=change_wrong, wrong=true, undo=(undo_stuck && top(below).name != "there"), press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, id="change-error")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=change_wrong, wrong=true, undo=(undo_stuck && top(below).name != "there"), press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, behind=(front == "menu"), id="change-error")
       elif import_wrong != "" && top(below).name == "home" && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, undo=false, press=clearImport, stays=true, hide=clearImport, over=waitUndo, id="import-error")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, undo=false, press=clearImport, stays=true, hide=clearImport, over=waitUndo, behind=(front == "menu"), id="import-error")
       elif undoable != "" && ["home", "series"].includes(top(below).name) && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, undo=true, press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, id="undo-bar")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, undo=true, press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, behind=(front == "menu"), id="undo-bar")
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))

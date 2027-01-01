@@ -1,0 +1,30 @@
+# Presses things at random in the real Mac app each night, and fails if anything you can see can't be pressed or Esc can't get you
+# home. Building the app means building Exact, and that needs an Apple-chip Mac, so it's kept off every other pull request.
+# The same seeds walk the same way each time. python3 app/tests/walk.py app/.exact/build/macos/Ferry.app SEED walks one again.
+name: Walk
+on:
+  schedule: [{ cron: "0 1 * * *" }]
+  workflow_dispatch:
+  pull_request: { paths: [app/tests/Walk.m, app/tests/walk.py, .github/workflows/walk.yml] }
+permissions:
+  contents: read
+concurrency: { group: "walk-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { CARGO_INCREMENTAL: 0, EXACT: "${{ github.workspace }}/.exact-source" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: expo/exact, ref: 7eaf4ee91f96d12dd542bc40ff4677276d8444f6, path: .exact-source, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: cargo build --release --locked -p ferry
+      - run: cargo build --release --locked -p exact
+        working-directory: .exact-source
+      - run: node app/build.mjs mac
+      - name: Walk a wide window, a narrower one and one as small as a phone
+        timeout-minutes: 8
+        run: python3 app/tests/walk.py app/.exact/build/macos/Ferry.app 0 1 2

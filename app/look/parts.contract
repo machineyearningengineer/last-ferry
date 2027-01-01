@@ -310,7 +310,8 @@ component BarSeek:
     row(width=232, flex-shrink=0, margin="0 0 0 8px", position="relative", align-items="center"):
       SeekLine(value=value, typed=typed, send=send, hint=hint, says=says, off=off, now=false, id=id)
       if value != "":
-        column(position="absolute", right=0, top=0):
+        // A Mac puts what comes later behind the field, where you couldn't see it or press it.
+        column(position="absolute", z-index=1, right=0, top=0):
           BarButton(id=`${id}-clear`, icon="icon.close", says="Empty it", open=false, off=off, press=clear)
 
 // One line to type in, as low as the buttons beside it.
