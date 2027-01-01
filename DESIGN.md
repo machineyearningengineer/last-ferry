@@ -271,6 +271,8 @@ Three things stay the same in every theme: what the marks mean, words you can re
 
 The shelf has four layouts: covers, a list, Flow and Spines. In Flow and Spines a series that isn’t all here fills from the bottom, like its cover does. A spine takes its colour from the cover, so it’s the one place a colour isn’t the theme’s, and its words are dark or light, whichever is easier to read. It’s thicker the more chapters there are, up to a point. When there are only a few and the window has room, they all stand taller, so a small shelf doesn’t look empty.
 
+When a theme’s `panel` is the same as its `bg`, a card has nothing to stand out with, so `edge(look)` draws a line round it.
+
 Piles come before the comics, in the same rows. Opening a pile replaces its stack with the name, controls and covers. Start in its own column when the controls fit. Otherwise use the next full row. The books after it move aside, and closing restores their order. Respect Reduce Motion. Whatever you’re about to drop on has a ring round it, and in an open pile a line shows where it goes. Everything you can drag, you can also do from a menu, and every drop has an Undo.
 
 The parts of your shelf are in one list: what you’re reading, what you haven’t started, what you’ve finished, what’s saved here, and your piles. On a Mac it sits beside the shelf, closed until you open it, and comes out by itself when you drag a comic to the edge. On a phone it’s a sheet. Each part is the same shelf with less on it, so nothing new has to be learned, and the order you pick holds everywhere.

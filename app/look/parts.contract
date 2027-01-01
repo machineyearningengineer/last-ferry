@@ -5,6 +5,9 @@ use drawing from "./drawings.contract"
 use because, trouble, way_out from "./trouble.contract"
 use Look, Name, Small, Strong, Title, Touch from "./style.contract"
 
+// A theme whose panel is its page has nothing to tell a card from the page, so the card has a line round it.
+fn edge(look: Look) -> number = look.panel == look.bg ? 2 : 0
+
 // A broad, rounded fold at the same weight as the route. Native menu symbols stretch in square boxes.
 fn chevron(up: bool) -> string = up ? "M2 10 Q1.4 9.2 2.3 8.5 L7.3 4.5 Q8 4 8.7 4.5 L13.7 8.5 Q14.6 9.2 14 10 Q13.4 10.8 12.5 10.1 L8 6.5 L3.5 10.1 Q2.6 10.8 2 10 Z" : "M2 6 Q1.4 6.8 2.3 7.5 L7.3 11.5 Q8 12 8.7 11.5 L13.7 7.5 Q14.6 6.8 14 6 Q13.4 5.2 12.5 5.9 L8 9.5 L3.5 5.9 Q2.6 5.2 2 6 Z"
 
@@ -317,7 +320,7 @@ component SeekLine:
   inject:
     look: Look
   view:
-    row(width="100%", height=36, box-sizing="border-box", position="relative", align-items="center", border-radius=look.pill_corner, background-color=look.panel, testId=`${id}-frame`):
+    row(width="100%", height=36, box-sizing="border-box", position="relative", align-items="center", border-width=edge(look), border-style="solid", border-color=look.rule, border-radius=look.pill_corner, background-color=look.panel, testId=`${id}-frame`):
       input(id=id, type="search", value=value, input=typed, submit=send, disabled=off, autofocus=now, enterkeyhint="search", autocapitalize="none", autocorrect="off", placeholder=hint, aria-label=says, appearance="none", class=Small, width="100%", height=36, box-sizing="border-box", padding="0 40px", border-radius=0, background-color="transparent", color=look.ink, testId=id)
       column(position="absolute", left=12, top=0, bottom=0, justify-content="center", pointer-events="none", aria-hidden=true):
         Drawn(name="icon.seek", size=20, color=look.sub)

@@ -1,5 +1,5 @@
 use Sharing, Series, aloud, leads, told_of, arriving, art, filled, online, partly, said, there, under, waits, where, job_of, Way from "./shapes.contract"
-use Cover, Hush, Lamp, Pill, Plain, Route, Cross from "../look/parts.contract"
+use Cover, Hush, Lamp, Pill, Plain, Route, Cross, edge from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Ring from "./piles.contract"
 
@@ -200,7 +200,7 @@ component Carry:
   view:
     match s.now:
       some(now):
-        row(border-radius=look.card_corner, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=16, background-color=look.panel, align-items="center", position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
+        row(border-radius=look.card_corner, border-width=edge(look), border-style="solid", border-color=look.rule, gap=16, width=width, flex-shrink=0, box-sizing="border-box", padding=16, background-color=look.panel, align-items="center", position="relative", dropAccept="x-exact/comic", drop=land(s.id), dragenter=enter(s.id), dragleave=leave(s.id)):
           if aim == s.id:
             Ring()
           link(id=`cover--1-${s.id}`, title=s.title, min-width=0, href=leads(s, ""), press=open(s), draggable=(!online(s) && !told_of(s)), dataTransfer=DataTransfer(text=s.title, type="x-exact/comic", data=` 0 ${s.id}`), dragstart=lift(s.id), dragend=settle, contextmenu=menu("", 1, s.id, s.title), text-decoration="none", width=cover, flex-shrink=0, testId=`series-${s.id}`, aria-label=`${s.title}, ${aloud(s)}`):
