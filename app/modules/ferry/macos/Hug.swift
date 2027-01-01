@@ -23,7 +23,7 @@ nonisolated struct Fit {
   static let shared = Hug()
   /// How dark it gets round the page, in a window and when it fills the screen.
   private static let soft: CGFloat = 0.35, deep: CGFloat = 0.92
-  private static let height = "reading-height"
+  private static let height = "reading-tall"
 
   private weak var window: NSWindow?
   private var shape: CGFloat = 0, full = false, name = ""
@@ -49,16 +49,21 @@ nonisolated struct Fit {
     shape = next
     if shelf == nil {
       guard let front else { return false }
-      // A book on its way off the shelf lands first. Then only what's round the page goes.
-      while Taken.flying { try? await Task.sleep(for: .milliseconds(16)) }
-      guard shape == next, shelf == nil else { return roomy }
+      // A book that's off the shelf and still shut waits while the window goes round it, and opens onto the page where it stays.
+      await Taken.hold()
+      guard shape == next, shelf == nil else {
+        await Taken.go()
+        return roomy
+      }
       guard !front.styleMask.contains(.fullScreen) else {
         wait(front)
+        await Taken.go()
         return false
       }
       begin(front)
     }
     await fit()
+    await Taken.go()
     return roomy
   }
   private func wait(_ front: NSWindow) {
@@ -136,7 +141,7 @@ nonisolated struct Fit {
   }
 
   private func fit() async {
-    guard let window, let shelf, shape > 0, !native else { return }
+    guard let window, shelf != nil, shape > 0, !native else { return }
     NSApp.presentationOptions = full && NSApp.isActive ? [.autoHideDock, .autoHideMenuBar] : []
     dim()
     guard let screen = window.screen ?? .main else { return }
@@ -145,7 +150,7 @@ nonisolated struct Fit {
       room = screen.frame
       room.size.height -= screen.safeAreaInsets.top
     }
-    let liked = UserDefaults.standard.double(forKey: Self.height), tall = full ? room.height : liked > 0 ? liked : shelf.height
+    let liked = UserDefaults.standard.double(forKey: Self.height), tall = full || liked <= 0 ? room.height : liked
     free()
     await move(window, to: Fit.frame(around: full ? room : window.frame, shape: shape, tall: tall, room: room, least: window.contentMinSize))
     // Pulled by a corner, it keeps its shape.
@@ -155,8 +160,10 @@ nonisolated struct Fit {
   /// Setting steps is how a window forgets the shape it had to keep.
   private func free() { window?.contentResizeIncrements = NSSize(width: 1, height: 1) }
   private func resized() {
-    guard !full, !native, let window else { return }
-    UserDefaults.standard.set(Double(window.frame.height), forKey: Self.height)
+    guard !full, !native, let window, let screen = window.screen else { return }
+    // Pulled right to the top and bottom, it's that on any screen.
+    let high = window.frame.height
+    UserDefaults.standard.set(high < screen.visibleFrame.height - 8 ? Double(high) : 0, forKey: Self.height)
   }
   private func move(_ window: NSWindow, to frame: CGRect) async {
     guard window.frame != frame else { return }

@@ -1,7 +1,10 @@
 import AppKit
 
 /// No book is on its way off a shelf here.
-enum Taken { static let flying = false }
+enum Taken {
+  static func hold() async {}
+  static func go() async {}
+}
 
 /// Where the window goes when it's just the page, and that the shelf gets its own back.
 @main @MainActor struct CheckHug {
@@ -34,16 +37,23 @@ enum Taken { static let flying = false }
     func kept() -> String { UserDefaults.standard.string(forKey: "NSWindow Frame \(name)") ?? "" }
 
     let hug = Hug.shared
+    UserDefaults.standard.removeObject(forKey: "reading-tall")
+    defer { UserDefaults.standard.removeObject(forKey: "reading-tall") }
+    let high = window.screen!.visibleFrame.height
     let roomy = await hug.hold(0.7, in: window)
     precondition(roomy, "the shelf has room for two")
     let page = window.frame
-    precondition(abs(page.width / page.height - 0.7) < 0.01 && page.height == was.height, "the page's shape, at your height: \(page)")
+    precondition(abs(page.width / page.height - 0.7) < 0.01 && page.height == high, "the page's shape, top to bottom: \(page)")
     precondition(window.contentAspectRatio != .zero && green.action != usual)
     precondition(window.frameAutosaveName == "" && kept().hasPrefix("60 90 1000 700 "), "what's remembered is the shelf's: \(kept())")
     _ = await hug.hold(0.71, in: window)
     precondition(window.frame == page, "a page that's a hair wider moves nothing")
     _ = await hug.hold(1.4, in: window)
     precondition(window.frame.width > page.width, "two pages are wider")
+    window.setFrame(CGRect(x: 60, y: 90, width: 910, height: 650), display: false)
+    NotificationCenter.default.post(name: NSWindow.didEndLiveResizeNotification, object: window)
+    _ = await hug.hold(0.8, in: window)
+    precondition(window.frame.size == CGSize(width: 520, height: 650), "pulled shorter, it stays that tall: \(window.frame)")
     _ = await hug.hold(0, in: window)
     precondition(window.frame == was, "the shelf has its place back: \(window.frame)")
     precondition(window.frameAutosaveName == name && green.action == usual && window.contentAspectRatio == .zero, "and nothing of the page's is left on it")

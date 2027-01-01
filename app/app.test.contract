@@ -2884,6 +2884,28 @@ test "a comic drawn as a strip isn't cut in two":
   expect tree missing "spaced"
   expect tree missing "breadth"
 
+test "a comic drawn as a strip has three widths, and can't be turned sideways":
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"s1","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":9000,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":9000,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"down","chosen":true,"start":1,"opening":null,"marks":[],"others":[],"before":null,"after":null,"missing":0,"elsewhere":null}
+  size 1000x700
+  clock data
+  tap "series-2"
+  clock settle
+  clock data
+  expect state share == 70
+  tap "key-closer"
+  expect state share == 100
+  tap "key-closer"
+  expect state share == 100
+  tap "key-further"
+  tap "key-further"
+  expect state share == 50
+  tap "key-zoom"
+  expect state share == 70
+  type "app" "/how"
+  clock settle
+  expect tree missing "way"
+  expect tree has "breadth-wide"
+
 test "a pile opens where it is on the shelf, and closes again":
   size 951x669
   clock data

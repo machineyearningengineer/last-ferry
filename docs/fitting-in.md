@@ -205,7 +205,7 @@ The same local operation is available to a person on the command line. Start wit
 
 In **From a server**, open a series and press **Read**, or choose a chapter. Choose **Continue streaming** to request the first image, or go back without requesting it. Ferry asks once for each server while the app is open. The book opens in the reader you use for your shelf, and fetches a few pages ahead of you. A slow page holds up nothing else, and one that fails is asked for again by itself. Moving the slider shows a page number. Let go to fetch that page.
 
-The catalogue doesn’t say which way a book reads. If its first page is at least twice as tall as it’s wide, it opens as one long strip, and otherwise left to right. Change it under **AA**. Your choice stays with that series on that server. **Next chapter** follows the order the server lists them in.
+The catalogue doesn’t say which way a book reads. If its first page is at least twice as tall as it’s wide, it opens as one long strip, and otherwise left to right. Change it under **AA**. Your choice stays with that series on that server, but pages that turn out to be strips always scroll. **Next chapter** follows the order the server lists them in.
 
 Ferry keeps your page and bookmarks for these books [on this device](privacy.md#whats-written-down). A series you’ve started is on your shelf too, marked **Online**. Pages you star there aren’t in **Starred**, you can’t write notes on them, and nothing about them reaches your other devices. Download the chapter for those, or to read offline.
 
