@@ -333,6 +333,7 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     checkBlank()
     let stage = checkReader()
     checkPairs()
+    await checkPanels()
     precondition(URLProtocol.registerClass(TrimProbe.self))
     defer { URLProtocol.unregisterClass(TrimProbe.self) }
     let unsupported = Stage.Look(rows: """

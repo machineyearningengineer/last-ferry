@@ -6,6 +6,7 @@ use std::{
     ffi::{CStr, CString, c_char},
     panic::catch_unwind,
     path::PathBuf,
+    slice,
     sync::{Mutex, PoisonError},
 };
 
@@ -95,10 +96,32 @@ pub unsafe extern "C" fn ferry_ask(name: *const c_char, told: *const c_char) -> 
         act(name, told)
     })
 }
+/// Finds the panels on a page, first to read first. `gray` is one byte for each dot, 0 for black, a row at a time from the top.
+/// The answer is `[[left, top, right, bottom], …]` in shares of the page, and `[]` means show all of it. It needs no open
+/// folder, and can be asked from any thread.
+///
+/// # Safety
+/// `gray` is null, or points at `width` × `height` bytes that nothing changes during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ferry_panels(
+    gray: *const u8,
+    width: usize,
+    height: usize,
+    right_to_left: bool,
+) -> *mut c_char {
+    answer(|| {
+        let dots = width.checked_mul(height).filter(|&n| n > 0 && n <= isize::MAX as usize);
+        let Some(dots) = dots.filter(|_| !gray.is_null()) else { return Err("there’s no page to look at".into()) };
+        // SAFETY: it isn't null, the size fits, and whoever called promised the rest.
+        let gray = unsafe { slice::from_raw_parts(gray, dots) };
+        let found = ferry_panels::find(gray, width, height, right_to_left);
+        Ok(found.sure().iter().map(|p| json!([p.left, p.top, p.right, p.bottom])).collect())
+    })
+}
 /// Gives an answer back once it's been read.
 ///
 /// # Safety
-/// `answer` came from one of the two above and hasn't been given back, or is null.
+/// `answer` came from one of those above and hasn't been given back, or is null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ferry_free(answer: *mut c_char) {
     if !answer.is_null() {
@@ -126,6 +149,41 @@ mod tests {
         // SAFETY: given back once.
         unsafe { ferry_free(got) };
         serde_json::from_str(&text).unwrap()
+    }
+
+    #[test]
+    fn a_page_goes_in_and_its_panels_come_out() {
+        let (width, height) = (600usize, 900usize);
+        // One wide panel over two, on white paper, with something drawn in each.
+        let panels = [(30, 30, 570, 430), (30, 470, 285, 870), (315, 470, 570, 870)];
+        let mut page = vec![255u8; width * height];
+        for (left, top, right, bottom) in panels {
+            for y in top..bottom {
+                for x in left..right {
+                    page[y * width + x] = if (x / 9 + y / 7) % 3 == 0 { 40 } else { 120 };
+                }
+            }
+        }
+        let ask = |gray: *const u8, width, height, right_to_left| {
+            // SAFETY: it's null, or a page that lives until the end of this test.
+            let got = unsafe { ferry_panels(gray, width, height, right_to_left) };
+            // SAFETY: it's an answer that hasn't been given back.
+            let text = unsafe { words(got) }.unwrap();
+            // SAFETY: given back once.
+            unsafe { ferry_free(got) };
+            serde_json::from_str::<Value>(&text).unwrap()
+        };
+        let lefts = |found: &Value| {
+            let all = found.as_array().unwrap().iter();
+            all.map(|p| (p[0].as_f64().unwrap() * 600.0 / 50.0).round() as i32).collect::<Vec<_>>()
+        };
+        assert_eq!(lefts(&ask(page.as_ptr(), width, height, false)), [1, 1, 6]);
+        assert_eq!(lefts(&ask(page.as_ptr(), width, height, true)), [1, 6, 1], "the other way round");
+        page.fill(255);
+        assert_eq!(ask(page.as_ptr(), width, height, false), json!([]), "a blank page is shown whole");
+        assert!(ask(std::ptr::null(), width, height, false)["error"].is_string());
+        assert!(ask(page.as_ptr(), 0, height, false)["error"].is_string());
+        assert!(ask(page.as_ptr(), usize::MAX, 2, false)["error"].is_string());
     }
 
     #[test]

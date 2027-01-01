@@ -387,6 +387,8 @@ One press on a strip goes as far as you chose, give or take what keeps the words
 
 Looking closer is reading too, so the controls go when you start. A sign with the percentage comes in the place of the route, over the page. It goes 1.9 seconds after the last change, unless you’re pointing at it, and it shows with the controls for as long as you’re not at 100%. 100% is the fit you chose, and pressing the sign goes back to it. There are no zoom buttons. The spot you point at stays where it is, and with a key it’s the middle. Close up, a drag moves the page and gives a little past its edge. Turning a page fits the next one, because you read each from its top. A strip has no turn, so it stays as close as you left it until you close the book. Reduce Motion goes straight to the size.
 
+Going by panels is the same move, from one panel to the next with a little room round each. Nothing is dimmed or hidden: the rest of the page stays where it is. The page turns while you’re on your way to its first panel, so it’s one move and not two. The sign says how close you are when you start, and not at every panel. [How it works](docs/readers.md#one-panel-at-a-time).
+
 Pages come in two either way from the ones on the screen, and a page from a server says its shape before you reach it, so there’s already the right room for it.
 
 ### Changing shelf views

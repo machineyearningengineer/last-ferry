@@ -3,7 +3,7 @@ use Plain from "../look/parts.contract"
 use Look, Small from "../look/style.contract"
 
 // What your hands can do on a page that nothing shows. A strip has no page to turn, and is as wide as you made it.
-fn hands(mac: bool, taps: bool, strip: bool) -> string = [taps ? "Middle for controls" : strip ? `${mac ? "Click" : "Tap"} for controls` : mac ? "Swipe or use the arrow keys, click for controls" : "Swipe to turn, tap for controls", strip ? "" : "twice to zoom", mac ? "right-click to share" : "hold to share"].filter(s => s != "").join(", ")
+fn hands(mac: bool, taps: bool, strip: bool) -> string = [taps ? "Middle for controls" : strip ? `${mac ? "Click" : "Tap"} for controls` : mac ? "Swipe or use the arrow keys, click for controls" : "Swipe to turn, tap for controls", strip ? "" : "twice for its panels or to zoom", mac ? "right-click to share" : "hold to share"].filter(s => s != "").join(", ")
 
 // How it reads. `way` is only for the series you're in. The rest is for everything.
 // A strip has no page to turn, so what's about turning isn't offered while you're in one.

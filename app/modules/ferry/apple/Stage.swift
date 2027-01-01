@@ -22,7 +22,7 @@ extension Stage {
     case "zoom": if !unzoom() { closest() }
     case "fit": _ = unzoom()
     case "closer": closer(true)
-    case "further": closer(false)
+    case "further": if !panels.on || !unzoom() { closer(false) }
     case "bars": middle("")
     default: return false
     }
