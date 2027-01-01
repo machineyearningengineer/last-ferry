@@ -15,10 +15,11 @@ def colour(png):
     return sum(max(d) - min(d) > 90 for d in some) / len(some)
 
 HELD = "Ferry can’t show your pictures."
+# A wait-for over 5000 is refused outright.
 PLACES = {
-    "shelf": "wait-for:series-{north}:20000;",
-    "covers": "wait-for:series-{north}:20000;press:series-{north};wait-for:chapters:15000;wait:600;press:choose-cover;wait-for:cover-grid:20000;",
-    "page": "wait-for:series-{north}:20000;press:series-{north};wait-for:chapters:15000;wait:600;press:begin;wait-for:book:20000;",
+    "shelf": "wait-for:series-{north}:5000;",
+    "covers": "wait-for:series-{north}:5000;press:series-{north};wait-for:chapters:5000;wait:600;press:choose-cover;wait-for:cover-grid:5000;",
+    "page": "wait-for:series-{north}:5000;press:series-{north};wait-for:chapters:5000;wait:600;press:begin;wait-for:book:5000;",
 }
 bad = 0
 with tempfile.TemporaryDirectory(prefix="ferryshut.") as d:
