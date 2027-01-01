@@ -270,6 +270,10 @@ component Beside:
     overBars: action
   derive rtl = it.way == "rtl"
   derive total = it.all.length
+  // There’s no room for its picture here, so the count says which page the pointer is over.
+  state over = 0
+  action hovered(n: number):
+    over = n
   action again:
     if wrong:
       retry()
@@ -292,10 +296,10 @@ component Beside:
             if ready:
               row(align-items="center", width="100%", flex-direction=(rtl ? "row-reverse" : "row")):
                 Round(icon=(rtl ? "icon.after" : "icon.before"), says="Previous chapter on this side", press=previous(0), off=(it.before == none), id="two-previous")
-                Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped)
+                Dial(on=on, last=last, total=total, rtl=rtl, dragged=dragged, dropped=dropped, hovered=hovered, stars=it.marks.slice(0, 5000))
                 Round(icon=(rtl ? "icon.before" : "icon.after"), says="Next chapter on this side", press=next, off=(it.after == none), id="two-next")
             row(align-items="center", width="100%", padding="0 0 0 8px", box-sizing="border-box"):
               text(chapter_says(it), class=Strong, color=look.pale, flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis", testId="two-reading")
-              text(drag > 0 ? `${drag} of ${total}` : `${on} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", padding="0 8px", testId="two-count")
+              text(`${drag > 0 ? drag : over > 0 ? over : on} of ${total}`, class=Strong, color=look.pale, font-variant-numeric="tabular-nums", padding="0 8px", testId="two-count")
               if ready:
                 Round(icon=(marked ? "icon.starred" : "icon.star"), says=(marked ? "Take the star off this page" : "Star this page"), press=mark, off=false, id="two-bookmark")

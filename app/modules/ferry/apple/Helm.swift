@@ -10,6 +10,8 @@ import QuartzCore
   var dragged: (Int) -> Void = { _ in }
   /// Go here. Anything that said `dragged` ends with one of these, even if you changed your mind.
   var dropped: (Int) -> Void = { _ in }
+  /// A pointer is over this page, or over nothing. Nothing has been asked for.
+  var hovered: (Int) -> Void = { _ in }
   var calm: () -> Bool = { false }
   /// The handle has come to rest.
   var rested: () -> Void = {}
@@ -23,7 +25,8 @@ import QuartzCore
     return place.to >= place.total ? place.total : place.from
   }
   let root = CALayer()
-  private let done = CALayer(), ahead = CAShapeLayer(), knob = CALayer()
+  private let done = CALayer(), ahead = CAShapeLayer(), lights = CAShapeLayer(), knob = CALayer()
+  private var stars: [Int] = [], over = 0
   private var size = CGSize.zero
   /// Where the handle is while it's held, how far from its middle it was taken, and what it has said.
   private var held: CGFloat?, grip: CGFloat = 0, start: CGFloat = 0, moving = false, told: Int?
@@ -38,7 +41,7 @@ import QuartzCore
     knob.bounds = CGRect(x: 0, y: 0, width: Self.knob, height: Self.knob)
     knob.cornerRadius = Self.knob / 2
     knob.borderWidth = 3
-    for part in [ahead, done, knob] { root.addSublayer(part) }
+    for part in [ahead, done, lights, knob] { root.addSublayer(part) }
   }
 
   var works: Bool { place.total > 1 }
@@ -73,7 +76,8 @@ import QuartzCore
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     (done.backgroundColor, ahead.strokeColor, knob.borderColor, knob.backgroundColor) = (pale, pale, pale, lamp)
-    for part in [done, ahead, knob] { part.contentsScale = scale }
+    lights.fillColor = lamp
+    for part in [done, ahead, lights, knob] { part.contentsScale = scale }
     CATransaction.commit()
   }
   func fit(_ new: CGSize) {
@@ -90,6 +94,21 @@ import QuartzCore
     line.move(to: CGPoint(x: place.rtl ? ends.0 : ends.1, y: size.height / 2))
     line.addLine(to: CGPoint(x: place.rtl ? ends.1 : ends.0, y: size.height / 2))
     ahead.path = line
+    shine()
+  }
+  /// A star you left is a small light on the route.
+  func mark(_ pages: [Int]) {
+    guard pages != stars else { return }
+    stars = pages
+    shine()
+  }
+  private func shine() {
+    let all = CGMutablePath(), wide: CGFloat = 6
+    for page in stars where works && (1...place.total).contains(page) { all.addEllipse(in: CGRect(x: x(of: page) - wide / 2, y: (size.height - wide) / 2, width: wide, height: wide)) }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    lights.path = all
+    CATransaction.commit()
   }
   private func draw(gliding: Bool) {
     CATransaction.begin()
@@ -109,6 +128,13 @@ import QuartzCore
   }
 
   /* A finger or a pointer. */
+  /// Where a pointer is, or nothing once it has gone. Over the handle there's nowhere new to go.
+  func hover(_ at: CGFloat?) {
+    let page = at.map { works && held == nil && abs($0 - x) > Self.knob / 2 ? self.page(at: $0) : 0 } ?? 0
+    guard page != over else { return }
+    over = page
+    hovered(page)
+  }
   /// Taking the handle leaves it where it is. Pressing the route brings it to you. `reach` is how near counts as the handle.
   func press(_ at: CGFloat, reach: CGFloat) {
     guard works, held == nil else { return }

@@ -134,6 +134,22 @@ import AppKit
     show(1, 1); let from = dashes(); show(1, 1, rtl: true)
     precondition(near(from, 4) && near(dashes(), wide - 4) && near(drawn(), wide - 15))
 
+    // Pointing looks ahead, and turns nothing.
+    var over: [Int] = []
+    helm.hovered = { over.append($0) }
+    show(5, 6)
+    helm.hover(helm.x(of: 12)); helm.hover(helm.x(of: 12) + 1); helm.hover(helm.x(of: 13))
+    precondition(over == [12, 13] && heard().isEmpty && near(drawn(), helm.x(of: 5)), "each page once: \(over)")
+    helm.hover(helm.x); helm.hover(helm.x(of: 9)); helm.hover(nil); helm.hover(nil)
+    precondition(over == [12, 13, 0, 9, 0], "nothing over the handle, and nothing once you've gone: \(over)")
+    // Starred pages are lights on it, where those pages are.
+    helm.mark([3, 18, 40])
+    let lights = helm.root.sublayers![2] as! CAShapeLayer
+    precondition(near(lights.path!.boundingBox.minX, helm.x(of: 3) - 3) && near(lights.path!.boundingBox.maxX, helm.x(of: 18) + 3), "a page it hasn't got has no light")
+    show(5, 6, rtl: true)
+    precondition(near(lights.path!.boundingBox.minX, helm.x(of: 18) - 3), "they turn around with it")
+    helm.mark([])
+
     show(1, 1, of: 1)
     send(.leftMouseDown, 200); send(.leftMouseUp, 200); helm.step(1)
     precondition(heard().isEmpty && !route.isAccessibilityEnabled(), "one page has nowhere to go")

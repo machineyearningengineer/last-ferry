@@ -120,6 +120,7 @@ private extension ExactNativeView {
 /// page or closes from it, and goes. Whatever happens it takes itself away, and nothing ever waits for it.
 @MainActor final class Taken: NSObject, MTKViewDelegate {
   private static var now: Taken?
+  static var flying: Bool { now != nil }
   /// Who has the pages, for when they're put back. It's a book or a strip.
   private static weak var reader: Stage?
   private static weak var strip: Strip?

@@ -24,7 +24,8 @@ members App:
   state page_share = 50 persist
   state pane_left = false persist
   // A window with room for two things you could use, side by side.
-  derive two_fits = window.width >= 900 && window.width > window.height
+  // While you read just the page it’s the shelf’s window that counts, and it comes back when something goes beside it.
+  derive two_fits = (window.width >= 900 && window.width > window.height) || (hugging && shelf_fits)
   derive pane_open = two_fits && !pane.isEmpty()
   derive pane_at = first(pane.slice(-1)) ?? ""
   // Neither side gets narrower than a phone.

@@ -34,7 +34,7 @@ checks = {
     "writing on a page, then leaving with a press on the menu": ("wait:600;key:c:8;wait-for:reader-links:5000;wait:1200;press:reader-links;wait:400;press:reader-write;wait:900;press:tool-pen;wait:300;press:desk-done;wait:700;press:leave;press:reader-links;wait:2000;press:series-{fathom};wait-for:chapters:3000;", None, None),
 }
 # The controls go four seconds after the last thing you did, and turning a page is one of those.
-read = "wait:600;key:c:8;wait-for:reader-links:5000;"
+read = "wait:600;key:c:8;wait-for:reader-links:5000;press:offer-keep;"
 checks |= {
     "a few pages keep the controls": (read + "key:x:115;wait:2500;key:x:124;wait:2500;key:x:123;wait:2500;key:x:124;wait:2500;wait-for:reader-links:200;", None, None),
     "and then they go": (read + "key:x:124;wait:6500;", None, "no reader-links"),

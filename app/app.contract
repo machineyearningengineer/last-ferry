@@ -199,7 +199,8 @@ component App:
   derive turning = mac && style == "curl" ? "slide" : style
   derive beside = halves(screen.width)
   // Two pages side by side need a screen that’s wider than it’s tall. Upright, one page fills it better.
-  derive facing = beside && screen.width > screen.height
+  // With just the page, the window is as wide as what you read, so it’s only up to you.
+  derive facing = just_hugged ? pair && !strip : beside && screen.width > screen.height
   // Our own bar across the top of a Mac's window. A page starts under it, and whatever lies over a page does too.
   derive bar_tall = mac ? 52 : 0
   // The window's three buttons sit at the start of it. A window that fills the screen puts them away.
@@ -277,6 +278,11 @@ component App:
     showCovers
     can_beside
     pullable = two_fits
+    can_hug
+    just_page
+    toggle_just = toggleJust
+    offering
+    keepJust
     beside_on = pane_open
     toggle_side = paneToggle
     pull
@@ -1996,6 +2002,7 @@ component App:
     else:
       readOver(page_under, release)
   action goRead:
+    offer_gone = false
     let its_release = next_up
     let its_page = next_under
     if its_release != "":
@@ -2128,9 +2135,11 @@ component App:
       closeMenu()
     elif desk > 0 && top(nav).name == "read":
       closeDesk()
-    elif top(nav).name == "read" && opens && in_hand != "" && !pane_open:
+    elif top(nav).name == "read" && ((opens && in_hand != "" && !pane_open) || hugging):
+      offerSeen()
+      // The window is the shelf’s own again before the shelf is, whether or not there’s a book to close.
       if !pending(put_back):
-        send put_back = put(cover=art(at, some(in_hand)))
+        send put_back = put(cover=(opens && in_hand != "" ? art(at, some(in_hand)) : ""))
     else:
       leave()
   // What you typed for one place isn't kept for the next.
@@ -2566,7 +2575,7 @@ component App:
                 elif showing == "feedback":
                   Feedback(tall=tall, edge=(20 + gutter), discard=discardFeedback, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft, saveDraft=draft_save, saving=pending(draft_written), saved=(draft_written ?? false), save_failed=failed(draft_written))
                 elif showing == "settings" || showing == "how":
-                  Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
+                  Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
                 elif showing == "dress":
                   Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves)
                 elif showing == "marks":
@@ -2756,7 +2765,7 @@ component App:
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 if bars && !tuning:
-                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt)
+                  Bars(hint=direction_hint, discuss=discussHere, screen_width=screen.width, enter_page=enterPage, share_page=held, absent=absent, screen_left=screen.safeAreaLeft, copy_link=copyReaderLink, link_note=reader_link_note, linking=pending(reader_link), it=it, stuck=stuck, who_has=(left_out.with ?? ""), at=at, screen_top=(mac ? 0 : screen.safeAreaTop), screen_right=screen.safeAreaRight, screen_bottom=screen.safeAreaBottom, wide=facing, on=on, last=on_last, drag=drag, back_to=back_to, marked=marked, starred=starred_here, star=starThis, write=openDesk, back=back, contents=toContents, options=showHow, editions=toEditions(release), bookmark=bookmark, dragged=dragged, dropped=goTo, previous=previous, next=next, go_back=goBack, go_there=goThere, keep=keepIt, peeked=peeked, rested=(rested_on == peeked), spreads=(facing && pair && !strip), hovered=hovered, stars=marksNow)
                 else:
                   // The thinnest sign of how far you are, for when everything else is out of the way.
                   row(position="absolute", left=0, right=0, bottom=0, height=2, pointer-events="none", flex-direction=(rtl ? "row-reverse" : "row"), aria-hidden=true, testId="thread"):
@@ -2778,7 +2787,7 @@ component App:
             if menu == "how":
               Menu(says="Reading settings", wide=360, tall=720, id="how"):
                 column(padding-top=16):
-                  Settings(tall=min(720, screen.height - 84), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
+                  Settings(tall=min(720, screen.height - 84), edge=20, mac=mac, low=true, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=(beside || just_hugged), set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=(facing || just_hugged && strip), breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens, just=just_page, set_just=setJust)
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))

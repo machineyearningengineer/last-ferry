@@ -20,3 +20,5 @@ swiftc -swift-version 6 modules/ferry/apple/Prints.swift modules/ferry/apple/Our
 "$work/helm"
 swiftc -swift-version 6 -parse-as-library modules/ferry/macos/TopBar.swift tests/CheckBar.swift -o "$work/bar"
 "$work/bar"
+swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/macos/Hug.swift tests/CheckHug.swift -o "$work/hug"
+"$work/hug"

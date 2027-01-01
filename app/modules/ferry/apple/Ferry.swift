@@ -95,7 +95,16 @@ final class FerryModule: ExactModule {
   func pointed(context: CallContext, args: LocalFerry_PointedArgs) async throws -> String { await device.pointed() }
   func steer(context: CallContext, args: LocalFerry_SteerArgs) async throws -> Bool { await device.steer(args.way) }
   func take(context: CallContext, args: LocalFerry_TakeArgs) async throws -> Bool { await Taken.take(args.cover) }
-  func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool { await Taken.put(args.cover) }
+  func put(context: CallContext, args: LocalFerry_PutArgs) async throws -> Bool {
+    // It closes in the shelf's own window, so it can go back to its place there.
+    await device.hug(0)
+    return await Taken.put(args.cover)
+  }
+  func hug(context: CallContext, args: LocalFerry_HugArgs) async throws -> Bool { await device.hug(args.shape) }
+  func fill(context: CallContext, args: LocalFerry_FillArgs) async throws -> Bool {
+    device.fill()
+    return true
+  }
   func add(context: CallContext, args: LocalFerry_AddArgs) async throws -> Int64 {
     try await device.add(["cbz", "zip", "pdf", "cb7", "cbr"].compactMap { UTType(filenameExtension: $0) })
   }

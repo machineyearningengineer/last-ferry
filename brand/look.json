@@ -59,7 +59,7 @@
     "pause": null, "play": null, "close": null, "onward": null, "star": null, "starred": null, "link": null, "more": null,
     "bin": null, "seek": null, "marker": null, "pen": null, "off": null, "less": null, "lock": null, "tick": null, "ticks": null,
     "ring": null, "talk": null, "sort": null, "pile": null, "copies": null, "share": null, "bring": null, "save": null, "list": null,
-    "filter": null, "rail": null, "beside": null, "devices": null, "server": null, "web": null, "photo": null, "people": null,
+    "filter": null, "rail": null, "beside": null, "just": null, "widen": null, "devices": null, "server": null, "web": null, "photo": null, "people": null,
     "paint": null, "info": null, "heart": null, "loved": null, "good": null, "liked": null, "bad": null, "disliked": null,
     "folder": null, "paper": null, "undo": null, "flag": null, "flagged": null, "add": null, "swap": null }
 }

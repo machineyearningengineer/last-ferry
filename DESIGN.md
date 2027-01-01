@@ -312,6 +312,16 @@ A wide window can show two things at once: a shelf, a pile, a series, a chapter,
 - It takes a window at least 900 wide, and wider than it’s tall. Anything smaller shows the page alone.
 - On a Mac, a link’s address says what pressing it does, so dragging it and pressing it lead to the same place.
 
+### Just the page
+
+On a Mac, the window you read in is the shape of what you’re reading, and your desktop is in `dusk` around it.
+
+- The window keeps the height you like and takes its width from the layout: one page, two, or a strip. It never changes as a page turns, even for a page that’s drawn across two.
+- It’s 35% dark in a window and 92% when it fills the screen. In a window, a click still reaches whatever is under the dark. It lifts when you go to another app.
+- Filling the screen is ours, so nothing slides away to a space of its own. The Mac’s own full screen still works, and keeps its own size.
+- The shelf gets its size and place back when the book closes, and something beside the page gets the shelf’s window too.
+- The first three books ask if you want it. After that it’s a button, a key and a switch.
+
 ## Movement and focus
 
 Everything of ours moves like a ferry, and each move means one thing. You should be able to tell what happened from how it went, before you read a word.
@@ -336,6 +346,8 @@ Yellow marks the primary action or current choice. Solid routes and filled stops
 ### The reader’s controls
 
 They’re there when a chapter opens, and they go four seconds after the last thing you did with them. Turning a page neither hides them nor brings them back. They stay for as long as you’re using them: a menu, a sheet or a question is open, you’re dragging the route, the pointer is on them or at the top of the window, the keyboard is on them, or VoiceOver or Switch Control is on. A quarter of the page at each side turns it and the half between shows or hides them. Every tap acts at once. A second one in the middle takes the first back and looks closer, so nothing waits to see if it’s coming. They dock in and cast off where they are, and nothing on the page moves for them.
+
+Point at the route and what you’d land on comes up right over it: a page, or the two you’d see together. Slow down on a page and the ones on either side come up too, further back in the dark, where there’s room for them. Dragging does the same. Looking ahead never asks a server for a page, so an online chapter shows only the number. The route stays a line, and not a row of pictures, because a line shows all of a book of any length.
 
 ### Changing shelf views
 
