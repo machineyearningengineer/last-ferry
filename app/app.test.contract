@@ -3135,18 +3135,21 @@ test "a comic drawn as a strip has three widths, and can't be turned sideways":
   clock data
   expect state share == 70
   tap "key-closer"
-  expect state share == 100
-  tap "key-closer"
-  expect state share == 100
+  expect state near_ask == "closer"
   tap "key-further"
-  tap "key-further"
-  expect state share == 50
-  tap "key-zoom"
+  expect state near_ask == "further"
+  tap "key-fit"
+  expect state near_ask == "fit"
+  expect state near_asks == 3
   expect state share == 70
   type "app" "/how"
   clock settle
   expect tree missing "way"
   expect tree has "breadth-wide"
+  tap "breadth-wide"
+  expect state share == 100
+  tap "breadth-narrow"
+  expect state share == 50
   expect state leap_part == 0.85
   tap "leap-half"
   expect state leap_part == 0.5

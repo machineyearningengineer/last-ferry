@@ -39,7 +39,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 100% is the page as it fits. Pinch, hold ⌘ and turn the wheel, tap the middle twice, or press ⌘+ and ⌘−. What’s under your fingers or the pointer stays there. With a key it’s the middle. A small sign says how close you are while it changes, goes two seconds later, and fits the page again if you press it. So does ⌘0.
 
 - **A page** goes from 100% to 400%, and the next one starts as it fits.
-- **A strip on a Mac** goes from 50% to 400% and stays like that until you leave the book. Further away, more pages are on the screen and a press goes past more of them, but never past one you haven’t seen. On an iPhone a strip always fills the width.
+- **A strip on a Mac** goes from 50% to 400% and stays like that until you leave the book. Further away, more pages are on the screen and a press goes past more of them, but never past one you haven’t seen. On an iPhone a strip stays as wide as you chose in Settings, and the keys go through those widths.
 - **Near 100% it settles there.** How wide a strip is at 100% is **Width** in **How it reads**.
 
 We looked at how others do it, and took the parts that agree.

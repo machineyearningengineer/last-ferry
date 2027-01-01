@@ -1928,6 +1928,10 @@ component App:
     breadth = value
   action setLeap(value: string):
     leap = value
+  // A strip on a phone isn't looked at closer, so its keys go through the same three widths as the settings do.
+  action widen(id: string):
+    if facing || just_hugged:
+      breadth = id == "zoom" || id == "fit" ? "medium" : id == "closer" ? (breadth == "narrow" ? "medium" : "wide") : breadth == "wide" ? "medium" : "narrow"
   action setPair(value: bool):
     pair = value
   action setOpens(value: bool):

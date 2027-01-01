@@ -96,7 +96,9 @@ members App:
     toggleMenu(which)
   action runKey(id: string):
     if keys_at == "strip" && ["zoom", "fit", "closer", "further"].includes(id):
-      if side_by && two_on:
+      if !mac:
+        widen(id)
+      elif side_by && two_on:
         twoNearer(id)
       else:
         nearer(id)
