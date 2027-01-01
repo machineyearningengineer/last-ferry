@@ -1,15 +1,15 @@
 //! Swapping what's said with whoever keeps a community. It can stop anywhere and be done again: only what's missing goes
 //! either way. Nobody waits for a host that's away.
 use super::{
-    call::{Call, Over, place},
-    change, dir, find, is, key, rows, set, word,
+    call::{Call, No, place},
+    change, dir, find, here, is, key, rows, set, word,
 };
 use crate::{
     R,
     answers::now,
     discussion::{
         Folder,
-        managed::{self, MOST, Message},
+        managed::{self, ALL, MOST, Message},
     },
     disk,
     line::Place,
@@ -35,8 +35,7 @@ const MOST_TIME: Duration = Duration::from_secs(30);
 /// Looking up a name can take longer than that, and nothing can stop it.
 const GRACE: Duration = Duration::from_secs(5);
 const OFTEN: Duration = Duration::from_secs(60);
-/// The most messages and decisions we keep from anybody, so a host can't fill a disk.
-const ALL: usize = 12_288;
+/// The most decisions there can be, so a host can't fill a disk. Messages have a limit of their own.
 const DECISIONS: usize = 4096;
 
 /// How it went with one community.
@@ -49,8 +48,8 @@ fn to(row: &Value) -> R<Place> {
     let way = Print::read(word(row, "key")).ok_or("The list of your communities is damaged")?;
     place(word(row, "host"), word(row, "by"), Way::new(Caller::Member, way))
 }
-/// Swaps with each of these at once, and answers in time whoever is away.
-pub(super) fn all(home: &Path, some: Vec<PublicKey>) -> Vec<(PublicKey, Went)> {
+/// Swaps with each of these at once, and answers in time whoever is away. Nothing means it ran out of time.
+pub(super) fn all(home: &Path, some: Vec<PublicKey>) -> Vec<(PublicKey, Option<Went>)> {
     let until = Instant::now() + MOST_TIME + GRACE;
     let going: Vec<_> = some
         .into_iter()
@@ -65,7 +64,7 @@ pub(super) fn all(home: &Path, some: Vec<PublicKey>) -> Vec<(PublicKey, Went)> {
         })
         .collect();
     let wait = |hear: mpsc::Receiver<Went>| hear.recv_timeout(until.saturating_duration_since(Instant::now()));
-    going.into_iter().map(|(community, hear)| (community, wait(hear).unwrap_or_default())).collect()
+    going.into_iter().map(|(community, hear)| (community, wait(hear).ok())).collect()
 }
 fn one(home: &Path, community: PublicKey) -> R<Went> {
     let start = Instant::now();
@@ -87,7 +86,7 @@ fn one(home: &Path, community: PublicKey) -> R<Went> {
     let done = swap(home, community, &row, MOST_TIME.saturating_sub(start.elapsed()), &mut went);
     let state = match &done {
         Ok(()) => "ok",
-        Err(e) if e.is::<Over>() => "ended",
+        Err(e) if e.is::<No>() => "ended",
         Err(_) => "away",
     };
     set(home, community, |row| row["state"] = json!(state))?;
@@ -164,16 +163,16 @@ fn send(talk: &Folder, call: &mut Call, said: &Value, went: &mut Went) -> R<()> 
     }
     Ok(())
 }
-/// Writes down a community we've joined, or a new link to one we're in.
-pub(super) fn joined(home: &Path, new: Value) -> R<()> {
-    let community = key(&new, "community").ok_or("That link is damaged")?;
+/// Writes down a community we're joining, or a new link to one we're in, and gives back what was there. With nothing to
+/// write, it's forgotten.
+pub(super) fn put(home: &Path, community: PublicKey, new: Option<Value>) -> R<Option<Value>> {
     change(home, |all| {
-        all.retain(|row| !is(row, community));
-        if all.len() >= super::MOST {
+        let was = all.iter().position(|row| is(row, community)).map(|at| all.remove(at));
+        if new.is_some() && all.iter().filter(|row| here(row)).count() >= super::MOST {
             return Err(format!("You're in {} communities already. Leave one first", super::MOST).into());
         }
-        all.push(new);
-        Ok(())
+        all.extend(new);
+        Ok(was)
     })
 }
 /// The ones somebody else keeps.

@@ -174,7 +174,7 @@ pub(crate) fn reach(a: &Asked) -> R<String> {
         Some(_) => return Err("`at` is an address and a port, like 100.64.0.7:7077".into()),
         None => {
             let door = devices::door(&a.shelf()?)?.ok_or(
-                "They have to be able to reach this computer. Leave `ferry share --network FOLDER` running, then try again",
+                "They have to be able to reach this computer. Leave `ferry share --network` running, then try again",
             )?;
             door.trim_start_matches("http://").split('/').next().unwrap_or_default().to_string()
         }

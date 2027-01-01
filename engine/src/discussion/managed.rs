@@ -8,7 +8,6 @@ use crate::community;
 use ferry_core::{
     SecretKey,
     list::{self, List},
-    name,
 };
 use ferry_discussion::Decision;
 use serde_json::Value;
@@ -17,6 +16,8 @@ use serde_json::Value;
 pub(crate) const MOST: u64 = if Comment::MOST > Decision::MOST { Comment::MOST } else { Decision::MOST } + HINT as u64;
 /// What a message is about, in words: the series and the chapter. Nobody signs it, so it only ever goes beside one message.
 const HINT: usize = 1 << 10;
+/// The most messages a community can hold.
+pub(crate) const ALL: usize = CANDIDATES;
 /// How much of a community can come from other people. What's left is for taking things back.
 const ROOM: usize = CANDIDATES - ADMISSION;
 
@@ -46,7 +47,7 @@ pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
     let end = sent.iter().take(HINT).position(|b| *b == b'\n')?;
     let (hint, raw) = (sent.get(..end)?, sent.get(end + 1..)?);
     let hint: Value = serde_json::from_slice(hint).ok()?;
-    let words = |of: &str| hint[of].as_str().map(name::clean).filter(|s| !s.is_empty());
+    let words = |of: &str| hint[of].as_str().and_then(community::called);
     Some((json!({ "series": words("series"), "label": words("label") }), raw))
 }
 fn close(hint: &Value, raw: &[u8]) -> Vec<u8> {

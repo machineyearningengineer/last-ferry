@@ -1,5 +1,5 @@
 //! What a person can ask for. None of it is offered to an agent: each one gives somebody a way in, or is somebody's words.
-use super::{MOST, call, change, find, host, key, members, mine, named, rows, swap, word};
+use super::{MOST, call, change, every, find, here, host, key, members, mine, named, rows, swap, word};
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -96,7 +96,7 @@ pub(crate) const SYNC: Action = Action {
 };
 
 fn community(a: &Asked) -> R<Answer> {
-    let clean = |of| a.text(of).map(name::clean).filter(|s| !s.is_empty());
+    let clean = |of| a.text(of).and_then(super::called);
     let (called, about) = (clean("name").ok_or("Give it a name")?, clean("about"));
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;
@@ -105,7 +105,7 @@ fn community(a: &Asked) -> R<Answer> {
         if all.iter().any(|row| row["mine"] == true && row["ended"] != true && word(row, "name") == called) {
             return Err(format!("You have a community called {called} already. Choose another name").into());
         }
-        if all.len() >= MOST {
+        if all.iter().filter(|row| here(row)).count() >= MOST {
             return Err(format!("You're in {MOST} communities already. Leave one first").into());
         }
         let key = Folder::start(&home)?.to_string();
@@ -148,17 +148,14 @@ fn communities(a: &Asked) -> R<Answer> {
         }));
     }
     if out.is_empty() {
-        text.push("You aren't in a community yet. `ferry community NAME FOLDER` starts one".into());
+        text.push("You aren't in a community yet".into());
     }
     Ok(Answer::new(json!({ "communities": out }), text.join("\n\n")))
 }
 fn invite(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
     let (community, row) = mine(a)?;
-    let who = name::clean(a.text("name").unwrap_or(""));
-    if who.is_empty() {
-        return Err("Say who it's for".into());
-    }
+    let who = a.text("name").and_then(super::called).ok_or("Say who it's for")?;
     let at = invite::reach(a)?;
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| "couldn't make a link")?;
@@ -178,7 +175,7 @@ fn said(community: &str, called: &Value, about: &Value) -> Value {
 /// A link you've joined with already, so it can be pressed again.
 fn known(a: &Asked, to: &crate::line::Place) -> R<Option<Value>> {
     let way = to.way.as_ref().map(|way| way.key().to_string());
-    Ok(rows(a.home)?.into_iter().find(|row| row["key"].as_str() == way.as_deref() && key(row, "by") == Some(to.by)))
+    Ok(every(a.home)?.into_iter().find(|row| row["key"].as_str() == way.as_deref() && key(row, "by") == Some(to.by)))
 }
 fn look(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
@@ -195,37 +192,40 @@ fn look(a: &Asked) -> R<Answer> {
 }
 fn join(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
-    let called = name::clean(a.text("name").unwrap_or(""));
-    if called.is_empty() || called.chars().count() > 40 {
-        return Err("Choose a name up to 40 characters".into());
-    }
+    let who = a.text("name").and_then(super::called).filter(|who| who.chars().count() <= 40);
+    let who = who.ok_or("Choose a name up to 40 characters")?;
     let to = call::link(a.text("link").unwrap_or(""))?;
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;
     let mut line = call::Call::open(&to, LINK)?;
     let before = known(a, &to)?;
-    // Once it's been used, the community's name is only for the writer who used it.
-    let community = match before.as_ref().and_then(|row| key(row, "community")) {
-        Some(community) => community,
-        None => line.about()?.community,
+    // Once it's been used, they only tell the writer who used it what it's for.
+    let (community, called) = match &before {
+        Some(row) => (key(row, "community").ok_or("The list of your communities is damaged")?, row["name"].clone()),
+        None => line.about().map(|about| (about.community, json!(about.name)))?,
     };
     if find(&home, community).is_ok_and(|row| row["mine"] == true) {
         return Err("You started this community, so you're in it already".into());
     }
-    line.sit(&Folder::writer(&home, community)?)?;
-    let about = line.about()?;
-    let way = to.way.as_ref().map(|way| way.key().to_string());
-    swap::joined(
-        &home,
-        json!({
-            "community": community.to_string(), "name": about.name, "about": about.about, "mine": false, "as": called,
-            "host": to.host, "by": to.by.to_string(), "key": way,
-        }),
-    )?;
+    // Written down before the link is used up. If we stop anywhere after that, it's still our link, and it carries on.
+    let row = json!({
+        "community": community.to_string(), "name": called, "mine": false, "as": who, "host": to.host,
+        "by": to.by.to_string(), "key": to.way.as_ref().map(|way| way.key().to_string()),
+    });
+    let writer = Folder::writer(&home, community)?;
+    let was = swap::put(&home, community, Some(row))?;
+    if let Err(e) = line.sit(&writer) {
+        // A link that doesn't work never costs you the one that does.
+        if e.is::<call::No>() {
+            swap::put(&home, community, was)?;
+        }
+        return Err(e);
+    }
     drop(line);
     swap::all(&home, vec![community]);
-    let text = format!("You've joined {}. Others see you as {called}", about.name);
-    Ok(Answer::new(said(&community.to_string(), &json!(about.name), &json!(about.about)), text))
+    let row = find(&home, community)?;
+    let text = format!("You've joined {}. Others see you as {who}", word(&row, "name"));
+    Ok(Answer::new(said(word(&row, "community"), &row["name"], &row["about"]), text))
 }
 fn list(a: &Asked) -> R<Answer> {
     let (community, row) = mine(a)?;
@@ -259,17 +259,17 @@ fn leave(a: &Asked) -> R<Answer> {
     if row["mine"] == true {
         return Err("You started this community. End it instead, and nobody can come in any more".into());
     }
-    change(a.home, |all| {
-        all.retain(|row| !super::is(row, community));
-        Ok(())
-    })?;
-    let text = format!("You've left {called}. What you've sent stays there. Anything still waiting won't be sent");
+    super::set(a.home, community, |row| row["left"] = json!(true))?;
+    let text = format!(
+        "You've left {called}. What you've sent stays there. Anything still waiting is only sent if you come back"
+    );
     Ok(Answer::new(json!({ "left": called }), text))
 }
 fn end(a: &Asked) -> R<Answer> {
     let (community, row) = mine(a)?;
-    super::set(a.home, community, |row| row["ended"] = json!(true))?;
+    // The invitations first, so this can be done again if it stops halfway.
     members::end_every(a.home, community)?;
+    super::set(a.home, community, |row| row["ended"] = json!(true))?;
     let called = word(&row, "name");
     let text = format!("{called} has ended, and so has every invitation. Nothing that was said is deleted");
     Ok(Answer::new(json!({ "ended": called }), text))
@@ -287,14 +287,16 @@ fn sync(a: &Asked) -> R<Answer> {
     let (mut out, mut text) = (vec![], vec![]);
     for (community, went) in swap::all(a.home, some) {
         let Ok(row) = find(a.home, community) else { continue };
-        let how = match state(&row) {
+        // What's written down may be from last time.
+        let (state, went) = went.map_or(("away", Default::default()), |went| (state(&row), went));
+        let how = match state {
             "ok" => format!("{} sent, {} new", went.sent, went.got),
             "ended" => "this has ended".into(),
             _ => "their Ferry is away. What you said is sent once it's back".into(),
         };
         text.push(format!("{}: {how}", word(&row, "name")));
         out.push(json!({
-            "community": community.to_string(), "state": state(&row), "sent": went.sent, "got": went.got,
+            "community": community.to_string(), "state": state, "sent": went.sent, "got": went.got,
         }));
     }
     if out.is_empty() {

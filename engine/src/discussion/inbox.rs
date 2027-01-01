@@ -3,7 +3,7 @@ use super::{
     Action, Answer, Asked, BTreeMap, BTreeSet, Comment, DIR, Does, Folder, GROUP, History, Kind, Print, R, Thread,
     Visibility, disk, fs, govern, json, may,
 };
-use ferry_core::SecretKey;
+use ferry_core::{SecretKey, name};
 use std::{
     fmt::Write,
     thread,
@@ -72,9 +72,10 @@ fn replies(a: &Asked) -> R<Answer> {
                         disk::secret(&marker, b"")?;
                         found = true;
                     } else if !marker.try_exists()? {
+                        let called = name::clean(&p.name);
                         location(&mut text, p)?;
-                        writeln!(text, "{} · {} replied on {release}\n{}\n{id}", p.name, p.by, p.say)?;
-                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":p.name,"say":p.say}));
+                        writeln!(text, "{called} · {} replied on {release}\n{}\n{id}", p.by, p.say)?;
+                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":called,"say":p.say}));
                     }
                 }
             }
@@ -185,8 +186,9 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         if let Some(reply) = p.reply {
             writeln!(text, "Reply to {reply}")?;
         }
-        writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
-        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
+        let called = name::clean(&p.name);
+        writeln!(text, "{called} · {} · {votes} votes\n{}\n{id}", p.by, p.say)?;
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
     }
     if out.is_empty() {
         text.push_str("No visible comments yet\n");

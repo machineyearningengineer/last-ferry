@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { createHash, createHmac } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
-import { createServer } from "node:net"
+import { connect, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
@@ -40,6 +40,10 @@ const made = await run("ann", "community", "Night Garden", "--about", "Night Gar
 T("starting a community gives its key, name and series", key?.length === 43 && made.name === "Night Garden" && made.about === "Night Garden", made)
 T("its rules are signed in the same step", (await run("ann", "rules", key)).preset === "lively", await run("ann", "rules", key))
 T("a second one with the same name is refused", /already/.test((await run("ann", "community", "Night Garden")).error))
+T("so is one with no name", /name/.test((await run("ann", "community", " ")).error))
+const plain = await run("ann", "community", "Plain", "--about", ""); T("a blank series is no series", plain.about === null, plain)
+await run("ann", "community-end", plain.community)
+T("nobody is invited without a name", /who/.test((await run("ann", "community-invite", key, " ", "--at", at)).error))
 const group = await run("ann", "group", "Night Garden")
 T("a group somebody made by hand never shares its key", group.group && group.group !== key)
 const annsPost = await run("ann", "comment", key, release, "Ann", "Welcome in")
@@ -55,6 +59,7 @@ T("`copy` says what the link is for", /community/.test((await run("ben", "copy",
 const look = await run("ben", "community-look", ben)
 T("looking says which community it is", look.community === key && look.name === "Night Garden" && look.about === "Night Garden" && look.host === at, look)
 T("without joining", (await run("ben", "communities")).communities.length === 0 && !(await run("ann", "community-members", key)).members[0].joined)
+T("nobody joins without a name", /Choose a name/.test((await run("ben", "community-join", ben, " ")).error))
 const joined = await run("ben", "community-join", ben, "Ben B")
 T("joining gives the same names", joined.community === key && joined.name === "Night Garden", joined)
 T("joining twice on one device is fine", (await run("ben", "community-join", ben, "Ben B")).community === key)
@@ -89,6 +94,12 @@ const list = (await run("ben", "communities")).communities[0]
 T("and what was written is kept", list.state === "away" && list.waiting === 1 && list.reached > 1e9 && list.members === 1 && !list.mine, list)
 ann = await share("ann", port)
 T("it's sent once both are back", (await sync("ben")).sent === 1 && (await comments("ann")).comments.some(c => c.id === late.id))
+
+const answer = await run("ann", "comment", key, release, "Ann", "Glad you wrote", "--reply", late.id); await sync("ben")
+const replies = async () => (await run("ben", "replies", key, "--reveal")).replies
+T("a reply reaches whoever it's for", (await replies())?.[0]?.id === answer.id, await replies())
+await run("ann", "moderate", key, "hide", answer.id, "--release", release); await sync("ben")
+T("what the host hides is hidden for everybody", (await replies()).length === 0 && !(await comments("ben")).comments.some(c => c.id === answer.id))
 
 // A second person with Ben's link.
 const used = await run("cat", "community-join", ben, "Cat")
@@ -133,7 +144,7 @@ const sit = async (link, who, mark) => { const l = await line(link); l.seat = bo
 { const l = await sit(eve, other); T("the second doesn't", /"in":false/.test(l.seat), l.seat); T("and can't read", body(await l.ask("/talk")) === '{"used":true}' && no(await l.ask(`/talk/${ids[0]}`))); l.end() }
 let number = 0
 /** Something signed, the way it's sent, and its id. */
-const write = (who, more = {}, to = key) => { const it = { by: who.id, to, number: ++number, about: release, name: "Eve", say: "Hi", ...more }; return [sha(JSON.stringify(it)), Buffer.from(`{"series":"Night\u202e Garden","label":"1"}\n${seal(who, { kind: "comment", ...it })}`)] }
+const write = (who, more = {}, to = key) => { const it = { by: who.id, to, number: ++number, about: release, name: "E\u202eve", say: "Hi", ...more }; return [sha(JSON.stringify(it)), Buffer.from(`{"series":"Night\u202e Garden","label":"1"}\n${seal(who, { kind: "comment", ...it })}`)] }
 const send = async (l, [id, raw]) => { const said = await l.ask(`/talk/${id}`, "PUT", raw); return said.startsWith("HTTP/1.1 200") ? JSON.parse(body(said)).kept : said.slice(0, 12) }
 const l = await sit(eve, evil), good = write(evil)
 T("she can say something", await send(l, good) === true)
@@ -148,7 +159,7 @@ T("nor noise", await send(l, ["cd".repeat(32), Buffer.from("noise")]) === false)
 T("none of it was kept", count() === before && !readdirSync(talk).some(n => n.includes("abab") || n.includes("cdcd")))
 { const big = await sit(eve, evil), said = await big.ask(`/talk/${"ab".repeat(32)}`, "PUT", undefined, 60_000)
   T("something too big is refused before it's read", no(said), said.slice(0, 40)); T("and that line is over", /^(closed)?$/.test(await big.ask("/talk"))); big.end() }
-T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.series === "Night Garden" && !c.mine })())
+T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "E ve" && c.series === "Night Garden" && !c.mine })())
 
 // Removing her while she's on the line.
 T("her line is open", (await l.ask(`/talk/${ids[0]}`)).startsWith("HTTP/1.1 200") || (await l.ask("/talk")).startsWith("HTTP/1.1 200"))
@@ -181,6 +192,26 @@ const bensFerry = await share("ben"), own1 = await run("ben", "comment", key, re
 let there = false
 for (let i = 0; i < 40 && !there; i++) { await new Promise(ok => setTimeout(ok, 500)); there = (await comments("ann")).comments.some(c => c.id === own1.id) }
 T("an open Ferry sends by itself after a restart", there); await bensFerry.off()
+
+// Ben leaves and comes back with the same link.
+await run("ben", "community-leave", key)
+T("once you've left, it's gone from your list", (await run("ben", "communities")).communities.length === 0 && /aren't in/.test((await run("ben", "comment", key, release, "", "Hi")).error))
+const back = await run("ben", "community-join", ben, "Ben B")
+T("the same link lets you back in", back.community === key && (await comments("ben")).comments.some(c => c.id === late.id && c.mine && c.sent), back)
+
+// Dan's line breaks after the host has let them in and before they hear so.
+{ const list = `${tmp}/dan-data/communities.json`, ends = []; let cut = true
+  const pass = createServer(a => { const b = connect(port, "127.0.0.1"); ends.push(a, b); for (const s of [a, b]) { s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy() }) }
+    a.pipe(b); b.on("data", d => cut && existsSync(list) ? b.destroy() : a.write(d)) })
+  await new Promise(ok => pass.listen(0, "127.0.0.1", ok)); stops.push(() => pass.close())
+  const link = (await run("ann", "community-invite", key, "Dot", "--at", `127.0.0.1:${pass.address().port}`)).link, broke = await run("dan", "community-join", link, "Dot")
+  const seated = (await run("ann", "community-members", key)).members.find(m => m.name === "Dot")
+  T("a join can break halfway", broke.error && seated.joined && (await run("dan", "communities")).communities[0]?.state === "never", [broke, seated])
+  cut = false; const after = await run("dan", "community-join", link, "Dot")
+  T("and the same link carries on", after.community === key && (await run("dan", "communities")).communities[0].state === "ok", after)
+  const wrong = await run("dan", "community-join", ben, "Dot")
+  T("somebody else's link never costs you your own", /used/.test(wrong.error) && (await sync("dan")).state === "ok", wrong)
+  for (const s of ends) s.destroy(); pass.close() }
 
 // Cat keeps another one, with the same name, and then their computer stops answering without hanging up.
 let cats = await share("cat"); const catAt = `127.0.0.1:${cats.port}`, second = (await run("cat", "community", "Night Garden")).community

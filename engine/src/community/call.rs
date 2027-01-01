@@ -12,7 +12,6 @@ use crate::{
 use ferry_core::{
     Print, PublicKey, SecretKey,
     http::{self, Caller, Heard, Thing},
-    name,
 };
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -84,16 +83,16 @@ impl Call {
         let all = self.get(Thing::Talk(None), LIST)?.ok_or("This invitation doesn't work any more")?;
         let all: Value = serde_json::from_slice(&all)?;
         if all["ended"] == true {
-            return Err(Over.into());
+            return Err(No(ENDED).into());
         }
         if all["used"] == true {
-            return Err(USED.into());
+            return Err(No(USED).into());
         }
         let wrong = "Whoever answered doesn't keep this community";
         let community = all["community"].as_str().and_then(PublicKey::read).ok_or(wrong)?;
         let keeps = Place { fallback: None, host: String::new(), by: community, lock: 0, plain: false, way: None };
         tls::proved(all["proof"].as_str().unwrap_or("").as_bytes(), self.line, &keeps).map_err(|_| wrong)?;
-        let clean = |of: &str| all[of].as_str().map(name::clean).filter(|s| !s.is_empty());
+        let clean = |of: &str| all[of].as_str().and_then(super::called);
         Ok(About { community, name: clean("name").ok_or(wrong)?, about: clean("about"), all })
     }
     /// Shows which writer we are. The first to use an invitation is the only one it's for.
@@ -101,22 +100,23 @@ impl Call {
         let said = self.give(Thing::Talk(None), &tls::prove(self.line, writer)?)?;
         match said["no"].as_str() {
             _ if said["in"] == true => Ok(()),
-            _ if said["ended"] == true => Err(Over.into()),
-            Some("removed") => {
-                Err("You were removed from this community, so a new link doesn't let you back in".into())
-            }
-            _ => Err(USED.into()),
+            _ if said["ended"] == true => Err(No(ENDED).into()),
+            Some("removed") => Err(No(REMOVED).into()),
+            _ if said["in"] == false => Err(No(USED).into()),
+            _ => Err("Whoever answered doesn't keep this community".into()),
         }
     }
 }
 const USED: &str = "Somebody has used this link already. Ask for one of your own";
+const ENDED: &str = "This invitation has ended. Ask them for a new link";
+const REMOVED: &str = "You were removed from this community, so a new link doesn't let you back in";
 
-/// They told us themselves that our invitation is over. Silence never means that.
+/// They told us themselves that we can't come in. Silence never means that.
 #[derive(Debug)]
-pub(super) struct Over;
-impl std::fmt::Display for Over {
+pub(super) struct No(&'static str);
+impl std::fmt::Display for No {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("This invitation has ended. Ask them for a new link")
+        f.write_str(self.0)
     }
 }
-impl std::error::Error for Over {}
+impl std::error::Error for No {}

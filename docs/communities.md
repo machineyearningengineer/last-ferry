@@ -40,7 +40,7 @@ ferry community-sync Books
 
 **Somebody has to go.** `ferry community-remove "Night Garden" Ben Books` ends their link at once, even while they’re connected, and hides what they said. A new link doesn’t let the same writer back in. They could still ask for a new link as somebody else, so only send links to people you know. What they already fetched stays on their device.
 
-**Leaving and ending.** `community-leave` takes a community off your list. What you sent stays there. `community-end` ends every invitation and deletes nothing. If somebody stole your key and you restore it with `--stolen`, every community invitation ends along with the others.
+**Leaving and ending.** `community-leave` takes a community off your list. What you sent stays there, and anything still waiting is only sent if you come back. The same link lets you back in until the host ends it. `community-end` ends every invitation and deletes nothing. If somebody stole your key and you restore it with `--stolen`, every community invitation ends along with the others.
 
 **Limits.** Each member can send 4,096 comments and votes, and a community holds 12,288. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
 
