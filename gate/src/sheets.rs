@@ -1,5 +1,8 @@
 //! How anything opens over a page: one bar, one menu, one sheet that moves through stages, and one main button at a time.
 
+/// What keeps a page alive that loaded, or changed, behind another. The note above the pages in app.contract says why.
+const OFF: &str = "inert=(e.id != top(nav).id)";
+
 /// Everything in the app's screens that would open or name a sheet in a way of its own. `all` is every screen and its words.
 pub(crate) fn astray(all: &[(String, String)]) -> Vec<String> {
     let Some((_, app)) = all.iter().find(|(path, _)| path == "app/app.contract") else { return vec![] };
@@ -30,6 +33,14 @@ pub(crate) fn astray(all: &[(String, String)]) -> Vec<String> {
             if code.starts_with("header(") && !under_mac(text, n) {
                 wrong.push(format!("{path}:{} gives a phone Apple's bar, which freezes it. There's `TopBar`", n + 1));
             }
+        }
+        for (n, _) in
+            text.lines().enumerate().filter(|(_, l)| l.contains("navigationKey=`${e.id}`") && !l.contains(OFF))
+        {
+            wrong.push(format!(
+                "{path}:{} is a page that stops answering once you come back to it. Give it `{OFF}`",
+                n + 1
+            ));
         }
         wrong.extend(rivals(text).into_iter().map(|n| format!("{path}:{n} is a second main button. Make it `Plain`")));
     }
@@ -103,6 +114,12 @@ mod tests {
         assert!(said("app/screens/a.contract", "  action go:\n    nav = push(nav, path(\"home\"))").is_empty());
         assert_eq!(said("app/screens/a.contract", "  view:\n    Head(says=\"Add\")").len(), 1);
         assert_eq!(said("app/app.contract", "  gone \"/gone\" modal").len(), 1);
+    }
+    #[test]
+    fn a_covered_page_says_it_is_off() {
+        let page = "  column(navigationKey=`${e.id}`, OFF gap=8):";
+        assert_eq!(said("app/screens/a.contract", &page.replace("OFF ", "")).len(), 1);
+        assert!(said("app/screens/a.contract", &page.replace("OFF", &format!("{OFF},"))).is_empty());
     }
     #[test]
     fn only_a_mac_has_the_bar_of_its_window() {
