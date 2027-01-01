@@ -124,9 +124,9 @@ impl Copier<'_> {
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,
     /// whatever comes from others still arrives.
     pub(crate) fn carry_on(&self, done: &mut Done) -> R<()> {
-        self.carry_selected(done, None)
+        self.carry_selected(done, &|_| true)
     }
-    pub(crate) fn carry_selected(&self, done: &mut Done, only: Option<Print>) -> R<()> {
+    pub(crate) fn carry_selected(&self, done: &mut Done, only: &dyn Fn(&Note) -> bool) -> R<()> {
         let root = &self.shelf.root;
         // Whoever comes second waits, then does whatever is left. A disk that can't do this is still safe, only slower.
         let turn = turn(self.home, root)?;
@@ -140,7 +140,7 @@ impl Copier<'_> {
             let before = done.copied;
             let mut lines = vec![];
             for note in coming::all(self.shelf)? {
-                if only.is_some_and(|id| id != note.release) || note.held(root) {
+                if !only(&note) || note.held(root) {
                     continue;
                 }
                 let from = link(&note.from).map_or(note.by, |place| place.by);

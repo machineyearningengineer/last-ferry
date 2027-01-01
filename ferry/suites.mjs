@@ -12,7 +12,7 @@ together.push("shelf-read.test.mjs", "feedback.test.mjs", "keep.test.mjs", "wind
 // The interruption test observes short commit windows between scan and signing batches.
 // Recovery starts many short-lived readers around interrupted installs.
 // The large first sync creates two full history snapshots. Keep it away from timed tests.
-const alone = ["recovery.test.mjs", "bigpush.test.mjs", "interrupt.test.mjs", "update.test.mjs", "test.mjs", "arrive.test.mjs"]
+const alone = ["recovery.test.mjs", "bigpush.test.mjs", "interrupt.test.mjs", "update.test.mjs", "test.mjs", "arrive.test.mjs", "everywhere.test.mjs"]
 const LIMIT = 300000, at = process.argv.indexOf("--at-once"), most = at < 0 ? 4 : Number(process.argv[at + 1])
 
 const files = readdirSync(here).filter(f => /(^|\.)test\.mjs$/.test(f) && f !== "page.test.mjs"), listed = [...together, ...alone]

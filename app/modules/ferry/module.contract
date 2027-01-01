@@ -17,6 +17,9 @@ module:
   // Opens the folder, and says where its pictures are. Do it again after adding comics or coming back to the app.
   async open() -> string
   async ask(name: string, told: string) -> string
+  // For when the system wakes the app with no screen: swaps with your other devices, and stays while anything is moving, for as
+  // long as it's given. Says whether that was all of it.
+  async round() -> bool
   // Whether pictures can be had from where `open` said they are. Something like a firewall can stand in the way.
   async reach(at: string) -> bool
   // Only a local discussion folder the reader picked for this public key during this session.

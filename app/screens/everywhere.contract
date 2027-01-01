@@ -1,0 +1,68 @@
+// Your comics on all your devices: which of them has a chapter, and what comes here by itself.
+use registerSync from "@exact/background"
+use Devices, many from "./shapes.contract"
+use Switch from "../look/choice.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+// `has` is "yes", "no" or "unsaid". `ago` is how many minutes since it last said yes, and `asked` is that it answered just now.
+type Holder = { id: string, name: string, has: string, ago: number, asked: bool }
+type Holding = { here: bool, all: Holder[20] }
+
+members App:
+  // What each said last is shown at once, and then they're asked.
+  resource held_before = whoHas(aimed, true, grown) as shape Holding else empty() when aimed != "" && roomy
+  resource held_now = whoHas(aimed, false, grown + wakes) as shape Holding else empty() when aimed != "" && roomy
+  derive holding_asked = pending(held_now)
+  derive holding_now = held_now.all.isEmpty() ? held_before : held_now
+  state bring_wrong = ""
+  mutation bring_kept as shape bool refreshes mine
+    on failed(e):
+      bring_wrong = "Ferry couldn’t change that. Try again."
+  action bringAll(on: bool):
+    bring_wrong = ""
+    send bring_kept = bringHere(on ? (mac ? "phones" : "all") : "none")
+  // A phone is asleep most of the time. Its system wakes Ferry now and then, if you let it, and chooses when.
+  state system_woke = false
+  resource round_done = catchUp() as shape bool when system_woke
+  mutation round_planned as shape bool
+  task plan_round when roomy:
+    after(1, planRound)
+  action planRound:
+    if device.platform == "ios":
+      send round_planned = registerSync(taskId="round", minIntervalMs=3600000)
+
+fn since(mins: number) -> string = mins < 60 ? many(mins, "minute") : mins < 1440 ? many(floor(mins / 60), "hour") : many(floor(mins / 1440), "day")
+fn holds(h: Holder, asking: bool) -> string = h.has == "no" ? "Doesn’t have it" : h.has != "yes" ? (asking ? "Asking…" : "Not reached yet") : h.asked || h.ago < 1 ? "Has it, checked just now" : `Had it ${since(h.ago)} ago`
+
+component Holders:
+  inject:
+    look: Look
+    mac: bool
+    holding_now: Holding
+    holding_asked: bool
+  view:
+    column(gap=12, width="100%", testId="holders"):
+      if !holding_now.all.isEmpty():
+        text("On your devices", class=Strong, color=look.ink)
+        row(width="100%", gap=16, justify-content="space-between"):
+          text(mac ? "This Mac" : "This phone", class=Small, color=look.ink)
+          text(holding_now.here ? "Has it" : "Doesn’t have it", class=Small, color=look.sub, testId="holder-here")
+        for h in holding_now.all key=h.id:
+          row(width="100%", gap=16, justify-content="space-between"):
+            text(h.name, class=Small, color=look.ink, line-clamp=1, min-width=0)
+            text(holds(h, holding_asked), class=Small, color=look.sub, flex-shrink=0, testId=`holder-${h.id}`)
+
+// A Mac has room for what's on your phone. A phone only lists what's on your Mac, unless you want all of it.
+component Bring:
+  props:
+    it: Devices
+  inject:
+    look: Look
+    mac: bool
+    bring_wrong: string
+    bringAll: action
+  view:
+    column(gap=4, width="100%"):
+      Switch(says=(mac ? "Save your phone’s comics here" : "Save everything from your Mac here"), more=(mac ? "New ones come by themselves" : "Otherwise they’re listed, and come when you open them"), on=(it.bring == "all" || mac && it.bring == "phones"), flip=bringAll, id="bring")
+      if bring_wrong != "":
+        text(bring_wrong, class=Small, color=look.alarm, role="alert", testId="bring-wrong")

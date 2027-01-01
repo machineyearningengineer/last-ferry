@@ -1,4 +1,5 @@
 use Devices, ago, many, said from "./shapes.contract"
+use Bring from "./everywhere.contract"
 use Field, Go, Plain, Quiet, Ticket from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -123,6 +124,8 @@ component Yours:
             column(gap=2, width="100%"):
               text(d.name, class=Strong, color=look.ink, line-clamp=1)
               text(d.why != none ? `Couldn’t sync.${ago(d.on)}` : d.link == none ? `Connects when open.${ago(d.on)}` : d.heard == none ? "Waiting to sync" : d.unreadable > 0 ? `History synced. ${many(d.unreadable, "item")} unavailable` : "Reading history synced", class=Small, color=look.sub, testId=`device-status-${d.id}`)
+          if !devices.isEmpty():
+            Bring(it=it)
           if code_wrong != "":
             text(code_wrong, color=look.alarm, role="alert", testId="code-wrong")
           Go(says=(making ? "Making a code…" : "Show a code"), press=show, off=making, id="pair-code")

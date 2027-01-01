@@ -38,3 +38,5 @@ swiftc -swift-version 6 -parse-as-library -D STREAM_TEST modules/ferry/apple/Str
 "$work/hug"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/apple/Sail.swift tests/CheckSail.swift -o "$work/sail"
 "$work/sail"
+swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Round.swift tests/CheckRound.swift -o "$work/round"
+"$work/round"

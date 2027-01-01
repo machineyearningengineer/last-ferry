@@ -246,7 +246,7 @@ What you’ve read isn’t published, so no other program has to understand this
 | | Is |
 |---|---|
 | `about` | What it’s about, in hex. For a chapter, the SHA-256 of all its pages’ fingerprints in order, so a renamed file is still the same chapter. For a device, a number it picks for itself: 32 random hex digits, as text |
-| `what` | `place`, `done`, `mark` or `star`, which is a mark on the whole chapter. `jot` and `jotted` are [what you wrote on a page](#what-you-write-on-a-page). `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. `kept-in` is where a chapter was when you kept something in it: the series’ own id on that device, its title and the chapter’s, with a new line between. It’s said once, so [your files](../app/README.md) can still name a chapter that’s gone. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
+| `what` | `place`, `done`, `mark` or `star`, which is a mark on the whole chapter. `jot` and `jotted` are [what you wrote on a page](#what-you-write-on-a-page). `way` and `maker` are choices for the whole series a chapter is in. `private` is a series only your own devices see, and [how it’s written](#what-you-keep-private) is below. `ferry` and `name` say where a device is and what it’s called. `now` is the chapter it’s on and its page, like `PRINT 30`. `on` is the day it was last on, counted from 1970. `kind` is `phone` or `computer`, and `list` is 16 hex digits that change when its shelf does, both for [chapters that come by themselves](#chapters-that-come-by-themselves). `gone` is something you removed from all your devices, and its value is the series and the title, with a new line between. `fixed` is which pages were [fixed](#fixing-something) since you read them, like `9 12`. It only counts while its `at` is the same as the `place`’s, so it’s gone once you read on. `kept-in` is where a chapter was when you kept something in it: the series’ own id on that device, its title and the chapter’s, with a new line between. It’s said once, so [your files](../app/README.md) can still name a chapter that’s gone. The rest are about [what you remember](#what-you-remember) and [your piles](#piles). Keep one you don’t know, and pass it on |
 | `spot` | The page, for a mark. A number of its own, for `jot` and `jotted`. The number of a choice, for `private`. Otherwise 0 |
 | `value` | Up to 500 bytes. **Empty means you took it back**, and that’s kept like anything else, so it can’t come back from another device |
 | `at` | Milliseconds since 1970. A local reading edit advances past the prior time for its key. For a place, include [related reading facts for the same chapter](../engine/src/shelf/yours/clock.rs), including other indexed editions. Ignore unrelated chapters’ future timestamps. What [a list](#a-list-from-anywhere) says is much earlier |
@@ -399,6 +399,17 @@ A shelf is a signed list of signed lists, so having somebody’s library doesn�
 - **The fact itself is never deleted.** Otherwise a device that was off for a year would bring everything back.
 
 This works for anybody’s shelf. Your own devices do it for each other.
+
+### Chapters that come by themselves
+
+Nobody pushes. **The device that wants a chapter asks for it,** so a phone that’s short of room is never sent a shelf, and a device you removed has nothing to ask with.
+
+- **Each device says what it is, in `kind`.** A computer fetches what’s on your phones. A phone lists everything and fetches what you open. Either can be told `all` or `none`.
+- **A device that hears a new `list` looks at that library again.** It looks again after being stopped halfway too, because it only writes down that it looked once it has.
+- **Each chapter comes by itself once.** What you deleted, stopped or made room with stays away until you open it. So does a chapter with a file Ferry can’t open.
+- **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait.
+- **A device whose address changed is looked for.** Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
+- **Which devices have a chapter is asked with `GET /verified/RELEASE`,** the same as for making room. The last yes is kept with its time, to show while that device is away. Nothing is ever deleted because of it.
 
 ## Between ferries
 

@@ -251,6 +251,7 @@ component App:
   members "./screens/batch.contract"
   members "./screens/feedback.contract"
   members "./screens/devices.contract"
+  members "./screens/everywhere.contract"
   members "./screens/keys.contract"
   members "./screens/two.contract"
   members "./screens/panes.contract"
@@ -275,6 +276,10 @@ component App:
   action setInked(on: bool):
     inked = on
   provide:
+    holding_now
+    holding_asked
+    bring_wrong
+    bringAll
     reduced
     toServers
     back

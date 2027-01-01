@@ -129,7 +129,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
         unreadable(&mut text, &done)?;
         return result(&done, text);
     }
-    copier.carry_selected(&mut done, exact.map(|t| t.release))?;
+    copier.carry_selected(&mut done, &|n| exact.is_none_or(|t| t.release == n.release))?;
     let mut text = format!(
         "Copied {} from {}. {} fetched, {} already here",
         many(done.copied as u64, "work"),
@@ -264,7 +264,8 @@ fn groups(shelf: &Shelf, most: usize) -> R<Vec<Value>> {
             "missing": series.as_ref().map_or(0, |s| s.missing),
             "chapters": series.as_ref().map_or(1, |s| s.chapters), "read": series.map_or(0, |s| s.done),
             "stuck": n.why(&shelf.root),
-            "have": have.count(), "pages": list.files.len(), "paused": n.held(&shelf.root)
+            "have": have.count(), "pages": list.files.len(), "paused": n.held(&shelf.root),
+            "wifi": n.waits_for_wifi(&shelf.root)
         }))
     };
     firsts.into_iter().take(most).map(row).collect()

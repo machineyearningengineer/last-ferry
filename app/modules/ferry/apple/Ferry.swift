@@ -45,6 +45,8 @@ final class FerryModule: ExactModule {
     return try answer.get()
   }
   private func open() async throws -> String {
+    Cost.start()
+    device.leaving { name, told in await Self.say { ferry_ask(name, told) } }
     try? await StreamPages.shared.prepare()
     let called = device.called
     device.clear()
@@ -68,6 +70,11 @@ final class FerryModule: ExactModule {
   }
   private static func patiently(_ name: String, _ work: @escaping @Sendable () async throws -> String) async throws -> String {
     try await Patience.wait(name, limit: Patience.limit(name), late: { NotificationCenter.default.post(name: .ferryImported, object: nil) }, work)
+  }
+  func round(context: CallContext) async throws -> Bool {
+    _ = try await open()
+    await Opened.shared.finish()
+    return await Round.go { name, told in await Self.say { ferry_ask(name, told) } }
   }
   func reach(context: CallContext, args: LocalFerry_ReachArgs) async throws -> Bool {
     // There's nothing at this address, and being told so is enough. Twice, because a busy computer can miss one.

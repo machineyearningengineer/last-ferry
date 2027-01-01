@@ -2,6 +2,7 @@
 use crate::{
     R, answers, devices,
     door::{Door, Seat},
+    everywhere,
     given::{Body, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
@@ -226,6 +227,10 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });
         if let Some((thing, (body, kind))) = found {
+            // Pages are most of what's sent, so your other devices get the lists now and those once it costs nothing again.
+            if caller == Caller::Mine && everywhere::metered() && matches!(thing, Thing::File(_)) && kind != JSON {
+                return s.write_all(Refusal::Busy.reply().as_bytes());
+            }
             // Only looked up when a website is asking, and every time, so changing your mind works at once.
             let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
             let (head, from) = http::reply(&asked, thing, kind, body.size(), &sites);

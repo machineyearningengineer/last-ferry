@@ -37,7 +37,7 @@ pub(crate) fn waits(root: &Path, print: &Print) -> PathBuf {
     place(root).join("pages").join(print.to_string())
 }
 /// Gone already is as good as removed.
-fn gone(done: std::io::Result<()>) -> R<()> {
+pub(crate) fn gone(done: std::io::Result<()>) -> R<()> {
     done.or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e.into()) })
 }
 
@@ -81,7 +81,7 @@ impl Note {
         Ok((raw, list))
     }
     pub(crate) fn held(&self, root: &Path) -> bool {
-        self.holds(root).iter().any(|at| at.exists())
+        self.holds(root).iter().any(|at| at.exists()) || self.waits_for_wifi(root)
     }
     pub(crate) fn holds(&self, root: &Path) -> [PathBuf; 2] {
         [self.dir(root).join(HELD), place(root).join(HELD)]
@@ -293,7 +293,12 @@ pub(crate) fn hold(shelf: &Shelf, group: Option<&str>, off: bool) -> R<usize> {
     }
     for n in notes.iter().filter(mine).filter(|_| off || group.is_some()) {
         let at = n.dir(root).join(HELD);
-        if off { gone(fs::remove_file(at))? } else { fs::write(at, "")? }
+        if off {
+            gone(fs::remove_file(at))?;
+            n.asked_for(root)?;
+        } else {
+            fs::write(at, "")?;
+        }
     }
     Ok(notes.iter().filter(mine).count())
 }
@@ -312,7 +317,7 @@ fn asleep(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<Vec<Note>> {
     }
     Ok(some.iter().filter_map(|p| Note::open(&shelf.root, *p)).filter(|n| n.asleep).collect())
 }
-fn opens(n: &Note, root: &Path) -> bool {
+pub(crate) fn opens(n: &Note, root: &Path) -> bool {
     n.list(root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()))
 }
 /// How many chapters `wake` would fetch that hold files nobody here can open.

@@ -1,9 +1,9 @@
-//! An app's door to your own network, so your other devices can find this one. It opens when you add a device
-//! or invite somebody, and again at each start while you have any. Whoever comes in here still has to show who they are.
+//! An app's door to your own network, so your other devices can find this one. It opens when you add a device,
+//! join one or invite somebody, and again at each start while you have any. Whoever comes in here still has to show who they are.
 use crate::{
     R,
-    answers::my_address,
-    devices, disk, invite, ours,
+    answers::{my_address, now},
+    devices, disk, everywhere, invite, ours,
     owner::{self, PORT, Pass},
     share,
     shelf::Shelf,
@@ -20,7 +20,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// A door that's open to the network, and what shuts it.
@@ -31,6 +31,9 @@ struct Open {
 /// The one door an open folder has, if it has one.
 #[derive(Default)]
 pub(crate) struct Out(Mutex<Option<Open>>);
+
+/// Fetches what has been listed, beside everything else.
+pub(crate) type Carry = Box<dyn Fn() + Send>;
 
 /// How often it's asked whether anybody still needs the door.
 const OFTEN: Duration = Duration::from_secs(60);
@@ -63,22 +66,24 @@ fn place(home: &Path, port: u16) -> R<String> {
 }
 /// Whether another device of yours may come looking for this one.
 fn needed(shelf: &Shelf, home: &Path) -> R<bool> {
-    Ok(ours::ours(home)?.is_some() && shelf.own("welcome")?.is_some_and(|yes| yes == "1") && shelf.devices()?.len() > 1
+    Ok(ours::ours(home)?.is_some() && shelf.devices()?.len() > 1
         || devices::waiting(shelf, home)?.is_some()
         || invite::any(shelf, home)?)
 }
 /// Opens the door if there's a reason to. Nothing happens if it's open already, or another Ferry here is sharing the folder.
-pub(crate) fn again(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
-    if needed(&Shelf::open(home, folder)?, home)? { open(out, folder, home) } else { Ok(()) }
+pub(crate) fn again(out: &Arc<Out>, folder: &Path, home: &Path, carry: Carry) -> R<()> {
+    if needed(&Shelf::open(home, folder)?, home)? { open(out, folder, home, carry) } else { Ok(()) }
 }
 /// Opens the door, and keeps swapping with your other devices until nobody needs it.
-pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
+pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path, carry: Carry) -> R<()> {
     disk::sharing(home)?;
     let mut held = out.0.lock().unwrap_or_else(PoisonError::into_inner);
     let shelf = Shelf::open(home, folder)?;
     if let Some(open) = held.as_ref().filter(|open| open.answers()) {
         // This device may be on another network by now, or a `ferry share` that's only for this computer said there's no door.
-        return shelf.set("door", &place(home, open.port)?);
+        shelf.set("door", &place(home, open.port)?)?;
+        everywhere::nudge();
+        return Ok(());
     }
     // A phone takes the door away while an app sleeps. Whoever kept that one has to stop, or two would say where we are.
     if let Some(old) = held.take() {
@@ -97,21 +102,31 @@ pub(crate) fn open(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {
     let port = door.local_addr()?.port();
     let (key, private, on) = (disk::key(home)?, tls::server()?, Arc::new(AtomicBool::new(true)));
     shelf.set("door", &place(home, port)?)?;
+    shelf.set("opened", &now().to_string())?;
     let pass = Pass { secret: owner::fresh()?, app: true, out: Some(on.clone()) };
     let (mine, at) = (shelf.again(home)?, home.to_path_buf());
     thread::spawn(move || share::run(mine, at, key, private, door, pass));
     *held = Some(Open { port, on: on.clone() });
     let (out, home) = (Arc::downgrade(out), home.to_path_buf());
-    thread::spawn(move || keep(&shelf, &home, port, &on, &out));
+    thread::spawn(move || keep(&shelf, &home, port, &on, &out, &carry));
     Ok(())
 }
-fn keep(shelf: &Shelf, home: &Path, port: u16, on: &AtomicBool, out: &Weak<Out>) {
+fn keep(shelf: &Shelf, home: &Path, port: u16, on: &AtomicBool, out: &Weak<Out>, carry: &Carry) {
+    let (mut seen, mut wanted) = (0, Instant::now());
     let done = loop {
-        thread::sleep(OFTEN);
         let Some(out) = out.upgrade().filter(|_| on.load(Ordering::Acquire)) else { break false };
-        if needed(shelf, home).unwrap_or(true) {
-            if let Err(e) = devices::once(shelf, home, place(home, port).ok()) {
-                eprintln!("ferry: {e}");
+        let yes = needed(shelf, home).unwrap_or(true);
+        // It opens just before there's a code or an invitation, so it stays a while without one.
+        if yes || wanted.elapsed() < OFTEN {
+            drop(out); // another folder may be opened meanwhile, and then this door shuts
+            if yes {
+                wanted = Instant::now();
+                if let Err(e) = devices::once(shelf, home, place(home, port).ok()) {
+                    eprintln!("ferry: {e}");
+                }
+            }
+            if everywhere::rest(&mut seen, OFTEN) {
+                carry();
             }
             continue;
         }

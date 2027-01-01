@@ -1,6 +1,11 @@
 //! The way from a phone app into the engine. Words go in, and JSON comes out: the answer, or `{"error": "why"}`. Some errors have a `kind`, when the
 //! app has something better to say or offer.
-use ferry_engine::{R, disk, kind, private::Private, shelf::Shelf, spread::online};
+use ferry_engine::{
+    R, disk, kind,
+    private::{self, Private},
+    shelf::Shelf,
+    spread::online,
+};
 use serde_json::{Value, json};
 use std::{
     ffi::{CStr, CString, c_char},
@@ -23,6 +28,10 @@ fn open(folder: &str, home: &str, called: &str) -> R<Value> {
 fn act(name: &str, told: &str) -> R<Value> {
     if name == "pairs" {
         return online(told); // it only counts, so it never waits for a shelf
+    }
+    if name == "network" {
+        private::metered(serde_json::from_str::<Value>(told)?["metered"] == true); // known before a shelf is open
+        return Ok(Value::Null);
     }
     // The lock is let go first, so a long copy doesn't stop anybody reading.
     let room = OPEN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Private::room);

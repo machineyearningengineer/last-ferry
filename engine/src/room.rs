@@ -6,6 +6,7 @@
 //! shows why that's enough for four devices and one chapter, if each has its own folder. `alone` looks for the ones that
 //! don't. Whenever something can't be known for sure, the chapter stays.
 pub(crate) mod copies;
+pub(crate) mod holders;
 mod verify;
 use crate::{
     R, about,
@@ -17,6 +18,7 @@ use crate::{
     disk::{self, Bytes},
     gone, keeping,
     line::Line,
+    near,
     ours::{self, Device},
     page,
     scan::{self, Look},
@@ -137,7 +139,7 @@ fn others(shelf: &Shelf, home: &Path) -> R<Vec<Other>> {
     let (me, mut all) = (whoami::device(home)?, vec![]);
     let Some(ours) = ours::ours(home)? else { return Ok(all) };
     for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
-        if let Some(link) = shelf.said_of(key.as_bytes(), "ferry")?.filter(|_| matches!(looks(shelf, &key), Ok(true))) {
+        if let Some(link) = near::link(shelf, &key)?.filter(|_| matches!(looks(shelf, &key), Ok(true))) {
             all.push(Other { line: Device::at(&link, &ours)?.0, key, link });
         }
     }
