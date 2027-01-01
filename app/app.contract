@@ -2711,7 +2711,7 @@ component App:
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || (failed(it) && !ready):
               // Nothing to open onto, so a book on its way goes.
-              strip-place(position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+              strip-place(list="", page=0, share=0, paper="", position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif failed(it) && !ready:

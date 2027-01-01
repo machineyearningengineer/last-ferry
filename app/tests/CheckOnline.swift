@@ -12,6 +12,9 @@ typealias ExactNativeView = NSView
 
 enum Paint { static func read(_ said: String, dark: Bool) -> CGColor { .black } }
 
+final class Slip: NSView { var unseen = false, stand: Stand? }
+@MainActor enum Slips { static func inside(_ view: NSView) -> Slip? { view.subviews.lazy.compactMap { $0 as? Slip ?? inside($0) }.first } }
+
 final class Page: NSView { override var isFlipped: Bool { true } }
 
 @main struct CheckOnline {
@@ -125,14 +128,16 @@ final class Page: NSView { override var isFlipped: Bool { true } }
         box.wantsLayer = true; view.addSubview(box)
         if says != "" { let words = NSTextField(labelWithString: says); (words.font, words.frame) = (.boldSystemFont(ofSize: size), box.bounds); box.addSubview(words) }
         box.addSubview(around); around.addSubview(mark); mark.what = what
+        if what == "cover" { box.addSubview(Slip(frame: box.bounds)) }
         return box
       }
+      var high: Slip?
       if drawn {
-        put("cover", NSRect(x: 24, y: 8, width: 180, height: 264), in: page)
+        high = Slips.inside(put("cover", NSRect(x: 24, y: 8, width: 180, height: 264), in: page))
         put("title", NSRect(x: 228, y: 8, width: 340, height: 40), in: page, says: "Northbound", size: 30)
         if button { put("button", NSRect(x: 228, y: 90, width: 200, height: 56), in: page) }
       }
-      put("cover", NSRect(x: 24, y: 8, width: 32, height: 47), in: slide)
+      let low = Slips.inside(put("cover", NSRect(x: 24, y: 8, width: 32, height: 47), in: slide))!
       let name = put("title", NSRect(x: 68, y: 20, width: 340, height: 24), in: slide, says: "Northbound", size: 15)
       let pill = put("button", NSRect(x: 480, y: 12, width: 96, height: 40), in: slide)
       var told: [Bool] = []
@@ -143,6 +148,9 @@ final class Page: NSView { override var isFlipped: Bool { true } }
       func at(_ y: CGFloat) -> Seen {
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         let away = slide.layer!.sublayerTransform.m41 != 0
+        // A book is only ever taken from the cover you can see.
+        precondition(low.unseen == away && (high?.unseen ?? true) != away || !drawn && away, "At \(y) a book would come from the wrong cover")
+        precondition(low.stand?.at == (away || moving.isHidden ? nil : moving.frame), "At \(y) a book would come from the wrong place")
         return Seen(away: away, cover: away || moving.isHidden ? nil : moving.frame, name: !away && name.layer!.sublayerTransform.m41 == 0, pill: away || pill.layer!.sublayerTransform.m41 != 0 ? 0 : pill.alphaValue)
       }
       precondition(at(0).away, "It shows before you've scrolled")

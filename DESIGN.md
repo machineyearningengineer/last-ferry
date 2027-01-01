@@ -31,7 +31,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
-Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. Nothing waits for it, a tap skips it, and it has a switch. A book from a server does the same, and its cover stays up for at most two and a half seconds while the first page comes.
+Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. It leaves from the cover you can see, big or folded, and lands on it. A strip opens onto what you’d see of it at your place, as one page, and closes from what’s on the screen. Nothing waits for it, a tap skips it, and it has a switch. A book from a server does the same, and its cover stays up for at most two and a half seconds while the first page comes. If it doesn’t come, the book fades away.
 
 <!-- made: pace -->
 | Thousandths of a second | For |

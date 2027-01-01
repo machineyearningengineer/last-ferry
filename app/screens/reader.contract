@@ -430,7 +430,7 @@ component Reader:
     look: Look
   view:
     if it.way == "down":
-      strip-place(position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+      strip-place(list=list, page=on, share=share, paper=(paper == "white" ? look.pale : look.night), position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       list(id=list, virtualized=true, listStyle="none", width="100%", height="100%", estimated-item-height=1200, scroll=moved, scrollend=rested, reachend=ended, testId=list):
         for s in it.all.map(p => Strip(id=`${p.at}`, page=some(p))).concat([Strip(id="end", page=none)]) key=s.id:
           column(width="100%"):

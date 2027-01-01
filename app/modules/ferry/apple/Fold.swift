@@ -52,6 +52,12 @@ struct Fold: Equatable {
   func from(_ a: CGFloat, to b: CGFloat) -> Float { Float(min(1, max(0, (part - a) / (b - a)))) }
 }
 
+/// Where a cover is while something else is drawing it, and how round it is there.
+struct Stand {
+  weak var on: ExactNativeView?
+  var at: CGRect, round: CGFloat
+}
+
 final class Turn: ExactNativeView {
   private static let all = NSHashTable<Turn>.weakObjects()
   static func inside(_ page: ExactNativeView) -> [String: Turn] {
@@ -92,6 +98,37 @@ final class Turn: ExactNativeView {
     guard let changed else { return }
     self.changed = nil
     changed.whenGone { Self.show(1, $0) }
+  }
+}
+
+#if os(macOS)
+typealias Scroller = NSScrollView
+#else
+typealias Scroller = UIScrollView
+#endif
+
+extension ExactNativeView {
+  /// The list with this name that's nearest to this view.
+  func list(_ name: String) -> Scroller? {
+    var above = superview
+    while let here = above {
+      if let found = here.find(name, where: { $0 is Scroller }) as? Scroller { return found }
+      above = here.superview
+    }
+    return nil
+  }
+  /// Something inside this view, by the name tests know it by.
+  func find(_ name: String, where fits: (ExactNativeView) -> Bool = { _ in true }) -> ExactNativeView? {
+    for child in subviews {
+      #if os(macOS)
+      let called = child.accessibilityIdentifier()
+      #else
+      let called = child.accessibilityIdentifier
+      #endif
+      if called == name, fits(child) { return child }
+      if let found = child.find(name, where: fits) { return found }
+    }
+    return nil
   }
 }
 
@@ -167,7 +204,7 @@ final class Crease: ExactNativeView {
   }
 
   #if os(macOS)
-  typealias Page = NSScrollView
+  typealias Page = Scroller
   private var dark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
   override var isFlipped: Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -189,7 +226,7 @@ final class Crease: ExactNativeView {
   }
   private func scrolled(_ page: Page) -> CGFloat { page.contentView.bounds.minY + page.contentInsets.top }
   #else
-  typealias Page = UIScrollView
+  typealias Page = Scroller
   private var watch: NSKeyValueObservation?
   private weak var watched: Page?
   private var dark: Bool { traitCollection.userInterfaceStyle == .dark }
@@ -210,32 +247,14 @@ final class Crease: ExactNativeView {
     moved?.whenGone { [weak self] in if self?.moved !== $0 || self?.window == nil { $0.away = false } }
   }
   func follow() {
-    var above = superview
-    while let here = above {
-      if let page = find(in: here) {
-        #if !os(macOS)
-        if watched !== page {
-          watched = page
-          watch = page.observe(\.contentOffset) { [weak self] page, _ in MainActor.assumeIsolated { self?.follow(page) } }
-        }
-        #endif
-        return follow(page)
-      }
-      above = here.superview
+    guard let page = list(list) else { return still { rest([:]) } }
+    #if !os(macOS)
+    if watched !== page {
+      watched = page
+      watch = page.observe(\.contentOffset) { [weak self] page, _ in MainActor.assumeIsolated { self?.follow(page) } }
     }
-    still { rest([:]) }
-  }
-  private func find(in view: ExactNativeView) -> Page? {
-    for child in view.subviews {
-      #if os(macOS)
-      let called = child.accessibilityIdentifier()
-      #else
-      let called = child.accessibilityIdentifier
-      #endif
-      if let page = child as? Page, called == list { return page }
-      if let page = find(in: child) { return page }
-    }
-    return nil
+    #endif
+    follow(page)
   }
   private func still(_ change: () -> Void) {
     make()
@@ -250,16 +269,16 @@ final class Crease: ExactNativeView {
     let here = Turn.inside(page), bar = Turn.inside(slide), gone = scrolled(page)
     still {
       // The big heading isn't drawn once it's far enough away.
-      guard let top = here["cover"]?.box else { return gone > 1 ? settle(bar, late: 1) : rest(here) }
+      guard let top = here["cover"]?.box else { return gone > 1 ? settle(here, bar, late: 1) : rest(here) }
       guard gone > 0, let to = bar["cover"]?.box else { return rest(here) }
       // Nothing can be measured while it's away.
       (moved, slide.away) = (slide, false)
       /// Where it was before the page went anywhere.
-      func start(_ view: ExactNativeView) -> CGRect { view.convert(view.bounds, to: slide).offsetBy(dx: 0, dy: gone) }
+      @MainActor func start(_ view: ExactNativeView) -> CGRect { view.convert(view.bounds, to: slide).offsetBy(dx: 0, dy: gone) }
       let from = start(top), into = to.convert(to.bounds, to: slide)
       // Somebody who's typing a new name keeps what they're typing in.
       let way = Fold(scrolled: gone, cover: from.maxY, button: here["button"]?.box.map { start($0).maxY }, small: into.maxY, calm: calm || here["title"] == nil)
-      if way.part == 1 { return settle(bar, late: way.late) }
+      if way.part == 1 { return settle(here, bar, late: way.late) }
       guard way.part > 0, let heading = here["title"]?.box, let place = bar["title"]?.box else { return rest(here) }
       take(top, heading, place, here, bar)
       guard let big, let little else { return rest(here) }
@@ -289,6 +308,7 @@ final class Crease: ExactNativeView {
       // What's under the name goes behind it.
       lay(way.mix(was.maxY, Fold.bar))
       for one in [cover, name, small] { one.isHidden = false }
+      offer(here, bar, Stand(on: self, at: cover.frame, round: cover.cornerRadius))
       tell(false)
     }
   }
@@ -335,15 +355,22 @@ final class Crease: ExactNativeView {
     for one in here.values { one.show(1) }
     if let slide { (moved, slide.away) = (slide, true) }
     (big, little, print.contents, before.contents, name.contents, small.contents) = (nil, nil, nil, nil, nil, nil)
+    if let slide { offer(here, Turn.inside(slide), nil, big: true) }
     tell(false)
   }
   /// The bar has its own cover and name from here. The big ones have gone under it.
-  private func settle(_ bar: [String: Turn], late: CGFloat) {
+  private func settle(_ here: [String: Turn], _ bar: [String: Turn], late: CGFloat) {
     if let slide { (moved, slide.away) = (slide, false) }
     for one in [cover, name, small] { one.isHidden = true }
     lay(Fold.bar)
     for one in bar.values { one.show(one.what == "button" || one.what == "route" ? late : 1) }
+    offer(here, bar, nil)
     tell(late == 1)
+  }
+  /// A book is taken from the cover you can see, and put back there. On the way from one to the other that's the one drawn here.
+  private func offer(_ here: [String: Turn], _ bar: [String: Turn], _ stand: Stand?, big: Bool = false) {
+    if let top = here["cover"]?.box.flatMap(Slips.inside) { (top.unseen, top.stand) = (!big, nil) }
+    if let low = bar["cover"]?.box.flatMap(Slips.inside) { (low.unseen, low.stand) = (big, stand) }
   }
   private func tell(_ on: Bool) {
     guard on != folded else { return }
