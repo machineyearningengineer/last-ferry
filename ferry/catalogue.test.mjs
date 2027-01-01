@@ -114,6 +114,12 @@ try {
   share(join(root, "other"), otherKey, { name: "Other", number: 1, items: [kana, copy, item("Night Gardne")] })
   writeFileSync(extra, JSON.stringify([{ by: otherKey.id, path: "other" }]))
   const search = (words, ...opts) => run("search", catalogue(firstKey.id, firstDir, "--words", words, ...opts))
+  // One key in 4,096 begins like an option. It's still a key.
+  let dashed = newKey()
+  while (!dashed.id.startsWith("--")) dashed = newKey()
+  share(join(root, "dashed"), dashed, { name: "Dashed", number: 1, items: [{ title: "Dashes", series: "Dashes", from: dashed.id, release: sha("Dashes") }] })
+  assert.equal(run("search", catalogue(dashed.id, join(root, "dashed"), "--words", "dashes")).items[0].title, "Dashes")
+  console.log("ok  a shelf whose key begins with two dashes is read like any other")
   const both = (words, ...opts) => search(words, "--also", extra, ...opts)
   const titles = found => found.items.map(i => i.title)
   assert.deepEqual(titles(search("garden night")), ["Night Garden"])

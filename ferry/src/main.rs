@@ -69,7 +69,9 @@ fn run() -> R<ExitCode> {
     };
     let (mut told, mut plain, mut secrets, mut json, mut home) = (Map::new(), vec![], vec![], false, None);
     while let Some(word) = words.next() {
-        let Some(option) = word.strip_prefix("--") else {
+        // A shelf's key can begin with two dashes: 43 letters, digits, dashes and underscores. No option is that long.
+        let key = word.len() == 43 && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
+        let Some(option) = word.strip_prefix("--").filter(|_| !key) else {
             plain.push(word);
             continue;
         };
