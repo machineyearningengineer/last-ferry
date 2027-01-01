@@ -170,9 +170,14 @@ component FilterPill:
     button(id=`by-${kind}`, press=unfold_menu, appearance="none", border-radius=look.pill_corner, aria-haspopup="menu", aria-expanded=(menu == kind), flex-shrink=0, box-sizing="border-box", height=(mac ? 32 : 40), max-width=240, padding="0 12px", display="flex", align-items="center", gap=8, border-width=2, border-style="solid", border-color=(current == "" && menu != kind ? look.rule : look.ink), background-color=(current == "" ? look.bg : look.ink), aria-label=(current == "" ? name : `${name}: ${current}`), testId=`by-${kind}`):
       text(current == "" ? name : current, class=Face, font-weight=(current == "" ? 400 : 600), color=(current == "" ? look.ink : look.bg), line-clamp=1)
       // It turns over while its menu is open, and back again after.
-      row(width=16, height=16, flex-shrink=0, rotate=(menu == kind ? "180deg" : "0deg"), animation=(reduced || !turned ? "none" : menu == kind ? "turnOver 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both" : "turnUnder 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), aria-hidden=true):
-        svg(viewBox="0 0 16 16", width=16, height=16, color=(current == "" ? look.ink : look.bg)):
-          path(d=chevron(false), fill="currentColor")
+      if menu == kind:
+        row(width=16, height=16, flex-shrink=0, rotate="180deg", animation=(reduced || !turned ? "none" : "turnOver 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), aria-hidden=true):
+          svg(viewBox="0 0 16 16", width=16, height=16, color=(current == "" ? look.ink : look.bg)):
+            path(d=chevron(false), fill="currentColor")
+      else:
+        row(width=16, height=16, flex-shrink=0, rotate="0deg", animation=(reduced || !turned ? "none" : "turnUnder 160ms cubic-bezier(0.2, 0.7, 0.1, 1) both"), aria-hidden=true):
+          svg(viewBox="0 0 16 16", width=16, height=16, color=(current == "" ? look.ink : look.bg)):
+            path(d=chevron(false), fill="currentColor")
 
 fn facets(it: Sought, kind: string) -> Option[40] = kind == "tag" ? it.tags : kind == "lang" ? it.languages : kind == "translator" ? it.translators : []
 fn offers(kind: string) -> Offer[5] = kind == "progress" ? stages() : kind == "rating" ? ratings() : kind == "added" ? times() : []

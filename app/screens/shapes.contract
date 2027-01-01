@@ -299,7 +299,7 @@ fn saved(here: number, chapters: number) -> string = here == 0 ? "Not saved here
 // Under a cover: what’s missing here, how far you are, how many there are, or why it was found.
 fn count(s: Series) -> string = s.here < s.chapters ? saved(s.here, s.chapters) : partly(s) ? `${s.chapters - s.read} left` : s.read > 0 && s.read == s.chapters ? "Read" : many(s.chapters, "chapter")
 fn coming(c: Coming) -> string = !c.whole && !c.over ? (c.paused ? `Paused, ${c.pages} to go` : c.stuck ? `Waiting, ${c.pages} to go` : `${many(c.pages, "comic")} to go`) : c.over ? (c.pages == 0 ? "Stopped" : `${c.have} of ${c.pages} kept`) : c.pages == 0 ? (c.paused ? "Paused" : "Starting") : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "comic")}`
-fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${c.pages} pages`
+fn arriving(c: Coming) -> string = c.from != none ? coming(c) : c.paused ? `Paused, ${c.have} of ${c.pages}` : c.stuck ? `Waiting, ${c.have} of ${c.pages}` : `${c.have} of ${many(c.pages, "page")}`
 // It’s here, and it can be opened once Ferry has looked through the rest.
 fn waits(s: Series) -> bool = s.here > 0 && s.first == none && s.coming == none
 fn under(s: Series) -> string = s.missing > 0 ? `${s.missing} missing, ${detail(s)}` : detail(s)

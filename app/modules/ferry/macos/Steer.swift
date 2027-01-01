@@ -69,7 +69,7 @@ import ExactAppModules
     switch event.specialKey {
     case .downArrow: return go("into")
     case .carriageReturn, .enter: return search && !words.string.isEmpty && go("into")
-    case _ where event.keyCode == 53 && search && words.string.isEmpty: return window.makeFirstResponder(window.contentView)
+    case _ where event.keyCode == 53 && search && words.string.isEmpty: return window.makeFirstResponder(root(window))
     default: return false
     }
   }
@@ -79,6 +79,8 @@ import ExactAppModules
     let all = NSApp.windows.filter { $0.styleMask.contains(.titled) }
     return all.last { $0.isVisible && $0.sheetParent != nil } ?? all.first { $0.sheetParent == nil && $0.titleVisibility == .hidden }
   }
+  /// Where Exact's order begins. It can be inside the window's own view, but in a sheet it's that view itself.
+  private func root(_ window: NSWindow) -> NSView? { (window.sheetParent == nil ? window.initialFirstResponder : nil) ?? window.contentView }
   private var on: NSView? {
     guard let view = window?.firstResponder as? NSView, view.window != nil, !(view is Stage), !(view is NSText), !view.isHiddenOrHasHiddenAncestor,
           view.acceptsFirstResponder, !fills(view) else { return nil }
@@ -143,7 +145,7 @@ import ExactAppModules
       // A strip isn't a view of ours, so its keys are heard by the page.
       let side = way == "side-none" ? nil : way == "side-first" ? sides.first : sides.last
       Stage.front = side
-      return window.makeFirstResponder(side ?? window.contentView)
+      return window.makeFirstResponder(side ?? root(window))
     case "next", "back":
       let all = places()
       guard let on, let at = all.firstIndex(of: on) else { return (way == "next" ? all.first : all.last).map(land) ?? false }
@@ -267,7 +269,7 @@ import ExactAppModules
   /// Exact works out its order when somebody presses Tab, so this does, and then puts the focus back. The buttons in the title
   /// bar aren't in it. Those have keys of their own.
   private func places() -> [NSView] {
-    guard let window, let page = window.contentView else { return [] }
+    guard let window, let page = root(window) else { return [] }
     // Words being typed are in an editor the window lends out, so it's the box they're for that gets them back.
     let was = (window.firstResponder as? NSText).flatMap { $0.delegate as? NSView } ?? window.firstResponder
     looking = true
