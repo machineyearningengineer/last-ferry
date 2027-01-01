@@ -10,12 +10,14 @@ import QuartzCore
   private weak var side: ShoreView?
   private var from = NSPoint.zero, pulling = false
   /// Where the hand was lately, to know how fast it let go.
-  private var trail: [(at: Double, y: CGFloat)] = []
+  private var trail: [(at: Double, y: CGFloat)] = [], across: CGFloat = 0
   private var link: CADisplayLink?
   private weak var gliding: NSScrollView?
   private var speed = 0.0, last = 0.0
   /// How fast it was still going when you took hold of it. A second push the same way adds to that.
   private var before = 0.0, key: UInt16?
+  /// Two clicks in a row on the strip itself, where a click isn't a way to scroll.
+  var twice: (NSEvent) -> Void = { _ in }
 
   init(_ strip: Strip, _ stride: Stride) {
     (self.strip, self.stride) = (strip, stride)
@@ -40,7 +42,7 @@ import QuartzCore
         return nil
       }
       guard !event.modifierFlags.contains(.control), let list = under(event) else { return event }
-      (held, from, pulling, trail) = (list, event.locationInWindow, ran, [(event.timestamp, event.locationInWindow.y)])
+      (held, from, pulling, trail, across) = (list, event.locationInWindow, ran, [(event.timestamp, event.locationInWindow.y)], event.locationInWindow.x)
     case .leftMouseDragged:
       if let side {
         side.pull(event)
@@ -53,7 +55,8 @@ import QuartzCore
         pulling = true
       }
       NSCursor.closedHand.set()
-      _ = held.slide(by: at.y - (trail.last?.y ?? at.y))
+      _ = held.slide(by: at.y - (trail.last?.y ?? at.y), across: across - at.x)
+      across = at.x
       trail = trail.filter { event.timestamp - $0.at < 0.08 } + [(event.timestamp, at.y)]
     case .leftMouseUp:
       if let bar = side {
@@ -63,7 +66,11 @@ import QuartzCore
       }
       guard let list = held else { return event }
       held = nil
-      guard pulling else { return event }
+      guard pulling else {
+        let at = list.convert(event.locationInWindow, from: nil).y / max(1, list.bounds.height)
+        if event.clickCount == 2, at >= 1 / 3, at <= 2 / 3 { twice(event) }
+        return event
+      }
       NSCursor.arrow.set()
       if let first = trail.first(where: { event.timestamp - $0.at < 0.08 }), event.timestamp - first.at > 0.005 {
         let new = (event.locationInWindow.y - first.y) / (event.timestamp - first.at)
@@ -113,11 +120,11 @@ import QuartzCore
 }
 
 extension NSScrollView {
-  /// No, once it's at an end.
-  func slide(by y: CGFloat) -> Bool {
+  /// As far as that on the screen, however close you are. No, once it's at an end.
+  func slide(by y: CGFloat, across x: CGFloat = 0) -> Bool {
     let at = contentView.bounds.origin
-    let to = contentView.constrainBoundsRect(CGRect(origin: NSPoint(x: at.x, y: at.y + y), size: contentView.bounds.size)).origin
-    guard to.y != at.y else { return abs(y) < 0.5 }
+    let to = contentView.constrainBoundsRect(CGRect(origin: NSPoint(x: at.x + x / magnification, y: at.y + y / magnification), size: contentView.bounds.size)).origin
+    guard to != at else { return abs(y) < 0.5 }
     contentView.scroll(to: to)
     reflectScrolledClipView(contentView)
     return true

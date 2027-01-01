@@ -59,6 +59,17 @@ final class Long: NSView { override var isFlipped: Bool { true } }
     _ = felt(.leftMouseDragged, 150, after: 1)
     precondition(top == 50 && (felt(.leftMouseUp, 150, after: 1)?.locationInWindow.y ?? 0) < 0, "letting go presses nothing")
 
+    // Closer up, it still goes as far as your hand.
+    pages.allowsMagnification = true
+    pages.magnification = 2
+    pages.contentView.scroll(to: NSPoint(x: 50, y: 50))
+    _ = felt(.leftMouseDown, 300)
+    _ = felt(.leftMouseDragged, 340)
+    precondition(abs(top - 70) < 1, "twice as close, half as much of the page: \(top)")
+    _ = felt(.leftMouseUp, 340, after: 1)
+    pages.magnification = 1
+    pages.contentView.scroll(to: NSPoint(x: 0, y: 50))
+
     _ = felt(.leftMouseDown, 30)
     _ = felt(.leftMouseDragged, 200)
     precondition(top == 50 && felt(.leftMouseUp, 200)?.locationInWindow.y == 200, "the controls over it are left alone")

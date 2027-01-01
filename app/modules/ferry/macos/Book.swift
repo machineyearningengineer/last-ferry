@@ -4,11 +4,46 @@ import AppKit
 class Sheet: NSView {
   override var isFlipped: Bool { true }
 }
-/// Two fingers turn the page, until you've zoomed in. Then they move around it.
+/// Lets a page be dragged a little past its edge, and come back.
+private final class Window: NSClipView {
+  var loose = false
+  override func constrainBoundsRect(_ to: NSRect) -> NSRect { loose ? to : super.constrainBoundsRect(to) }
+  func put(_ to: NSPoint) {
+    loose = true
+    setBoundsOrigin(to)
+    loose = false
+  }
+}
+/// Two fingers turn the page, until you've zoomed in. Then they move around it. With Command they look closer, where the
+/// pointer is.
 private final class Zoom: NSScrollView {
   var swiped: (NSEvent) -> Void = { _ in }
+  /// How close it is now, while fingers or a wheel change it, and whether they've finished.
+  var felt: (Bool) -> Void = { _ in }
+  var twice: (NSPoint) -> Void = { _ in }
   var near: Bool { magnification > 1.01 }
-  override func scrollWheel(with event: NSEvent) { if near { super.scrollWheel(with: event) } else { swiped(event) } }
+  private var resting: Task<Void, Never>?
+  override func scrollWheel(with event: NSEvent) {
+    if event.modifierFlags.contains(.command) { return roll(event) }
+    if near { super.scrollWheel(with: event) } else { swiped(event) }
+  }
+  private func roll(_ event: NSEvent) {
+    // What's left of a push after the fingers have gone isn't somebody looking closer.
+    guard event.momentumPhase.isEmpty, let table = documentView else { return }
+    setMagnification(Near.rolled(magnification, by: event.scrollingDeltaY, fine: event.hasPreciseScrollingDeltas, Near.book), centeredAt: table.convert(event.locationInWindow, from: nil))
+    felt(false)
+    // A wheel never says it has stopped.
+    resting?.cancel()
+    resting = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(200))
+      if !Task.isCancelled { self?.felt(true) }
+    }
+  }
+  override func magnify(with event: NSEvent) {
+    super.magnify(with: event)
+    felt(event.phase == .ended || event.phase == .cancelled)
+  }
+  override func smartMagnify(with event: NSEvent) { if let table = documentView { twice(table.convert(event.locationInWindow, from: nil)) } }
 }
 
 /// Turns pages on a Mac: a click at the side, the arrow keys, space, or two fingers on the trackpad.
@@ -25,6 +60,9 @@ final class Stage: NSView {
   var middle: (String) -> Void = { _ in }
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
+  /// How close you are now, out of a hundred, and whether to say so.
+  var neared: (Int, Bool) -> Void = { _, _ in }
+  var told = 0
 
   /// The one that keys go to.
   static weak var front: Stage?
@@ -45,7 +83,7 @@ final class Stage: NSView {
   /// A page's shape came while another was turning.
   private var late = false
   let pages = Pages()
-  private let zoom = Zoom()
+  private let zoom = Zoom(), clip = Window()
   private let table = Sheet()
   private var shown: LeafView?
   /// The leaf that's coming in beside it, and which way it was asked for.
@@ -57,6 +95,8 @@ final class Stage: NSView {
   private var pull: CGFloat?
   private var speed: CGFloat = 0
   private var pressed: NSPoint?
+  /// Where you've dragged a page to that you're close up to, even if that's past its edge.
+  private var dragged: NSPoint?
   /// The last click was in the middle, and did what one click does.
   private var once = false
 
@@ -65,14 +105,21 @@ final class Stage: NSView {
     wantsLayer = true
     layer?.masksToBounds = true
     zoom.allowsMagnification = true
-    (zoom.minMagnification, zoom.maxMagnification) = (1, 4)
+    (zoom.minMagnification, zoom.maxMagnification) = (Near.book.lowerBound, Near.book.upperBound)
     (zoom.drawsBackground, zoom.automaticallyAdjustsContentInsets) = (false, false)
     setAccessibilityElement(true)
     setAccessibilityRole(.group)
     setAccessibilityLabel("Comic reader")
     setAccessibilityHelp("Press Return for controls. Use the arrow keys or Space to turn pages.")
+    zoom.contentView = clip
+    clip.drawsBackground = false
     zoom.documentView = table
     zoom.swiped = { [weak self] in self?.swiped($0) }
+    zoom.twice = { [weak self] in self?.magnify($0) }
+    zoom.felt = { [weak self] over in
+      guard let self else { return }
+      if over, zoom.near, Near.rest(zoom.magnification) == 1 { _ = unzoom() } else { tell(zoom.magnification) }
+    }
     addSubview(zoom)
     pages.shaped = { [weak self] in _ = self?.pairUp() }
   }
@@ -93,7 +140,6 @@ final class Stage: NSView {
     guard !rows.isEmpty else { return }
     (pages.base, pages.trims) = (look.base, look.trim)
     leaves = made()
-    zoom.magnification = 1
     turn(to: leaf(with: at), animated: false)
     opened(self)
   }
@@ -115,7 +161,7 @@ final class Stage: NSView {
   override func layout() {
     super.layout()
     guard zoom.frame.size != bounds.size else { return }
-    zoom.magnification = 1
+    fit()
     zoom.frame = bounds
     table.frame = bounds
     shown?.frame = table.bounds
@@ -143,6 +189,7 @@ final class Stage: NSView {
 
   func turn(to index: Int, animated: Bool) {
     guard !leaves.isEmpty else { return }
+    fit()
     let index = min(max(0, index), leaves.count - 1)
     guard animated, index != here, shown != nil, let next = make(index) else {
       // At the very first or last leaf there's nowhere to go.
@@ -194,7 +241,7 @@ final class Stage: NSView {
   }
   /// Somebody pressing quickly is never held up. What they pressed while a page was turning happens at once afterwards.
   func step(_ by: Int) {
-    zoom.magnification = 1
+    fit()
     if busy { waiting += by } else if pull == nil { turn(to: here + by, animated: true) }
   }
   /// An online chapter only knows each page's shape when it arrives, so the pages after it may pair up another way. What's in
@@ -289,15 +336,30 @@ final class Stage: NSView {
   }
   /// Zoomed in, the page goes where you drag it.
   override func mouseDragged(with event: NSEvent) {
-    guard zoom.near else { return }
-    let clip = zoom.contentView, at = clip.bounds.origin
-    let to = clip.constrainBoundsRect(CGRect(origin: NSPoint(x: at.x - event.deltaX / zoom.magnification, y: at.y - event.deltaY / zoom.magnification), size: clip.bounds.size))
-    clip.scroll(to: to.origin)
-    zoom.reflectScrolledClipView(clip)
+    guard zoom.near, pressed != nil else { return }
+    let at = dragged ?? clip.bounds.origin
+    let to = NSPoint(x: at.x - event.deltaX / zoom.magnification, y: at.y - event.deltaY / zoom.magnification)
+    let edge = clip.constrainBoundsRect(CGRect(origin: to, size: clip.bounds.size)).origin
+    dragged = to
+    // It gives a little past its edge, like a page that has nothing after it.
+    clip.put(NSPoint(x: edge.x + (to.x - edge.x) * 0.25, y: edge.y + (to.y - edge.y) * 0.25))
+  }
+  /// Let go past its edge, it comes back.
+  private func settle() {
+    guard dragged != nil else { return }
+    dragged = nil
+    let to = clip.constrainBoundsRect(clip.bounds).origin
+    guard hypot(to.x - clip.bounds.minX, to.y - clip.bounds.minY) > 0.1 else { return }
+    guard !Self.calm else { return clip.put(to) }
+    NSAnimationContext.runAnimationGroup { how in
+      (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
+      clip.animator().setBoundsOrigin(to)
+    }
   }
   override func mouseUp(with event: NSEvent) {
     guard let from = pressed else { return }
     pressed = nil
+    settle()
     let to = event.locationInWindow
     guard hypot(to.x - from.x, to.y - from.y) < 5 else { return }
     if event.modifierFlags.contains(.control) { return ask(table.convert(to, from: nil).x) }
@@ -315,8 +377,30 @@ final class Stage: NSView {
   }
   private func magnify(_ point: NSPoint) {
     let closer = spread?.closer(in: table.bounds) ?? (by: 1, middle: nil)
-    zoom.animator().setMagnification(closer.by, centeredAt: NSPoint(x: closer.middle ?? point.x, y: point.y))
+    near(closer.by, NSPoint(x: closer.middle ?? point.x, y: point.y))
   }
+  /// Every page starts as it fits, however you got to it.
+  private func fit() {
+    jump(1)
+    tell(1, aloud: false)
+  }
+  /// At once, even if it was on its way somewhere else.
+  private func jump(_ by: CGFloat) {
+    NSAnimationContext.runAnimationGroup { how in
+      how.duration = 0
+      zoom.animator().magnification = by
+    }
+    zoom.magnification = by
+  }
+  private func near(_ by: CGFloat, _ point: NSPoint) {
+    tell(by)
+    guard !Self.calm else { return zoom.setMagnification(by, centeredAt: point) }
+    NSAnimationContext.runAnimationGroup { how in
+      (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
+      zoom.animator().setMagnification(by, centeredAt: point)
+    }
+  }
+  private static var calm: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
   override func rightMouseDown(with event: NSEvent) { ask(table.convert(event.locationInWindow, from: nil).x) }
   override func accessibilityPerformPress() -> Bool { middle(""); return true }
   override func accessibilityPerformShowMenu() -> Bool {
@@ -349,13 +433,36 @@ final class Stage: NSView {
     return true
   }
   func unzoom() -> Bool {
-    guard zoom.near else { return false }
-    zoom.animator().magnification = 1
+    // Or it's only just on its way in.
+    guard zoom.near || told > 100 else { return false }
+    let clip = zoom.contentView.bounds
+    near(1, NSPoint(x: clip.midX, y: clip.midY))
     return true
   }
-  /// The middle of what you're looking at stays there. Nought is as close as a double click goes.
-  func closer(by: CGFloat) {
-    let clip = zoom.contentView.bounds, middle = NSPoint(x: clip.midX, y: clip.midY)
-    if by == 0 { magnify(middle) } else { zoom.animator().setMagnification(min(4, max(1, zoom.magnification * by)), centeredAt: middle) }
+  /// To the next stop that way. The middle of what you're looking at stays there.
+  func closer(_ on: Bool) {
+    let clip = zoom.contentView.bounds
+    // From where it's going, so quick presses add up.
+    near(Near.stop(CGFloat(told) / 100, closer: on, Near.book), NSPoint(x: clip.midX, y: clip.midY))
+  }
+  /// As close as a double click goes, in the middle.
+  func closest() { magnify(NSPoint(x: table.bounds.midX, y: table.bounds.midY)) }
+  /// Moves to a part of a page and fills the screen with it. `part` is from 0 to 1 of the whole drawing, across and down from
+  /// its top left. Says no if that page isn't on the screen. The next turn puts the page back as it fits.
+  func look(at page: Int, _ part: CGRect, animated: Bool) -> Bool {
+    guard !busy, pull == nil, let place = open?.place(of: page, part, in: table.bounds) else { return false }
+    let (by, seen) = Near.look(at: place, in: table.bounds.size)
+    tell(by, aloud: false)
+    guard animated, !Self.calm else {
+      jump(by)
+      zoom.contentView.scroll(to: seen.origin)
+      zoom.reflectScrolledClipView(zoom.contentView)
+      return true
+    }
+    NSAnimationContext.runAnimationGroup { how in
+      (how.duration, how.timingFunction) = (Move.cross.time, Move.cross.curve)
+      zoom.animator().magnify(toFit: seen)
+    }
+    return true
   }
 }

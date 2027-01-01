@@ -226,6 +226,7 @@ final class FerryModule: ExactModule {
 
 final class Book: LocalFerry_BookPages {
   private let stage = Stage()
+  private var asked: Double?
   override var view: ExactNativeView { stage }
 
   override init(events: ExactNativeEvents) {
@@ -244,12 +245,15 @@ final class Book: LocalFerry_BookPages {
     stage.middle = { [weak self] in try? self?.emitMiddle($0) }
     stage.fronted = { [weak self] in try? self?.emitFront("") }
     stage.held = { [weak self] in try? self?.emitHeld(Double($0)) }
+    stage.neared = { [weak self] in try? self?.emitNeared(Nearness(percent: Double($0), aloud: $1)) }
   }
   override func update(_ props: Props) {
     stage.pages.mark(props.marks)
     stage.show(
       Stage.Look(rows: props.rows, base: props.base, rtl: props.rtl, wide: props.wide, turn: props.turn, end: props.end, paper: props.paper, before: props.before, after: props.after, trim: props.trim, shift: props.shift),
       keys: props.keys, taps: props.taps, go: (Int(props.page), props.jump))
+    if let asked, asked != props.nearAsks { _ = stage.does(props.nearAsk) }
+    asked = props.nearAsks
   }
   override func destroy() { stage.close() }
 }

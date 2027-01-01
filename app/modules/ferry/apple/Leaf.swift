@@ -231,6 +231,21 @@ struct Spread {
     guard slots.count == 1, let page = slots.first?.frame(in: room), page.width > 0, room.width / page.width > 1.2 else { return (2, nil) }
     return (min(4, room.width / page.width), page.midX)
   }
+  /// Where a part of a page is on the screen, as it fits. `part` is from 0 to 1 of the whole drawing. Nothing, if none of it is
+  /// here.
+  func place(of page: Int, _ part: CGRect, in room: CGRect) -> CGRect? {
+    let across = room.width / CGFloat(max(slots.count, 1))
+    let found = slots.enumerated().compactMap { i, slot -> CGRect? in
+      guard slot.page?.at == page, let at = slot.frame(in: CGRect(x: room.minX + across * CGFloat(i), y: room.minY, width: across, height: room.height)) else { return nil }
+      let here = part.intersection(slot.part)
+      guard !here.isNull, here.width > 0, here.height > 0 else { return nil }
+      return CGRect(
+        x: at.minX + (here.minX - slot.part.minX) / slot.part.width * at.width, y: at.minY + (here.minY - slot.part.minY) / slot.part.height * at.height,
+        width: here.width / slot.part.width * at.width, height: here.height / slot.part.height * at.height)
+    }
+    // A drawing across both sides is in two halves.
+    return found.first.map { found.dropFirst().reduce($0) { $0.union($1) } }
+  }
   /// The page at a point.
   func page(at x: CGFloat, of wide: CGFloat) -> Page? {
     let i = Int(x / max(1, wide) * CGFloat(slots.count))

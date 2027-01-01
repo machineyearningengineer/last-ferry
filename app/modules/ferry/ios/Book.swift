@@ -14,6 +14,9 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   var middle: (String) -> Void = { _ in }
   /// Somebody wants to do something with this page.
   var held: (Int) -> Void = { _ in }
+  /// How close you are now, out of a hundred, and whether to say so.
+  var neared: (Int, Bool) -> Void = { _, _ in }
+  var told = 100
 
   /// The one that keys go to.
   static weak var front: Stage?
@@ -40,7 +43,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   override init(frame: CGRect) {
     super.init(frame: frame)
     zoom.delegate = self
-    zoom.maximumZoomScale = 4
+    zoom.maximumZoomScale = Near.book.upperBound
     zoom.isScrollEnabled = false
     zoom.showsVerticalScrollIndicator = false
     zoom.showsHorizontalScrollIndicator = false
@@ -77,7 +80,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     book.view.backgroundColor = paper
     backgroundColor = paper
     (busy, waiting, self.book) = (false, 0, book)
-    zoom.zoomScale = 1
+    fit()
     zoom.addSubview(book.view)
     adopt()
     setNeedsLayout()
@@ -116,7 +119,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   override func layoutSubviews() {
     super.layoutSubviews()
     guard zoom.frame.size != bounds.size || book?.view.frame.size != bounds.size, zoom.zoomScale == 1 || zoom.frame.size != bounds.size else { return }
-    zoom.zoomScale = 1
+    fit()
     zoom.frame = bounds
     zoom.contentSize = bounds.size
     book?.view.frame = zoom.bounds
@@ -134,6 +137,7 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   /// Goes to a leaf. With two sides, that's the pair it's in.
   func turn(to index: Int, animated: Bool) {
     guard let book, !leaves.isEmpty else { return }
+    fit()
     let step = look.sides ? 2 : 1
     let first = min(max(0, index), leaves.count - 1) / step * step
     let pair = (first..<first + step).compactMap(make)
@@ -200,10 +204,19 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     middle("")
   }
   private func magnify() {
-    if zoom.zoomScale > 1.01 { return zoom.setZoomScale(1, animated: true) }
-    let closer = spread?.closer(in: bounds) ?? (by: 2, middle: nil)
-    let (point, size) = (once.location(in: book?.view), CGSize(width: bounds.width / closer.by, height: bounds.height / closer.by))
-    zoom.zoom(to: CGRect(origin: CGPoint(x: (closer.middle ?? point.x) - size.width / 2, y: point.y - size.height / 2), size: size), animated: true)
+    if unzoom() { return }
+    let closer = spread?.closer(in: bounds) ?? (by: Near.twice, middle: nil), point = once.location(in: book?.view)
+    near(closer.by, CGPoint(x: closer.middle ?? point.x, y: point.y))
+  }
+  /// Every page starts as it fits, however you got to it.
+  private func fit() {
+    zoom.zoomScale = 1
+    tell(1, aloud: false)
+  }
+  private func near(_ by: CGFloat, _ point: CGPoint) {
+    let size = CGSize(width: bounds.width / by, height: bounds.height / by)
+    zoom.zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size), animated: !UIAccessibility.isReduceMotionEnabled)
+    tell(by)
   }
   @objc private func pressing() {
     guard long.state == .began, let view = book?.view, let page = shown?.page(at: long.location(in: view).x, of: view.bounds.width), page.opens else { return }
@@ -212,9 +225,15 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
   func viewForZooming(in _: UIScrollView) -> UIView? { book?.view }
   func scrollViewDidZoom(_: UIScrollView) {
     let near = zoom.zoomScale > 1.01
+    // Fingers are on it. What moves by itself has already said where it's going.
+    if zoom.pinchGestureRecognizer?.state == .changed { tell(zoom.zoomScale) }
     zoom.isScrollEnabled = near
     for g in book?.gestureRecognizers ?? [] where !(g is UITapGestureRecognizer) { g.isEnabled = !near }
     for case let inside as UIScrollView in book?.view.subviews ?? [] { inside.isScrollEnabled = !near }
+  }
+
+  func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale near: CGFloat) {
+    if near != 1, Near.rest(near) == 1 { _ = unzoom() } else { tell(near) }
   }
 
   override var canBecomeFirstResponder: Bool { true }
@@ -254,11 +273,24 @@ final class Stage: ExactNativeView, UIScrollViewDelegate, UIGestureRecognizerDel
     return true
   }
   func unzoom() -> Bool {
-    guard zoom.zoomScale > 1.01 else { return false }
-    zoom.setZoomScale(1, animated: true)
+    guard zoom.zoomScale > 1.001 else { return false }
+    zoom.setZoomScale(1, animated: !UIAccessibility.isReduceMotionEnabled)
+    tell(1)
     return true
   }
-  func closer(by: CGFloat) { zoom.setZoomScale(min(4, max(1, zoom.zoomScale * (by == 0 ? 2 : by))), animated: true) }
+  private var centre: CGPoint { CGPoint(x: (zoom.contentOffset.x + bounds.midX) / zoom.zoomScale, y: (zoom.contentOffset.y + bounds.midY) / zoom.zoomScale) }
+  /// To the next stop that way. The middle of what you're looking at stays there.
+  func closer(_ on: Bool) { near(Near.stop(CGFloat(told) / 100, closer: on, Near.book), centre) }
+  func closest() { near(spread?.closer(in: bounds).by ?? Near.twice, centre) }
+  /// Moves to a part of a page and fills the screen with it. `part` is from 0 to 1 of the whole drawing, across and down from
+  /// its top left. Says no if that page isn't on the screen. The next turn puts the page back as it fits.
+  func look(at page: Int, _ part: CGRect, animated: Bool) -> Bool {
+    guard !busy, let place = shown?.place(of: page, part, in: bounds) else { return false }
+    let (by, seen) = Near.look(at: place, in: bounds.size)
+    zoom.zoom(to: seen, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+    tell(by, aloud: false)
+    return true
+  }
   override func accessibilityScroll(_ way: UIAccessibilityScrollDirection) -> Bool {
     switch way {
     case .left, .next: step(look.rtl && way == .left ? -1 : 1)

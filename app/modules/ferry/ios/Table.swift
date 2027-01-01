@@ -96,6 +96,8 @@ extension UIScrollView {
   /// The part of it that's on the screen, in its own places.
   var seen: CGRect { bounds }
   var ended: Bool { bounds.maxY >= contentSize.height + adjustedContentInset.bottom - 1 }
+  /// How much bigger than it was laid out.
+  var bigger: CGFloat { 1 }
   /// Somebody's fingers have it.
   var taken: Bool { isTracking || isDecelerating }
   /// No, once it's at an end.

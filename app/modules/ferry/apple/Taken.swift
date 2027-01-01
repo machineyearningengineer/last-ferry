@@ -28,32 +28,29 @@ final class StripPlace: LocalFerry_StripPlace {
   override var view: ExactNativeView { strip.slip }
   #if os(macOS)
   private nonisolated(unsafe) var hand: Any?
-  private var pinched: CGFloat = 0, sized = false
+  private var asked: Double?
   private lazy var haul = Haul(strip, stride)
+  private lazy var closer = Closer(strip)
   override init(events: ExactNativeEvents) {
     super.init(events: events)
-    _ = haul
-    hand = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .smartMagnify]) { [weak self] event in
-      self?.pinch(event)
-      return event
+    closer.neared = { [weak self] in try? self?.emitNeared(Nearness(percent: $0, aloud: $1)) }
+    haul.twice = { [weak self] event in self.map { $0.closer.twice($0.strip.slip.list($0.strip.list)?.convert(event.locationInWindow, from: nil)) } }
+    hand = NSEvent.addLocalMonitorForEvents(matching: [.magnify, .smartMagnify, .scrollWheel]) { [weak self] event in
+      self?.closer.felt(event) == true ? nil : event
     }
   }
   deinit { hand.map(NSEvent.removeMonitor) }
-  /// One width for each pinch, so the window doesn't chase your fingers.
-  private func pinch(_ event: NSEvent) {
-    guard strip.list != "", let place = strip.slip.superview, event.window === place.window, !place.isHiddenOrHasHiddenAncestor,
-          place.bounds.contains(place.convert(event.locationInWindow, from: nil)) else { return }
-    if event.type == .smartMagnify { return (try? emitSized("zoom")) ?? () }
-    if event.phase == .began { (pinched, sized) = (0, false) }
-    pinched += event.magnification
-    guard !sized, abs(pinched) > 0.12 else { return }
-    sized = true
-    try? emitSized(pinched > 0 ? "closer" : "further")
-  }
+  override func destroy() { closer.end() }
   #endif
   override func update(_ props: Props) {
     guard props.list != "" else { return Taken.fade() }
     (strip.list, strip.page, strip.share, strip.paper) = (props.list, Int(props.page), props.share / 100, Paint.read(props.paper, dark: false))
+    #if os(macOS)
+    closer.begin()
+    if let asked, asked != props.nearAsks { closer.act(props.nearAsk) }
+    asked = props.nearAsks
+    if let presses, presses != props.presses { closer.free() }
+    #endif
     if let presses, presses != props.presses { stride.press(props.step) }
     presses = props.presses
     Taken.open(on: strip)
@@ -67,6 +64,8 @@ final class StripPlace: LocalFerry_StripPlace {
   /// What you can see of it, where that is, and how far down it your page starts.
   struct View { var picture: CGImage, frame: CGRect, top: CGFloat = 0 }
 
+  /// How wide its pages are on the screen.
+  private func wide(_ all: Scroller) -> CGFloat { min(all.seen.width, all.seen.width * share * all.bigger) }
   /// The pages as they are now.
   func view(in table: ExactNativeView) -> View? {
     guard let all = slip.list(list), let drawn = all.drawn() else { return nil }
@@ -77,7 +76,7 @@ final class StripPlace: LocalFerry_StripPlace {
     guard let all = slip.list(list), let here = all.find("page-\(page)"), here.bounds.height > 1 else { return nil }
     let window = all.seen, top = here.convert(here.bounds, to: all).minY - window.minY
     guard abs(top) < 2 || all.ended && top > 0, let drawn = all.drawn() else { return nil }
-    let wide = window.width * share, middle = CGRect(x: window.midX - wide / 2, y: window.minY, width: wide, height: window.height)
+    let wide = wide(all), middle = CGRect(x: window.midX - wide / 2, y: window.minY, width: wide, height: window.height)
     for page in all.all(named: "page-") {
       let at = page.convert(page.bounds, to: all), part = CGRect(x: middle.minX, y: at.minY, width: wide, height: at.height).intersection(middle)
       if part.height >= 1, !part.isNull, !Self.full(drawn, part.offsetBy(dx: -window.minX, dy: -window.minY), of: window.size) { return nil }
@@ -89,7 +88,7 @@ final class StripPlace: LocalFerry_StripPlace {
   private func view(_ drawn: CGImage, _ all: Scroller, _ table: ExactNativeView) -> View? {
     let window = all.seen, scale = CGFloat(drawn.width) / window.width
     // Whole dots, so that it's as sharp as the strip itself.
-    let wide = (window.width * share * scale).rounded(), left = ((CGFloat(drawn.width) - wide) / 2).rounded(.down)
+    let wide = (wide(all) * scale).rounded(), left = ((CGFloat(drawn.width) - wide) / 2).rounded(.down)
     guard wide >= 1, let space = CGColorSpace(name: CGColorSpace.sRGB),
       let sheet = CGContext(data: nil, width: Int(wide), height: drawn.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
     else { return nil }
