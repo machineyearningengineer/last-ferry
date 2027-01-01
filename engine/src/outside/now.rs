@@ -18,7 +18,7 @@ pub(super) enum Now {
     /// Whoever answered isn't the helper, or the link has ended.
     HelperNo,
 }
-const ASK: &str = "Ask someone you trust, whose computer is always on and easy to reach, to run `ferry helper`. Then `ferry outside --helper 'THEIR LINK' FOLDER`";
+const ASK: &str = "Ask someone you trust, whose computer is always on and can be reached from other homes, to run `ferry helper`. Then `ferry outside --helper 'THEIR LINK' FOLDER`";
 impl Now {
     pub(super) const ALL: [Now; 10] = [
         Now::Off,

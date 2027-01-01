@@ -1,5 +1,5 @@
 // Being reached from another home, through a helper, with real programs. The helper, the home and the guest are all on this
-// computer, so this checks who gets in and what the helper sees. research/town/homes.sh does it behind two real routers.
+// computer, so this checks who gets in and what the helper sees. research/homes/homes.sh does it behind simulated routers.
 // node ferry/outside.test.mjs
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
