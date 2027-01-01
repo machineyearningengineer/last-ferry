@@ -19,7 +19,9 @@
 | Several Ferry programs start in a new folder at once | They take turns making what’s in it | **Tested** |
 | Somebody guesses at your devices’ notes | They’d need a name only your devices know, on a private line. Without it, a ferry says it has nothing there. A pairing link works once, for ten minutes | **Tested** |
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Prototype only |
-| Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | [Prototype rules](../prototype/community.test.mjs) only. No live spam test |
+| Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | Invited only works today. The others are [prototype rules](../prototype/community.test.mjs), with no live spam test |
+| A member sends forged, oversized or endless comments | The size is checked before it’s read, and a comment has to be signed by the one writer that link is for. Each member gets 256 in a chapter and 4,096 in all, so one person can’t fill either. One bad message never stops the rest | Forged and oversized ones are **tested** |
+| Whoever keeps a community goes quiet | Each community gets 30 seconds of its own, so the others carry on. What you wrote is sent next time | **Tested** |
 
 ## Sitting behind Cloudflare
 

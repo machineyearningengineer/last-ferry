@@ -192,6 +192,8 @@ type Open = {
   shift: string,
   shifted: bool,
   way: string,
+  // Going on is going left. It's still so while it's a strip.
+  leftward: bool,
   chosen: bool,
   start: number,
   // Which time you opened it. An older answer has an older one.

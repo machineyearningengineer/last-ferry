@@ -27,6 +27,8 @@ import UniformTypeIdentifiers
   func lingers(reading: Bool) -> Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
   /// A phone moves its own focus. Only the pages are turned from here.
   func steer(_ way: String) -> Bool { Stage.front?.does(way) ?? false }
+  /// A phone's keys are matched by what they type.
+  func letters() -> String { "" }
   func pointed() -> String { "" }
   private var picker: Picker?
 

@@ -69,19 +69,22 @@ pub(super) fn identity(home: &Path, group: PublicKey) -> R<PathBuf> {
     }
     Ok(own)
 }
+/// Your own group with this local name, made the first time.
+pub(super) fn own(home: &Path, local: Print) -> R<PublicKey> {
+    let group = disk::key(&home.join("groups").join(local.to_string()))?.public();
+    let path = personal(home, group);
+    disk::make(&path)?;
+    let _lock = disk::turn(&path, "owner")?;
+    disk::secret(&path.join("owner"), local.to_string().as_bytes())?;
+    Ok(group)
+}
 fn group(a: &Asked) -> R<Answer> {
     let name = a
         .text("name")
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 200 && !s.chars().any(char::is_control))
         .ok_or("Choose a short group name")?;
-    let local = Print::of(name.as_bytes());
-    let key = disk::key(&a.home.join("groups").join(local.to_string()))?;
-    let group = key.public();
-    let path = personal(a.home, group);
-    disk::make(&path)?;
-    let _lock = disk::turn(&path, "owner")?;
-    disk::secret(&path.join("owner"), local.to_string().as_bytes())?;
+    let group = own(a.home, Print::of(name.as_bytes()))?;
     Ok(Answer::new(json!({"group":group,"name":name}), format!("{name}\n{group}")))
 }
 pub(super) struct History {
@@ -199,14 +202,39 @@ impl History {
         d.by = key.public();
         self.policy.apply(&d)?;
         let raw = list::seal(&d, &key)?;
+        self.put(f, d, &raw)
+    }
+    /// The next decision, from whoever keeps this community. It has to follow the last one here.
+    pub(super) fn take(&mut self, f: &Folder, raw: &[u8]) -> R<()> {
+        let d = list::open_claimed::<Decision>(raw)?;
+        if d.to != f.group || d.number != self.next() || d.previous != self.tip || self.all.len() >= super::ADMISSION {
+            return Err("Missing or conflicting group decision".into());
+        }
+        self.policy.apply(&d)?;
+        self.put(f, d, raw)
+    }
+    fn put(&mut self, f: &Folder, d: Decision, raw: &[u8]) -> R<()> {
         let head = id(&d)?;
-        let file = f.dir.join(format!("{}{head}.decision", prefix(f.group)));
-        disk::secret(&file, &raw)?;
+        disk::secret(&f.dir.join(format!("{}{head}.decision", prefix(f.group))), raw)?;
         disk::secret(&f.identity.join("latest-decision"), head.to_string().as_bytes())?;
         self.tip = Some(head);
         self.candidates += 1;
         self.all.push(d);
         Ok(())
+    }
+    /// The rules a community starts with.
+    pub(super) fn lively(&mut self, f: &Folder) -> R<()> {
+        let (preset, zero) = (Some("lively".into()), Some(0));
+        let d = Decision { preset, off: zero, pause: zero, ..self.draft(f, "rules") };
+        self.append(f, d)
+    }
+    pub(super) fn decide(&mut self, f: &Folder, action: &str, target: PublicKey) -> R<()> {
+        let d = Decision { target: Some(target.to_string()), ..self.draft(f, action) };
+        self.append(f, d)
+    }
+    pub(super) fn files(&self, f: &Folder) -> R<Vec<(Print, PathBuf)>> {
+        let at = |d| id(d).map(|id| (id, f.dir.join(format!("{}{id}.decision", prefix(f.group)))));
+        self.all.iter().map(at).collect()
     }
     fn draft(&self, f: &Folder, action: &str) -> Decision {
         Decision {
@@ -224,11 +252,16 @@ impl History {
         }
     }
 }
+/// A decision made anywhere but at the host would never reach anybody.
+fn keeps(f: &Folder) -> R<()> {
+    if f.joined() { Err("Only whoever started this community can decide that".into()) } else { f.open_still() }
+}
 fn rules(a: &Asked) -> R<Answer> {
     let f = Folder::open(a)?;
     let expected = a.text("expect").map(|s| Print::read(s).ok_or("Use the trusted decision ID")).transpose()?;
     let mut h = History::checked(&f, expected)?;
     if let Some(preset) = a.text("preset") {
+        keeps(&f)?;
         let mut d = h.draft(&f, "rules");
         d.preset = Some(preset.into());
         d.blocked = a.text("blocked").map(str::to_owned);
@@ -269,6 +302,7 @@ fn rules(a: &Asked) -> R<Answer> {
 }
 fn moderate(a: &Asked) -> R<Answer> {
     let f = Folder::open(a)?;
+    keeps(&f)?;
     let mut h = History::read(&f)?;
     let action = a.text("action").ok_or("Choose a decision")?;
     let target = a.text("target").ok_or("Choose a writer or comment")?;
@@ -300,7 +334,7 @@ mod tests {
         let identity = tmp.0.join("owner");
         disk::make(&identity)?;
         let owner = disk::key(&identity)?;
-        let f = Folder { group: owner.public(), dir: tmp.0.join("talk"), identity };
+        let f = Folder { group: owner.public(), dir: tmp.0.join("talk"), identity, row: None };
         fs::create_dir(&f.dir)?;
         let mut h = History::read(&f)?;
         let mut d = h.draft(&f, "rules");

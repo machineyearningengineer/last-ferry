@@ -453,8 +453,7 @@ final class Stage: NSView {
 
   override var acceptsFirstResponder: Bool { true }
   override func keyDown(with event: NSEvent) {
-    let chord = event.chord
-    guard let key = keys.first(where: { $0.chord == chord }) else { return super.keyDown(with: event) }
+    guard let key = BookKey.find(keys, chord: event.chord, spot: event.spot) else { return super.keyDown(with: event) }
     press(key, repeated: event.isARepeat)
   }
   func read(_ by: Int) {

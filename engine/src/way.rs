@@ -39,6 +39,7 @@ impl Way {
             Caller::Guest => "guest",
             Caller::Mine => "device",
             Caller::Pairing => "pairing",
+            Caller::Member => "member",
             Caller::Stranger | Caller::Owner => "nobody",
         };
         format!("ferry line 1 {whose} {to} {line}").into_bytes()
