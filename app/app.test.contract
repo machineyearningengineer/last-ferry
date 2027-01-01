@@ -1309,8 +1309,7 @@ test "a long strip is one column, and stays where you were when the screen folds
   clock data
   expect state release == "s1"
   expect name "page-1" == "Page 1. A moonlit pier."
-  expect layout "on-1" height == layout "page-1" height
-  expect layout "on-1" height >= 600
+  expect layout "page-1" height >= 600
   tap "page-1"
   expect state bars == false
   resize 466x678
@@ -2905,6 +2904,11 @@ test "a comic drawn as a strip has three widths, and can't be turned sideways":
   clock settle
   expect tree missing "way"
   expect tree has "breadth-wide"
+  expect state leap_part == 0.85
+  tap "leap-half"
+  expect state leap_part == 0.5
+  tap "leap-whole"
+  expect state leap_part == 1
 
 test "a pile opens where it is on the shelf, and closes again":
   size 951x669

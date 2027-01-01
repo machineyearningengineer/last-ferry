@@ -28,6 +28,9 @@ members App:
   state dim = 0 persist
   state spaced = true persist
   state breadth = "medium" persist
+  // How much of the screen one tap or key scrolls a strip.
+  state leap = "most" persist
+  derive leap_part = leap == "half" ? 0.5 : leap == "whole" ? 1 : 0.85
 
   derive release = first(params(nav, "release")) ?? ""
   // Asked again each time you open it, because you may have read on somewhere else since. Until that’s answered, nothing
@@ -454,10 +457,11 @@ members App:
   action ended:
     if ready && !previewing_link && total > 0 && absent.isEmpty():
       savePage(total, false)
-  // A tap at the side moves most of a screen, so the last lines you read are still there.
-  action touched(way: number):
-    if taps && way != 0:
-      scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + way * screen.height * 0.85))
+  // A tap near the top or the bottom scrolls. It's most of a screen unless you say so, so the last lines you read are still there.
+  action touched(e: MouseEvent):
+    let toward = taps ? tap_way(e.detail, e.clientY, screen.height) : 0
+    if toward != 0:
+      scrollIntoView("strip", `${max(1, top_page)}`, behavior="smooth", offset=(gone + toward * screen.height * leap_part))
     else:
       middle("")
   task settle key=(strip && ready ? `${release} ${beside} ${share} ${screen.width}` : ""):
@@ -468,6 +472,10 @@ members App:
       last = rest_at
       placed = true
       scrollIntoView("strip", `${rest_at}`)
+
+// Which way a tap scrolls a strip: back from the top third of the screen, on from the bottom third. A key or VoiceOver
+// presses a page without touching it anywhere, and that's the middle.
+fn tap_way(count: number, y: number, tall: number) -> number = count == 0 ? 0 : y < tall / 3 ? -1 : y > tall * 2 / 3 ? 1 : 0
 
 component Reader:
   props:
@@ -527,11 +535,7 @@ component Reader:
                     image(`${at}/f/${p.print}`, width=`${share}%`, margin="0 auto", aspect-ratio=(p.wide / p.tall), object-fit="contain", aria-label="")
                   if kept_on.includes(p.at):
                     page-marks(source=`${at}/f/${p.print}`, page=p.at, marks=kept, position="absolute", top=0, bottom=0, left=`${(100 - share) / 2}%`, width=`${share}%`, pointer-events="none", aria-hidden=true, testId=`kept-${p.at}`)
-                  // iOS doesn't say where on a button a tap landed, so each side is a button of its own.
-                  row(position="absolute", inset=0, align-items="stretch"):
-                    button(press=touched(-1), contextmenu=held(p.at), appearance="none", width="25%", aria-hidden=true)
-                    button(press=touched(0), contextmenu=held(p.at), appearance="none", flex=1, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
-                    button(press=touched(1), contextmenu=held(p.at), appearance="none", width="25%", aria-hidden=true, testId=`on-${p.at}`)
+                  button(press=touched, contextmenu=held(p.at), appearance="none", position="absolute", inset=0, aria-label=[`Page ${p.at}`, p.opens ? "" : "This version can’t open this yet", p.alt ?? ""].filter(x => x != "").join(". "), testId=`page-${p.at}`)
               none:
                 // The last 140 is kept clear for the controls that float there.
                 column(gap=20, align-items="center", padding=`64px 32px ${140}px`):
