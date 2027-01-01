@@ -757,10 +757,7 @@ const list = (t: Worn): string[] => [
 ];
 type Closet = { wearing: string; look: string[]; covers: string; under: string; shelf: string; themes: { name: string; mine: boolean; look: string[] }[] };
 export async function closet(_visit: number): Promise<Closet> {
-  return previewCloset("");
-}
-export async function previewCloset(file: string): Promise<Closet> {
-  const { wearing, layout, themes: all } = await act("theme", file ? { preview: file } : {});
+  const { wearing, layout, themes: all } = await act("theme", {});
   const themes = all.map((t: Worn) => ({ name: t.name, mine: t.mine, look: list(t) }));
   return { wearing, ...layout, themes, look: themes.find((t: { name: string }) => t.name === wearing).look };
 }

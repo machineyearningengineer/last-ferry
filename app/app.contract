@@ -22,7 +22,7 @@ use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
 use Hung, PaneChoose, PaneNotes, PaneSeries, PaneShelf, PaneStars, Side, SideDrop from "./screens/panes.contract"
 use Beside from "./screens/two.contract"
-use ThemePreview, Wardrobe from "./screens/dress.contract"
+use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use AddButton, AddMenu, First, Ways from "./screens/first.contract"
 use Bin, Undo from "./screens/removed.contract"
@@ -60,7 +60,8 @@ routes nav:
   settings "/settings" modal detents="fit-content,large"
   // The same settings while you read. It stays low and clear, so you can see the page change.
   how "/how" modal detents="45%,large" undimmed="45%"
-  dress "/dress" modal detents="fit-content,large"
+  // The same, for the shelf behind it.
+  dress "/dress" modal detents="45%,large" undimmed="45%"
   marks "/marks" modal detents="fit-content,large"
   notes "/notes" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
@@ -239,7 +240,7 @@ component App:
   state beneath = "everything" persist
   state shape = "grid" persist
   members "./screens/dress.contract"
-  derive look = wear(choosing_theme ? trial_colors : worn)
+  derive look = wear(worn)
   derive listed = shape == "list"
   // Things come and go with a movement, unless this device or you say not to.
   state moves = true persist
@@ -277,12 +278,15 @@ component App:
   task change when closet.wearing != "" key=`${closet.look.join(" ")} ${closet.covers} ${closet.under} ${closet.shelf}`:
     after(1, changed)
   action changed:
-    worn = closet.look
+    // Not while one you just chose is still being saved, or the one before it would flash back.
+    if !pending(theme_choice):
+      worn = closet.look
+      chosen_theme = ""
     covers = closet.covers
     beneath = closet.under
     shape = closet.shelf
   mutation styled as shape bool refreshes closet
-  mutation brought as shape string then try_on
+  mutation brought as shape string then wearFile
   action setCovers(size: string):
     send styled = restyle("covers", size)
   action setUnder(what: string):
@@ -292,14 +296,14 @@ component App:
   action undress(name: string):
     send styled = restyle("remove", name)
   action bring:
-    if !pending(brought) && !pending(proposed_theme):
+    if !pending(brought):
       theme_wrong = ""
-      theme_origin = top(nav).id
       send brought = pick()
-  action try_on:
+  // The engine reads it first, and says what's wrong with one it can't use.
+  action wearFile:
     let file = brought ?? ""
     if file != "":
-      send proposed_theme = previewCloset(file)
+      send theme_choice = restyle("theme", file)
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
@@ -2042,10 +2046,15 @@ component App:
       toHow()
   action openHow:
     toggleMenu("how")
+  // Like the reader's settings, it never covers what it changes.
   action toDress:
     theme_wrong = ""
-    from_file = false
-    openSheet("dress", path("dress"), "")
+    if mac:
+      // In place of the menu it was in, so it hangs from the same button.
+      menu_on = active_screen
+      menu_open = "dress"
+    else:
+      openSheet("dress", path("dress"), "")
   // Somebody opened a link that belongs to this app.
   action follow(url: string):
     if url.includes("?does="):
@@ -2053,7 +2062,6 @@ component App:
     else:
       arrive(url)
   action arrive(url: string):
-    cancelTheme()
     // A link brings somebody else’s words to the screen, so yours go first.
     clearFeedback()
     // A second visit may reuse the same route id.
@@ -2101,8 +2109,6 @@ component App:
       closeMenu()
     elif desk > 0 && top(nav).name == "read":
       closeDesk()
-    elif choosing_theme:
-      cancelTheme()
     elif top(nav).name == "read" && opens && in_hand != "" && !pane_open:
       if !pending(put_back):
         send put_back = put(cover=art(at, some(in_hand)))
@@ -2239,18 +2245,18 @@ component App:
             if !search_out && (sought_here || asked != ""):
               SeekBar(value=query, typed=search, send=keysAway, hint="Names, people and tags", says="Search your shelf", close=closeSeek, id="search")
             else:
-              TopBar(says=place_name, id="place", left="parts", from=(docked ? rail_wide + side : 0), off=choosing_theme, press=openRail):
+              TopBar(says=place_name, id="place", left="parts", from=(docked ? rail_wide + side : 0), off=false, press=openRail):
                 if can_filter && filter_in_bar:
-                  BarButton(id="filter-open", icon="icon.filter", says=(piled ? "Hide filters" : "Show filters"), open=piled, off=(choosing_theme || filtering || making_tab), press=compose)
-                BarButton(id="arriving", icon=(busy || traffic.recent > 0 ? "icon.lit" : "icon.lamp"), says=arriving_says, open=false, off=choosing_theme, press=toArriving)
+                  BarButton(id="filter-open", icon="icon.filter", says=(piled ? "Hide filters" : "Show filters"), open=piled, off=(filtering || making_tab), press=compose)
+                BarButton(id="arriving", icon=(busy || traffic.recent > 0 ? "icon.lit" : "icon.lamp"), says=arriving_says, open=false, off=false, press=toArriving)
                 if !empty && !search_out:
-                  BarButton(id="search-open", icon="icon.seek", says="Search your shelf", open=false, off=choosing_theme, press=openSeek)
+                  BarButton(id="search-open", icon="icon.seek", says="Search your shelf", open=false, off=false, press=openSeek)
                 if two_fits:
-                  BarButton(id="beside", icon="icon.beside", says=(pane_open ? "Close the other side" : "Open something beside it"), open=pane_open, off=choosing_theme, press=paneToggle)
-                BarButton(id="new", icon="icon.add", says="Add to shelf", open=(menu == "new"), off=choosing_theme, press=addFrom("new", "new"))
-                BarButton(id="other", icon="icon.more", says="More shelf options", open=(menu == "other"), off=choosing_theme, press=toggleMenu("other"))
+                  BarButton(id="beside", icon="icon.beside", says=(pane_open ? "Close the other side" : "Open something beside it"), open=pane_open, off=false, press=paneToggle)
+                BarButton(id="new", icon="icon.add", says="Add to shelf", open=(menu == "new"), off=false, press=addFrom("new", "new"))
+                BarButton(id="other", icon="icon.more", says="More shelf options", open=(menu == "other"), off=false, press=toggleMenu("other"))
                 if search_out:
-                  BarSeek(value=query, typed=search, send=keysAway, hint="Names, people and tags", says="Search your shelf", off=choosing_theme, clear=closeSeek, id="search")
+                  BarSeek(value=query, typed=search, send=keysAway, hint="Names, people and tags", says="Search your shelf", off=false, clear=closeSeek, id="search")
             if change_wrong != "" && change_screen == `${e.id}`:
               Problem(message=change_wrong, retry=false, press=clearChange)
             if file_progress != "":
@@ -2271,7 +2277,7 @@ component App:
                 if piled && !broken && !empty:
                   Filters(it=looked_for, on=filtering, making=making_tab, whole=whole, within=(visiting != "" || show == "" ? "" : place_name), staged=(visiting == "" && ["updated", "reading", "new", "read"].includes(show)), tab=tab_same, was=tab_open, side=side, mac=mac, asking=pending(view_kept), set=setFilters, keep=keepThis, drop=dropThis, clear=clearFilters, hide=compose)
                 elif can_filter && !filter_in_bar:
-                  FilterStart(side=side, off=choosing_theme, press=compose)
+                  FilterStart(side=side, off=false, press=compose)
                 if broken:
                   column(flex=1, align-items="center", justify-content="center", gap=12, padding=32, testId="broken"):
                     text("Ferry couldn’t open your shelf", class=Name, color=look.ink, text-align="center")
@@ -2378,12 +2384,12 @@ component App:
               column(position="absolute", z-index=5, left=0, right=0, bottom=0, align-items="center", padding="0 0 max(16px, var(--exact-safe-area-inset-bottom))", pointer-events="none"):
                 column(width="100%", max-width=420, pointer-events="auto"):
                   Undo(says=undo_says, press=undoIt("pile"), hide=hideUndo, over=true)
-            if choosing_theme:
-              // Everything else is off while you choose, so this has to be in front of the shelf or there's no way out.
-              column(position="absolute", inset=0, z-index=5):
-                ThemePreview(name=trial_theme, busy=pending(theme_choice), wrong=theme_wrong, cycle=cycleTheme, keep=keepTheme, cancel=cancelTheme)
             if menu == "new" || menu == "bring":
               AddMenu(wide=menu_width, add=choose, toServers=toServers, toElsewhere=toElsewhere, toDevices=toDevices, toCopy=toCopy, openLink=openLink, toList=toList)
+            elif menu == "dress":
+              Menu(says="Theme and layout", wide=372, tall=720, id="dress-menu"):
+                column(padding-top=16):
+                  Wardrobe(tall=min(720, screen.height - 84), edge=20, it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves)
             elif menu == "other":
               Menu(says="More shelf options", wide=menu_width, tall=(43 + 10 * row_tall(mac)), id="shelf-menu"):
                 column(padding=8):
@@ -2544,7 +2550,7 @@ component App:
                 elif showing == "settings" || showing == "how":
                   Settings(tall=tall, edge=(20 + gutter), mac=mac, low=false, inside=(release != "" && it.id != none), way_wrong=way_wrong, way=(it.chosen ? it.way : "auto"), goes=it.way, strip=(release != "" && it.way == "down"), style=turning, taps=taps, paper=paper, pair=pair, wide=beside, set_way=way, set_style=setStyle, set_taps=setTaps, set_paper=setPaper, set_pair=setPair, shift=shiftPages, shift_wrong=shift_wrong, trim=trim, set_trim=setTrim, dim=dim, set_dim=setDim, loose=(release != "" && loose), spaced=spaced, set_spaced=setSpaced, broad=facing, breadth=breadth, set_breadth=setBreadth, opens=opens, set_opens=setOpens)
                 elif showing == "dress":
-                  Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=previewTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves)
+                  Wardrobe(tall=tall, edge=(20 + gutter), it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves)
                 elif showing == "marks":
                   if mark_before == "" && !pending(local_page) && local_page.release != "":
                     column(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):

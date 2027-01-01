@@ -224,7 +224,7 @@ Every gap is one of these.
 - Use a sheet for a task with steps, a form of its own, or anything you open while you’re reading. On a phone it’s also where a rail’s details go. Keep one way back to the item that opened it.
 - Only block for a choice that can’t be undone, such as emptying Removed or discarding a draft. Offer Undo for everything else.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
-- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
+- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you. A choice you can undo by choosing again takes effect at once, with nothing to keep or cancel: themes, layouts and how a page turns.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.

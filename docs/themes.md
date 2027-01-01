@@ -20,7 +20,7 @@ There are three ways, from a minute’s work to as much as you like. They mix.
 
 That’s a whole theme. Ferry works out the other colours from those three. It’s only data, so opening somebody else’s is harmless, and the same file works in the app and on the page you share.
 
-In **Theme and layout**, choose a swatch or **Open a theme file**. Compare colours on your own shelf with the left and right arrows. **Keep** (Enter) saves the choice. **Cancel** (Escape) leaves your shelf as it was. A file that fails the contrast checks stays out of your themes.
+In **Theme and layout**, choose a swatch or **Open a theme file**. You’re wearing it straight away, with your shelf beside it, and the next one is a press away. A file that fails the contrast checks stays out of your themes, and what you had on stays on.
 
 From Terminal, preview the file before saving it.
 
