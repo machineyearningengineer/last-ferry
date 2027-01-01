@@ -1,6 +1,6 @@
 use ImportLog, ImportHistory, Backup, BackupReview from "./screens/backup.contract"
 // The app. It asks the engine and draws the answers. Nothing about comics is decided here.
-use { cover-colours, cover-place, focus-ring, sheet-glide, strip-place, add, copying, pick, put, take, which, woke } from "local/ferry"
+use { cover-colours, cover-place, focus-ring, sheet-glide, strip-place, add, copying, pick, put, renew, renewed, take, which, woke } from "local/ferry"
 use Laid, Way, apart, art, kind_of, which_of, way, Begun, Sharing, Reading, About, Chapter, Closet, Copied, Linked, Devices, Edition, Eyes, Found, Heap, Host, Inside, Joined, Labelled, Line, Listing, Gone, LocalPage, MarkPage, Memory, Onward, Open, Opening, Place, Removed, Screen, Seen, Series, Story, Shelf, told_of, Shelfful, Stacked, Trial, across, closest, halves, many, pagesOf, online, rowsOf, said, there, thumb, under, Known, Wish, dropped, as_meant, Flow, job_of, step_here, leads, beside_at from "./screens/shapes.contract"
 use Boat from "./look/boat.contract"
 use Edge from "./look/edge.contract"
@@ -311,6 +311,8 @@ component App:
     just_page
     toggle_just = toggleJust
     offering
+    newer_reading
+    restart
     keepJust
     beside_on = pane_open
     toggle_side = paneToggle
@@ -354,6 +356,19 @@ component App:
     let file = brought ?? ""
     if file != "":
       send theme_choice = restyle("theme", file)
+
+  // A newer Ferry is waiting. It never restarts by itself, and putting this away leaves it for the next time Ferry opens.
+  resource renewal = renewed() as shape bool else empty()
+  state newer_hidden = false
+  state newer_read = false
+  derive newer = renewal && !newer_hidden
+  derive newer_reading = newer && !newer_read
+  mutation renewing as shape bool
+  action restart:
+    if !pending(renewing):
+      send renewing = renew()
+  action hideNewer:
+    newer_hidden = true
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
   state changes = 0
@@ -2812,13 +2827,15 @@ component App:
               column(position="absolute", left=0, right=40, bottom=0, height=28, hover=reachEdge, aria-hidden=true, testId="reach-bottom")
       // What just happened, over the page it happened on. There's one at a time.
       if change_wrong != "" && change_screen == `${top(below).id}` && top(below).name != "read" && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=change_wrong, wrong=true, undo=(undo_stuck && top(below).name != "there"), press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, behind=(front == "menu"), id="change-error")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=change_wrong, wrong=true, does=(undo_stuck && top(below).name != "there" ? "Undo" : ""), press=undoIt(undoable), stays=true, hide=clearChange, over=waitUndo, behind=(front == "menu"), id="change-error")
       elif import_wrong != "" && top(below).name == "home" && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, undo=false, press=clearImport, stays=true, hide=clearImport, over=waitUndo, behind=(front == "menu"), id="import-error")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=import_wrong, wrong=true, does="", press=clearImport, stays=true, hide=clearImport, over=waitUndo, behind=(front == "menu"), id="import-error")
       elif undoable != "" && ["home", "series"].includes(top(below).name) && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, undo=true, press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, behind=(front == "menu"), id="undo-bar")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=undo_says, wrong=false, does="Undo", press=undoIt(undoable), stays=!undo_goes, hide=hideUndo, over=waitUndo, behind=(front == "menu"), id="undo-bar")
       elif pictures_held && !held_hidden && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, undo=false, press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, does="", press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
+      elif newer && top(below).name != "read" && !greeting:
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says="New version ready", wrong=false, does="Restart", press=restart, stays=true, hide=hideNewer, over=waitUndo, behind=(front == "menu"), id="newer")
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))

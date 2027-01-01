@@ -128,6 +128,8 @@ final class FerryModule: ExactModule {
     await device.unveil(reading: args.reading)
     return true
   }
+  func renewed(context: CallContext) -> AsyncStream<Bool> { device.renewed() }
+  func renew(context: CallContext, args: LocalFerry_RenewArgs) async throws -> Bool { await device.renew() }
   func fill(context: CallContext, args: LocalFerry_FillArgs) async throws -> Bool {
     device.fill()
     return true

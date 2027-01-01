@@ -17,8 +17,8 @@ component Notice:
     says: string
     // Something didn't work. It stays until you put it away.
     wrong: bool
-    // There's a stub to take it back with.
-    undo: bool
+    // What the stub says: Undo, or Restart. Nothing, and there's no stub.
+    does: string
     press: action
     // One that goes by itself needs no cross.
     stays: bool
@@ -42,12 +42,13 @@ component Notice:
         row(flex="0 1 auto", min-width=0, align-items="stretch", overflow="hidden", border-radius=look.card_corner):
           row(flex="0 1 auto", min-width=0, max-width="22rem", align-items="center", padding="8px 16px"):
             text(says, class=Small, color=(wrong ? look.alarm : look.ink), min-width=0, line-clamp=5, testId=id)
-          if undo:
+          if does != "":
             column(width=2, flex-shrink=0, padding="4px 0"):
               Dashes(color=look.rule, down=true, up=false)
-            button(press=press, hover=pointed, appearance="none", flex-shrink=0, padding="0 16px", display="flex", align-items="center", justify-content="center", gap=8, background-color=(mac && under ? look.rule : "transparent"), testId="undo-now"):
-              Drawn(name="icon.undo", size=18, color=look.ink)
-              text("Undo", class=Strong, font-size="0.9375rem", color=look.ink)
+            button(press=press, hover=pointed, appearance="none", flex-shrink=0, padding="0 16px", display="flex", align-items="center", justify-content="center", gap=8, background-color=(mac && under ? look.rule : "transparent"), aria-label=(does == "" ? "Undo" : does), testId=(does == "Undo" ? "undo-now" : "notice-do")):
+              if does == "Undo":
+                Drawn(name="icon.undo", size=18, color=look.ink)
+              text(does, class=Strong, font-size="0.9375rem", color=look.ink)
           if stays:
             column(width=2, flex-shrink=0, padding="4px 0"):
               Dashes(color=look.rule, down=true, up=false)

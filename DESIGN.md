@@ -362,6 +362,8 @@ Open from the control that was touched. Reverse the same path on close. A second
 
 On a Mac the window opens once. It waits out of sight until the shelf, or the page you were reading, is in it and it’s the size it’s going to be. Then it fills out from a short line in the middle in 240 ms, and nothing inside it moves. It never waits more than 0.9 seconds: after that it opens with what’s there. Covers that come later fade in where they already belong. The first start has its own way in, and with Reduce Motion the window is simply there.
 
+A newer Ferry never takes the place of an open one by itself. Once all of it has arrived, one line says **New version ready**, with **Restart**. That closes Ferry and opens it again on the page you left. Over a page the line comes and goes once with the controls, then waits on the shelf. Put it away and the new one is simply there the next time you open Ferry.
+
 Yellow marks the primary action or current choice. Solid routes and filled stops are complete. Dashes and hollow stops show what remains in a sequence. Never use a dashed border as decoration. A stack means a group. Use an outlined pill for a secondary action, an anchored menu for a choice and an inline field for editing content.
 
 ### The reader’s controls
