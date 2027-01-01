@@ -114,7 +114,7 @@ private actor Count {
     let again = try await cache.bytes("online/catalogue/chapter/7") { _ in fatalError("Asked twice") }
     precondition(again == fixture.image)
     try fixture.check()
-    for page: UInt32 in 100..<130 { _ = try await fixture.request(cache, page) }
+    for page: UInt32 in 1000..<1200 { _ = try await fixture.request(cache, page) }
     let old = Task { try await cache.bytes("online/catalogue/chapter/7") { _ in throw URLError(.notConnectedToInternet) } }
     do {
       _ = try await old.value
@@ -142,7 +142,7 @@ private actor Count {
     precondition(asked == 1, "The same page was asked for \(asked) times")
     print("A slow page holds up nothing, and is only asked for once.")
 
-    // Two pages ahead in a strip, and none after the last.
+    // Two pages either way in a strip, and none past an end.
     let ahead = Ahead()
     StreamPages.server = { told in
       let input = try JSONSerialization.jsonObject(with: Data(told.utf8)) as! [String: Any]
@@ -151,17 +151,22 @@ private actor Count {
       try fixture.image.write(to: URL(filePath: file))
       // The engine names the same folder by where it really is.
       let real = file.hasPrefix("/var/") ? "/private" + file : file
-      return String(decoding: try JSONSerialization.data(withJSONObject: ["file": real, "page": input["page"]!, "pages": 4]), as: UTF8.self)
+      return String(decoding: try JSONSerialization.data(withJSONObject: ["file": real, "page": input["page"]!, "pages": 8]), as: UTF8.self)
     }
-    for (page, all) in [(1, [1, 2, 3]), (3, [1, 2, 3, 4]), (4, [1, 2, 3, 4])] {
+    let shapes = Ahead()
+    for (page, all) in [(5, [3, 4, 5, 6, 7]), (7, [3, 4, 5, 6, 7, 8]), (2, [1, 2, 3, 4, 5, 6, 7, 8]), (8, [1, 2, 3, 4, 5, 6, 7, 8])] {
       _ = try await cache.bytes("online/catalogue/strip/\(page)")
-      await cache.after("online/catalogue/strip/\(page)")
+      await cache.around("online/catalogue/strip/\(page)") { key, wide, tall in
+        precondition(wide > 0 && tall > 0)
+        shapes.note(Int(key.split(separator: "/")[3])!)
+      }
       for _ in 0..<200 where ahead.pages.count < all.count { try await Task.sleep(for: .milliseconds(5)) }
       try await Task.sleep(for: .milliseconds(20))
       precondition(ahead.pages == all, "Asked for \(ahead.pages)")
     }
     try fixture.check()
-    print("A strip asks two pages ahead, each once, and stops at the last.")
+    precondition(shapes.pages == [1, 3, 4, 6, 7, 8], "Said the shapes of \(shapes.pages)")
+    print("A strip asks two pages either way, each once, stops at the ends and says their shapes.")
 
     try Data().write(to: fixture.folder.appending(path: "left-by-a-crash"))
     try await StreamPages(root: root).prepare()

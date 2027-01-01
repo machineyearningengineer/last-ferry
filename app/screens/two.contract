@@ -184,7 +184,10 @@ members App:
     if (way > 0 && two_foot) || (way < 0 && two_head):
       two_off = way
     elif two_row != "":
-      scrollIntoView("strip-two", two_row, behavior="smooth", offset=(two_gone + way * screen.height * leap_part))
+      two_press_step = way * leap_part
+      two_presses = two_presses + 1
+  state two_presses = 0
+  state two_press_step = 0
   state two_off = 0
   task two_go_past when two_off != 0:
     after(1, twoGoPast)
@@ -260,6 +263,8 @@ members App:
 // The second reader. It fills its side.
 component Beside:
   props:
+    presses: number
+    step: number
     it: Open
     ready: bool
     wrong: bool
@@ -331,7 +336,7 @@ component Beside:
   view:
     column(position="absolute", inset=0, overflow="hidden", background-color=(paper == "white" ? look.pale : look.night), testId="side-reader"):
       if ready:
-        Reader(list="strip-two", sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, above=[], below=[], bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
+        Reader(list="strip-two", presses=presses, step=step, sizes=sizes, measure=measure, discuss=discuss, it=it, absent=absent, at=at, kept=kept, kept_on=kept_on, wide=false, pair=false, page=page, jumps=jumps, on=on, style=(style == "curl" ? "slide" : style), paper=paper, taps=taps, trim=trim, share=100, loose=false, held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, moved=moved, rested=rested, ended=ended, touched=touched, next=next, above=[], below=[], bars=bars, stars=it.marks.slice(0, 5000), slid=slid)
         if dim > 0:
           column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true)
       if bars || wrong || unsaved:

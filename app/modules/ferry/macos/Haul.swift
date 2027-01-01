@@ -4,7 +4,7 @@ import QuartzCore
 /// Pulls a strip along with the mouse, the way a finger does on a phone, and lets it run on when you let go. Its scroll bar is
 /// pulled from here too, so one press never does both.
 @MainActor final class Haul {
-  private let strip: Strip
+  private let strip: Strip, stride: Stride
   private nonisolated(unsafe) var hand: Any?
   private weak var held: NSScrollView?
   private weak var side: ShoreView?
@@ -14,10 +14,12 @@ import QuartzCore
   private var link: CADisplayLink?
   private weak var gliding: NSScrollView?
   private var speed = 0.0, last = 0.0
+  /// How fast it was still going when you took hold of it. A second push the same way adds to that.
+  private var before = 0.0, key: UInt16?
 
-  init(_ strip: Strip) {
-    self.strip = strip
-    hand = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel, .keyDown]) { [weak self] event in
+  init(_ strip: Strip, _ stride: Stride) {
+    (self.strip, self.stride) = (strip, stride)
+    hand = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel, .keyDown, .keyUp]) { [weak self] event in
       self.map { $0.felt(event) } ?? event
     }
   }
@@ -28,6 +30,9 @@ import QuartzCore
     case .leftMouseDown:
       // A press on a strip that's still running only stops it.
       let ran = stop()
+      before = ran ? speed : 0
+      stride.repeating = false
+      stride.stop()
       held = nil
       if let bar = ShoreView.under(event, list: strip.list) {
         side = bar
@@ -48,7 +53,7 @@ import QuartzCore
         pulling = true
       }
       NSCursor.closedHand.set()
-      _ = move(held, by: at.y - (trail.last?.y ?? at.y))
+      _ = held.slide(by: at.y - (trail.last?.y ?? at.y))
       trail = trail.filter { event.timestamp - $0.at < 0.08 } + [(event.timestamp, at.y)]
     case .leftMouseUp:
       if let bar = side {
@@ -61,12 +66,22 @@ import QuartzCore
       guard pulling else { return event }
       NSCursor.arrow.set()
       if let first = trail.first(where: { event.timestamp - $0.at < 0.08 }), event.timestamp - first.at > 0.005 {
-        glide(list, (event.locationInWindow.y - first.y) / (event.timestamp - first.at))
+        let new = (event.locationInWindow.y - first.y) / (event.timestamp - first.at)
+        glide(list, new * before > 0 ? new + before : new)
       }
       // It ends off the page, so what's under your hand isn't pressed.
       return NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -99999, y: -99999), modifierFlags: event.modifierFlags, timestamp: event.timestamp,
         windowNumber: event.windowNumber, context: nil, eventNumber: event.eventNumber, clickCount: 0, pressure: 0)
-    default: _ = stop()
+    case .keyDown:
+      _ = stop()
+      // The same key again adds to what it's doing. Any other is a new start.
+      if key != event.keyCode { stride.stop() }
+      key = event.keyCode
+      stride.repeating = event.isARepeat
+    case .keyUp: if event.keyCode == key { stride.repeating = false }
+    default:
+      _ = stop()
+      stride.stop()
     }
     return event
   }
@@ -76,25 +91,16 @@ import QuartzCore
       let hit = all.hitTest((all.superview ?? all).convert(event.locationInWindow, from: nil)), hit.isDescendant(of: list) else { return nil }
     return list
   }
-  /// No, once it's at an end.
-  private func move(_ list: NSScrollView, by y: CGFloat) -> Bool {
-    let clip = list.contentView, at = clip.bounds.origin
-    let to = clip.constrainBoundsRect(CGRect(origin: NSPoint(x: at.x, y: at.y + y), size: clip.bounds.size)).origin
-    guard to.y != at.y else { return y == 0 }
-    clip.scroll(to: to)
-    list.reflectScrolledClipView(clip)
-    return true
-  }
   private func glide(_ list: NSScrollView, _ speed: Double) {
     guard abs(speed) > 80, !Table.calm else { return }
-    (gliding, self.speed, last) = (list, max(-6000, min(6000, speed)), CACurrentMediaTime())
+    (gliding, self.speed, last) = (list, max(-12000, min(12000, speed)), CACurrentMediaTime())
     link = list.displayLink(target: self, selector: #selector(step))
     link?.add(to: .main, forMode: .common)
   }
   @objc private func step() {
     let now = CACurrentMediaTime(), gone = min(now - last, 0.05)
     last = now
-    guard let gliding, gliding.window != nil, abs(speed) > 15, move(gliding, by: speed * gone) else { _ = stop(); return }
+    guard let gliding, gliding.window != nil, abs(speed) > 15, gliding.slide(by: speed * gone) else { _ = stop(); return }
     // A phone's own slowing down: a little less every thousandth of a second.
     speed *= pow(0.998, gone * 1000)
   }

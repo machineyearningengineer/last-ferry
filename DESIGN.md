@@ -357,6 +357,10 @@ A strip has a scroll bar at its side. It’s only a bar: no light, because the r
 
 A strip doesn’t stop at the end of a chapter. Scroll, drag, tap or press on, and the next one comes up under it, and the one before is there when you go back up. Between them is a stop on a route: the line you came along is solid, and dashes carry on to the next name. Nothing on it has to be pressed. The one button is for talking about the chapter, and it’s quiet, because most people are on their way to the next page. The chapter at the top of the screen is the one you’re reading, and passing its end is what finishes it. Only the chapter on each side is kept. One on somebody else’s server is asked for when you reach the end, and not before.
 
+One press on a strip goes exactly as far as you chose. Presses close together go further each time, up to three times as far, and a key that’s held gathers speed up to seven screens a second. Let go and it runs on for less than a screen. The other way turns round at once. A push with the mouse adds to one that’s still running. It isn’t one of the moves above, because it has no set length: it follows your hand and always slows into its stop. Reduce Motion goes straight there.
+
+Pages come in two either way from the ones on the screen, and a page from a server says its shape before you reach it, so there’s already the right room for it.
+
 ### Changing shelf views
 
 Keep the search field, sidebar and reading surface in place when a reader changes the sort or switches between Everything, Reading now, Not started and Finished. The selected stop changes immediately. Keep the previous shelf visible until the new rows or empty message are ready. A comic that’s in both crosses to its new place at its new size. One that’s new here, or comes from more than three rows away, docks in where it stands. Never turn one cover into another. The same goes for sorting, filtering, and the rail pushing the shelf aside. A window being pulled moves its covers at once, since your hand is already doing it.

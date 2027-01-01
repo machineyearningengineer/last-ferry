@@ -91,12 +91,15 @@ module:
   // A strip is on the screen, and it opens and closes like a book. `list` is the one its pages are in, `page` is yours, and
   // `share` is how much of the width they take, out of 100. With no list there's nothing to open onto, so a book that's been
   // taken off the shelf fades away. `sized` is a pinch on a Mac's trackpad, in the keys' own words: closer, further or zoom.
+  // `presses` goes up for each tap or key, which moves it on by `step` of the screen, or back if that's less than nothing.
   view strip-place:
     event sized(way: string)
     prop list: string
     prop page: number
     prop share: number
     prop paper: string
+    prop presses: number
+    prop step: number
   // The ferry. `hops` goes up for another hop.
   view hopping-boat:
     prop ink: string

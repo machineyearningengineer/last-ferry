@@ -2253,7 +2253,7 @@ component App:
           if !opened:
             column(flex=1)
           elif side_by:
-            Beside(it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
+            Beside(presses=two_presses, step=two_press_step, it=two_it, ready=two_ready, wrong=((failed(two_it) || two_retrying) && !two_ready), why=two_wrong, busy=two_retrying, leave=paneBack, retry=retryTwo, unsaved=two_unsaved, save=twoRetry, at=at, absent=two_absent, kept=(two_written.release == two ? two_written.raw : "[]"), kept_on=(two_written.release == two ? two_written.all.map(n => n.page) : []), sizes=measured_pages, measure=measuredPage, on=two_at, last=(two_passing ? two_at : two_last), page=two_page, jumps=two_jumps, drag=two_drag, style=turning, paper=paper, taps=taps, trim=trim, dim=dim, bars=(bars && !tuning), active=two_on, edge=screen.safeAreaBottom, front=twoFront, shortcut=runKey, held=twoHeld, turned=twoTurned, beyond=twoBeyond, middle=middle, moved=twoMoved, rested=twoRested, ended=twoEnded, touched=twoTouched, slid=twoSlid, previous=twoPrevious, next=twoNext, discuss=twoDiscuss, dragged=twoDragged, dropped=twoGo, marked=two_marked, mark=twoMark)
           elif two != "":
             column(flex=1, width="100%", align-items="center", justify-content="center", gap=16, padding=24, box-sizing="border-box"):
               text("This chapter is open on the page. Choose something else to put beside it.", color=look.sub, text-align="center", testId="pane-same")
@@ -2769,7 +2769,7 @@ component App:
             button(id="back", press=back, tabindex=-1, appearance="none", position="absolute", left=0, top=0, width=1, height=1, opacity=0, aria-hidden=true, testId="leave")
             if unasked || chapter_failed:
               // Nothing to open onto, so a book on its way goes.
-              strip-place(list="", page=0, share=0, paper="", position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+              strip-place(list="", page=0, share=0, paper="", presses=0, step=0, position="absolute", top=0, left=0, width=1, height=1, pointer-events="none", aria-hidden=true)
             if unasked:
               StreamNotice(agree=agreeStream, leave=back)
             elif chapter_failed:
@@ -2783,7 +2783,7 @@ component App:
                     Plain(says="Back", press=back, id="chapter-back")
             elif ready:
               column(position="absolute", left=0, top=0, bottom=0, width="100%", overflow="hidden"):
-                Reader(list="strip", front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
+                Reader(list="strip", presses=presses, step=press_step, front=firstFront, sizes=measured_pages, measure=measuredPage, discuss=discussHere, it=it, absent=absent, at=at, kept=kept_raw, kept_on=kept_all.map(n => n.page), wide=facing, pair=pair, page=page, jumps=jumps, on=on, style=turning, paper=paper, taps=taps, trim=trim, share=share, loose=(loose && spaced), held=held, turned=turned, beyond=beyond, shortcut=runKey, middle=middle, moved=moved, rested=rested, ended=ended, touched=touched, next=walkOn, above=up_run, below=down_run, bars=(bars && !tuning), stars=marksNow, slid=slid)
                 if dim > 0:
                   column(position="absolute", inset=0, background-color=look.night, opacity=(dim / 100), pointer-events="none", aria-hidden=true, testId="dimmed")
                 if bars && !tuning:
