@@ -92,6 +92,7 @@ members App:
     let what = pane_at
     let its_page = two_at
     let under_it = pane.slice(0, -1)
+    let in_book = release != ""
     pane_was = pane
     pane = under_it
     two_on = false
@@ -99,7 +100,7 @@ members App:
       fresh(its_page)
       in_hand = ""
       bars = true
-      nav = release != "" ? replace(reading, path("read", which_of(what))) : push(below, path("read", which_of(what)))
+      nav = in_book ? replace(reading, path("read", which_of(what))) : push(below, path("read", which_of(what)))
     elif kind_of(what) == "series":
       words = ""
       nav = push(below, path("series", which_of(what), name_of(what)))
