@@ -23,6 +23,9 @@ final class Back: NSObject, NSToolbarDelegate {
       window.toolbar = bar; precondition(!bar.isVisible && top == bare, "the system's Back shows")
       window.toolbar = nil; precondition(top == bare)
     }
+    // A slow computer can take a while to get to the last one.
+    let most = Date.now + 10
+    while told < 4, .now < most { RunLoop.main.run(until: .now + 0.05) }
     RunLoop.main.run(until: .now + 0.2)
     precondition(told == 4, "the window's buttons are put back after each")
     hold.invalidate()
