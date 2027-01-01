@@ -699,7 +699,7 @@ component EndStop:
   inject:
     look: Look
   view:
-    column(width="100%", align-items="center", padding=(next == "" ? "0 24px 140px" : joined ? "0 24px" : "0 24px 120px"), box-sizing="border-box", testId=(near ? "near-end" : "end")):
+    column(width="100%", align-items="center", padding="0 24px", box-sizing="border-box", testId=(near ? "near-end" : "end")):
       column(width="100%", max-width="20rem"):
         row(width="100%", gap=16, min-height=148, align-items="stretch"):
           column(width=20, align-items="center", flex-shrink=0, aria-hidden=true):
@@ -707,11 +707,14 @@ component EndStop:
             Stop(is="done", size=20)
             if next != "":
               Dashes(color=look.ink, down=true, up=false)
-          column(flex=1, min-width=0, padding="61px 0 0 0", gap=2):
+          column(flex=1, min-width=0, gap=2):
+            // Level with the stop beside it.
+            column(height=59)
             text(done, class=Strong, color=look.ink)
             text(next == "" ? "Finished. That’s the last one here." : "Finished", class=Small, color=look.sub)
           if !near:
-            column(padding="50px 0 0 0", flex-shrink=0):
+            column(flex-shrink=0):
+              column(height=50)
               button(press=discuss, appearance="none", width=48, height=48, display="flex", align-items="center", justify-content="center", aria-label="Discuss this chapter", testId="end-discussion"):
                 Drawn(name="icon.talk", size=22, color=look.sub)
         if next != "":
@@ -723,10 +726,14 @@ component EndStop:
                 Stop(is=(joined ? "next" : "here"), size=20)
                 if joined:
                   Dashes(color=look.ink, down=true, up=false)
-              column(flex=1, min-width=0, padding="42px 0 0 0", gap=2, align-items="flex-start"):
+              column(flex=1, min-width=0, gap=2, align-items="flex-start"):
+                column(height=40)
                 text(next, class=Name, color=look.ink)
                 if missing > 0:
                   text(`${many(missing, "chapter")} missing before this`, class=Small, color=look.sub)
+      // Room for the controls, unless the next chapter is right there.
+      if !joined:
+        column(height=(next == "" ? 140 : 120), flex-shrink=0)
 
 // Entering a page changes nothing until Go. Return and the button use the same check.
 component PageEntry:
