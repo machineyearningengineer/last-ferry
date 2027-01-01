@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26 }
       - run: cargo build --release --locked -p ferry
-      - run: cargo build --release --locked -p exact
+      - run: cargo build --release --locked -p exact-cli --bin exact
         working-directory: .exact-source
       - run: node app/build.mjs mac
       - name: Walk a wide window, a narrower one and one as small as a phone
