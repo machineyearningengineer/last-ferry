@@ -151,7 +151,7 @@ component Tray:
       row(width="100%", align-items="center"):
         row(flex=1, min-width=0, height=48, align-items="center", position="relative"):
           input(value=it.name, change=rename, placeholder=suggested(it), title=(it.name == "" ? suggested(it) : it.name), aria-label="Name of this pile", enterkeyhint="done", appearance="none", outline="none", focus=arrive, blur=leave, width="100%", height=48, class=Name, color=look.ink, testId="pile-name")
-          Lit(on=here, round=look.card_corner, out=8, color=look.ink, id="pile-name")
+          Lit(on=here, round=look.card_corner, out=8, id="pile-name")
         button(press=more, appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="More about this pile", testId="pile-more"):
           Drawn(name="icon.more", size=22, color=look.sub)
         button(press=close(it.id), appearance="none", class=Touch, width=48, height=48, flex-shrink=0, display="flex", align-items="center", justify-content="center", aria-label="Close this pile", testId="pile-close"):

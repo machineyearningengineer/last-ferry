@@ -843,7 +843,7 @@ component PageCard:
     button(press=press, appearance="none", width=wide, flex-shrink=0, display="flex", flex-direction="column", align-items="center", gap=4, padding=0, aria-label=`Page ${it.at}`, aria-current=here, testId=`go-${it.at}`):
       // The one you're on wears the lamp.
       column(width=wide, box-sizing="border-box", padding=2, border-width=2, border-style="solid", border-color=(here ? look.lamp : "transparent"), border-radius=look.cover_corner, overflow="hidden"):
-        image(`${at}/f/${it.print}`, width="100%", aspect-ratio="5 / 7", object-fit="cover", border-radius=look.cover_corner, background-color=look.panel, aria-label="")
+        image(`${at}/f/${it.print}`, width="100%", aspect-ratio="5 / 7", object-fit="cover", border-radius=look.cover_corner, background-color=look.panel, alt="")
       text(`${it.at}`, class=Small, font-variant-numeric="tabular-nums", color=(here ? look.lamp : look.sub))
 
 // How much room the bar has across.
