@@ -117,12 +117,13 @@ members App:
     elif gone_side == "":
       page_share = min(100 - least, max(least, page_share))
     else:
-      page_share = 50
       if gone_side == "pane":
         paneClose()
       elif ["read", "series"].includes(kind_of(pane_at)):
         paneOver()
         pane = []
+      // Last, because the page you're on in a strip is counted from how wide this side was.
+      page_share = 50
 
   // Taking something across. A comic opens as its series, and a chapter opens to read.
   state moving_pane = false

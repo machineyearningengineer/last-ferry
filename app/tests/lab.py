@@ -64,13 +64,13 @@ with tempfile.TemporaryDirectory(prefix='ferrylab.') as d:
     cli('look')
     server=cli('connect','--name','Trial',inp=f'http://127.0.0.1:{srv.server_port}/\n')['at']
     series=cli('browse','--at',server)['folders'][0]['at'];books=[b['book'] for b in cli('browse','--at',series)['books']]
-    # Pressed once. After that it stays open.
-    RAIL=[]
     def run(name,steps):
-        s=f'resize:1120:800;wait:1200;wait-for:rail-open:4000;'+('' if RAIL else 'press:rail-open;')+f'wait-for:browse-source-{server}:3000;press:browse-source-{server};wait-for:there-{series}:5000;press:there-{series};wait-for:stream-{books[0]}:5000;'+steps
-        RAIL.append(name);j=f'{out}-{name}'
+        s=f'resize:1120:800;wait:1200;wait-for:rail-open:4000;press:rail-open;wait-for:browse-source-{server}:3000;press:browse-source-{server};wait-for:there-{series}:5000;press:there-{series};wait-for:stream-{books[0]}:5000;'+steps
+        # Each starts on the shelf, and not where the one before it stopped.
+        more=['--exact-settings-dir',tempfile.mkdtemp(dir=d)]
+        j=f'{out}-{name}'
         log.append((round(time.monotonic()-t0,2),'launch '+name))
-        r=subprocess.run([a+'/Contents/MacOS/Ferry','--exact-background','--exact-appearance','light','--exact-probe',os.path.abspath(j+'.json'),'--exact-exit-after-probe','--exact-snapshot-png',os.path.abspath(j+'.png'),'--exact-script',s],env=env,capture_output=True,text=True,timeout=80)
+        r=subprocess.run([a+'/Contents/MacOS/Ferry','--exact-background','--exact-appearance','light','--exact-probe',os.path.abspath(j+'.json'),'--exact-exit-after-probe','--exact-snapshot-png',os.path.abspath(j+'.png'),'--exact-script',s,*more],env=env,capture_output=True,text=True,timeout=80)
         try:
             q=json.load(open(j+'.json'));print(name,'missed',q['script']['missed'],[t for t in q['texts'] if ' of ' in t or 'left' in t][:8])
         except Exception as e:print(name,e,r.stderr[-600:])
@@ -88,6 +88,14 @@ with tempfile.TemporaryDirectory(prefix='ferrylab.') as d:
         for y in(9139,11400):
             for n in(300,3500):run(f'up-{y}-{n}',f'press:stream-{b[0]};'+YES+up%(y,n))
         run('end',o+'scroll:strip:99999;wait:2500;scroll:strip:99999;wait:2500')
+    elif scene=='count-strip':
+        # The count under a strip is read while it's still moving. It stops for good only in `still`.
+        def count(name):
+            q=json.load(open(f'{out}-{name}.json'));return [t for t in q['texts'] if re.fullmatch(r'\d+ of 12',t)][-1:]
+        on=f'press:stream-{b[0]};'+YES+'wait:1800;';down=''.join(f'scroll:strip:{y};wait:50;' for y in range(1000,15001,500))
+        run('before',on);run('going',on+down);run('still',on+down+'wait:1500')
+        print('counts',count('before'),count('going'),count('still'))
+        assert count('going')==count('still')!=count('before'),'the count waits for the strip to stop'
     elif scene=='slow':run('slow',f'press:stream-{b[0]};'+YES+f'wait-for:next:5000;press:next;wait:3000')
     else:
         run('first',f'press:stream-{b[0]};'+YES+f'wait:2000;press:page-entry;wait:600;type:page-number:7;wait:300;press:page-go;wait:1500' if scene=='place' else f'press:stream-{b[0]};'+YES+f'wait:2000;press:on-1;wait:700;press:on-1;wait:700;press:on-2;wait:1200')

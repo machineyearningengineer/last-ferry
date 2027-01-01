@@ -5,11 +5,13 @@ import UIKit
 /// Where a cover is, on a phone. Nobody can touch it.
 final class Slip: ExactNativeView {
   var cover = "", round: CGFloat = 0, came = 0
+  /// The heading that folds says when this cover isn't drawn, or is drawn somewhere else.
+  var unseen = false, stand: Stand?
   /// Most of it is on the screen, with nothing pushed over it.
   var seen: Bool {
-    guard let window, bounds.width > 1 else { return false }
-    let mine = convert(bounds, to: window)
-    var up: UIView? = self, shown = mine.intersection(window.bounds)
+    guard let window, !unseen, bounds.width > 1 else { return false }
+    let it = stand?.on ?? self, mine = it.convert(stand?.at ?? bounds, to: window)
+    var up: UIView? = it, shown = mine.intersection(window.bounds)
     while let here = up {
       if here.isHidden || here.alpha < 0.01 { return false }
       // A bar that's folded away is still there, just cut off.
@@ -22,6 +24,7 @@ final class Slip: ExactNativeView {
     super.didMoveToWindow()
     isUserInteractionEnabled = false
     isAccessibilityElement = false
+    (unseen, stand) = (false, nil)
     if window != nil { Slips.came(self) }
   }
 }
@@ -81,4 +84,20 @@ final class Table: UIView {
     return !back && super.point(inside: point, with: event)
   }
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { pressed() }
+}
+
+extension Strip {
+  var there: Bool { slip.window != nil }
+}
+extension UIScrollView {
+  /// The part of it that's on the screen, in its own places.
+  var seen: CGRect { bounds }
+  var ended: Bool { bounds.maxY >= contentSize.height + adjustedContentInset.bottom - 1 }
+  /// What's on it now. Nothing is drawn where there's nothing.
+  func drawn() -> CGImage? {
+    guard bounds.width >= 1, bounds.height >= 1 else { return nil }
+    let how = UIGraphicsImageRendererFormat.preferred()
+    how.opaque = false
+    return UIGraphicsImageRenderer(size: bounds.size, format: how).image { _ in drawHierarchy(in: CGRect(origin: .zero, size: bounds.size), afterScreenUpdates: false) }.cgImage
+  }
 }

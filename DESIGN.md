@@ -31,7 +31,7 @@ Each has one job, so all three fit on one cover. Each has its own shape and come
 
 **Nothing moves unless something happened.** No spinners and no shimmer. Movement is short, and stops when somebody has asked their device for less of it.
 
-Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. Nothing waits for it, a tap skips it, and it has a switch. A book from a server does the same, and its cover stays up for at most two and a half seconds while the first page comes.
+Every movement takes one of these times. A drawing of the sea keeps its own, and so does a book opening: half a second to lift, one more to open. It closes the same way in about a second, when you go back. It leaves from the cover you can see, big or folded, and lands on it. A strip opens onto what you’d see of it at your place, as one page, and closes from what’s on the screen. Nothing waits for it, a tap skips it, and it has a switch. A book from a server does the same, and its cover stays up for at most two and a half seconds while the first page comes. If it doesn’t come, the book fades away.
 
 <!-- made: pace -->
 | Thousandths of a second | For |
@@ -171,7 +171,9 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 
 ## Room
 
-Draw the route once per view. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
+When you scroll a series, its cover and its name shrink into the bar, and grow back as you return. They go exactly as far as the page does, with no time of their own. A name too long for one line fades into the short one. Once the big button has gone, the small one comes in, and so does the series’ route, which is the edge of the bar: solid for what you've read, a yellow stop where you are, dashes for the rest. When somebody has asked for less movement, the bar is there or it isn’t.
+
+Draw the route once per view. The bar is the one exception, because by then the stops in the list may be far from where you are. When the chapter list is visible, put the count beside the language and leave the stops to the list. In About, the summary stands alone. Chapter lists and standalone summaries use the same 14-point stops and 2-point line. Leave 4 points between each stop and the next dash. A single chapter needs one stop. For two to six chapters, show each stop when all are unread or all are finished. For longer series, show the ends. While reading, use the progress route. The chapter list alone knows which chapters were skipped.
 
 Keep the title, reading action and personal choices in that order beside a wide cover, starting at its top, so what grows only grows down. On a phone the personal choices get the full width under the reading action. Leave 24 points between the cover and the words. Rate, Tag and Pile share a 40-point outline, a 48-point tap area, 18-point icon slots and the same semibold label. Give each named pill 12 points inside each end. The three ratings show at once, and the fill slides to the one you choose. Keep 8 points between controls. In About, keep Rate and Pile together. Wrap whole controls when space runs out. The outline follows the button, including in Edit multiple series. Show a single pile by name and several by count. Use the same wide chevron for filters and rating choices. Keep button and field outlines solid, including add actions. Use ink for a selection and a lighter rule for an unset choice.
 
@@ -222,7 +224,7 @@ Every gap is one of these.
 - Use a sheet for a task with steps, a form of its own, or anything you open while you’re reading. On a phone it’s also where a rail’s details go. Keep one way back to the item that opened it.
 - Only block for a choice that can’t be undone, such as emptying Removed or discarding a draft. Offer Undo for everything else.
 - A sheet says what it is on its first line, with a way to close it on the right. It’s as tall as what’s in it. A long list scrolls, and one you can search opens at half height. On a Mac it’s never wider than 520. Esc or a click outside closes it too.
-- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you.
+- Settings for the page you’re looking at never cover it. On a Mac they hang from their button, and on a phone they take the lower half. Nothing dims, and the page changes as you choose. They only offer what would change what’s in front of you. A choice you can undo by choosing again takes effect at once, with nothing to keep or cancel: themes, layouts and how a page turns.
 - Nobody gets stuck. Every step of the first start has a way on for somebody with nothing to add.
 - Covers line up. Names start level whether or not there’s a line above them.
 - A wide row is always full. The card for what you’re reading is two covers wide and as tall as one, and the shelf starts beside it.
