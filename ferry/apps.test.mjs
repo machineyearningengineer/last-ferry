@@ -94,6 +94,8 @@ T("the password opens nothing but the catalogue", same(await ask("/")) && same(a
 { const ben = await guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, "Ben"))
   T("somebody you invited doesn't get it by being invited", (await ben.ask("/opds")).startsWith("HTTP/1.1 404")); ben.end() }
 
+{ const at = `${data}/apps.json`, was = readFileSync(at); writeFileSync(at, "{"); const r = run("passwords", shelf); writeFileSync(at, was)
+  T("a damaged list isn't an empty one", r.code !== 0 && /is damaged/.test(r.said), r.said) }
 const ended = run("revoke", "Kobo", shelf)
 T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")

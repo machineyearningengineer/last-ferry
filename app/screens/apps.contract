@@ -1,6 +1,6 @@
 use said from "./shapes.contract"
 use Switch from "../look/choice.contract"
-use Field, Go, Plain, Quiet from "../look/parts.contract"
+use Field, Go, Plain, Problem, Quiet from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 
 type OtherApp = { name: string, private: bool }
@@ -25,6 +25,8 @@ members App:
     app_private = false
     app_wrong = ""
     openSheet("apps", path("apps"), "")
+  action retryApps:
+    refresh other_apps
   action typeApp(value: string):
     app_name = value
     app_wrong = ""
@@ -68,6 +70,9 @@ component OtherApps:
     private: bool
     making: bool
     wrong: string
+    // The list couldn't be read. That isn't the same as an empty one.
+    lost: bool
+    code: string
     tall: number
     edge: number
     typed: action
@@ -75,6 +80,7 @@ component OtherApps:
     make: action
     end: action
     done: action
+    retry: action
   inject:
     look: Look
   view:
@@ -90,13 +96,16 @@ component OtherApps:
             Plain(says="Done", press=done, id="app-done")
           none:
             text("Read your shelf in KOReader, or another app that opens OPDS catalogs.", color=look.sub)
-            for a in all key=a.name:
-              row(width="100%", gap=12, align-items="center"):
-                column(flex=1, min-width=0, gap=2):
-                  text(a.name, class=Strong, color=look.ink, line-clamp=1)
-                  if a.private:
-                    text("Sees private series", class=Small, color=look.sub)
-                Quiet(says="End", press=end(a.name), id=`end-app-${a.name}`)
+            if lost:
+              Problem(message="Ferry couldn’t load these passwords.", code=code, retry=true, press=retry)
+            else:
+              for a in all key=a.name:
+                row(width="100%", gap=12, align-items="center"):
+                  column(flex=1, min-width=0, gap=2):
+                    text(a.name, class=Strong, color=look.ink, line-clamp=1)
+                    if a.private:
+                      text("Sees private series", class=Small, color=look.sub)
+                  Quiet(says="End", press=end(a.name), id=`end-app-${a.name}`)
             Field(value=name, typed=typed, send=make, hint="Which app or device?", says="Name of the app or device", id="app-name")
             Switch(says="Show it private series", more="", on=private, flip=see, id="app-private")
             if wrong != "":

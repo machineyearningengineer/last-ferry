@@ -9,7 +9,7 @@ use crate::{
     given::{Body, answer},
     history::day,
     share::Site,
-    shelf::{Chapter, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
+    shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
     wire::Wire,
 };
 use ferry_core::{
@@ -247,19 +247,15 @@ fn several(shelf: &Shelf, sort: Sort, after: &str, all: bool) -> R<Option<Feed>>
 }
 fn found(shelf: &Shelf, words: &str, all: bool) -> R<Feed> {
     let mut feed = Feed::new(words, "find", "navigation");
-    for hit in shelf.find(words, MOST)?.0 {
-        if hit.series.saved > 0 && shelf.app_sees(&hit.series, all)? {
-            feed.series(shelf, &hit.series)?;
-        }
+    for hit in shelf.find_for(words, MOST, Sees::App { private: all })?.0 {
+        feed.series(shelf, &hit.series)?;
     }
     Ok(feed.end())
 }
 fn carry_on(shelf: &Shelf, all: bool) -> R<Feed> {
     let mut feed = Feed::new("Carry on reading", "reading", "acquisition");
-    for (series, work) in shelf.reading(MOST)? {
-        if shelf.app_sees(&series, all)? {
-            feed.chapter(shelf, &series, &people(shelf, &series)?, &work, "")?;
-        }
+    for (series, work) in shelf.reading_for(MOST, Sees::App { private: all })? {
+        feed.chapter(shelf, &series, &people(shelf, &series)?, &work, "")?;
     }
     Ok(feed.end())
 }

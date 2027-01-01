@@ -2759,7 +2759,7 @@ component App:
                 elif showing == "seen":
                   Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate, all=invited_now, name=guest_name, typed=typeGuest, invite=inviteGuest, end=endGuest, code=(code_for == "invite" ? code : ""), making=(code_for == "invite" && pending(code_made)), code_wrong=code_wrong, copied=code_copied, copy=copyCode, done=codeDone)
                 elif showing == "apps":
-                  OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone)
+                  OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, lost=failed(other_apps), code=(match failure(other_apps) { case some(f) => f.code, case none => "" }), tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone, retry=retryApps)
                 elif showing == "copy":
                   column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
                     if !portable_name && !shelf_copy:

@@ -51,6 +51,7 @@ pub(crate) use rows::{Away, Found, Opened, Place, Sealed, Series, Stamp, Total, 
 use rows::{FOUND, WORK, bytes, path};
 use rusqlite::{Row, params};
 pub(crate) use shown::{quoted, short, shown};
+pub(crate) use shown_to::Sees;
 pub(crate) use sift::{Sift, Sort, Stage};
 pub(crate) use signed::{Listed, named};
 use std::path::{Path, PathBuf};

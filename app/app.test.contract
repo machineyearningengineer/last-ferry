@@ -1994,6 +1994,21 @@ test "another app gets a password once, and can be stopped":
   clock data
   expect tree missing "end-app-Kobo"
 
+test "passwords that can't be read aren't the same as none":
+  size 466x678
+  clock data
+  tap "other"
+  fail call "passwords" as unavailable times 1
+  tap "apps-open"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  answer call "passwords" with [{"name":"Kobo","private":false}]
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "end-app-Kobo"
+
 test "somebody is invited by name, and can be stopped":
   size 466x678
   clock data
