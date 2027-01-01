@@ -2,9 +2,10 @@
 // password in every one, `identity` only, HEAD before GET, and the MD5 of the password when it syncs your place. node ferry/apps.test.mjs
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { request } from "node:http"
 import { networkInterfaces, tmpdir } from "node:os"
+import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { zip } from "../prototype/onefile.mjs"
 import { guest, invite, own } from "./invited.mjs"
@@ -76,6 +77,8 @@ T("its pages come in reading order, without what isn't a page", books.text.inclu
 T("and stop at the last one", (await ask(stream[0].replace("{pageNumber}", 3))).code === 404)
 const file = await ask(files[0])
 T("a download is the same file, with a name", sha(file.body) === sha(first) && file.kind === "application/vnd.comicbook+zip" && /filename="Harbour Lights, Chapter 1\.cbz"/.test(file.name), file.name)
+{ const held = new DatabaseSync(`${data}/yours.db`); held.exec("begin immediate"); const r = await ask(files[1]); held.exec("rollback"); held.close()
+  T("and it still comes while Ferry can't write down which one it was", r.code === 200 && r.long === r.body.length && r.body.length > 0, String(r.code)) }
 const cover = await ask(hrefs(list.text, "image")[0]); T("there's a cover", cover.code === 200 && cover.kind === "image/png")
 T("you can search", titles((await ask("/opds/find?words=harbour")).text).join() === "Harbour Lights" && titles((await ask("/opds/find?words=quiet")).text).length === 0)
 run("read", J("shelf", "--series", lights.id).works[0].release, shelf, "--page", "2")
@@ -105,6 +108,9 @@ await push(two, 2, 0.5); T("and going back doesn't undo that", works()[1].done)
 run("read", at2.release, shelf, "--page", "3"); T("reading it again in Ferry gives the page, not the end", (await pull(two)).progress === "3")
 const before = JSON.stringify(works()), strange = await push("0".repeat(32), 5, 0.5), junk = await sync("/opds/syncs/progress", { method: "PUT", body: "{" }), far = await push(one, 9, 7)
 T("a book that isn't from here changes nothing, and doesn't hold up the rest", strange.code === 200 && junk.code === 200 && far.code === 200 && JSON.stringify(works()) === before)
+{ const index = new DatabaseSync(`${data}/${readdirSync(data).find(f => /^[0-9a-f]+-.*\.db$/.test(f))}`), look = on => index.exec(`pragma busy_timeout = 5000; update series set checked = ${on} where title = 'Harbour Lights'`)
+  look(0); const no = await push(two, 1, 0.25); look(1); index.close(); const was = works()[1].page, yes = await push(two, 1, 0.25)
+  T("a place that comes while its series is being looked at is asked for again", no.code === 404 && was === 3 && yes.code === 200 && works()[1].page === 2, `${no.code} ${was} ${yes.code}`) }
 
 // What's private can't be reached by its address either.
 const q = await ask(`/opds/series/${hrefs(everything.text, "subsection").find(h => !list.text.includes(h)).split("/").at(-1)}`, { password: open.password })

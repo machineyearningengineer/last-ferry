@@ -49,6 +49,12 @@ impl Shelf {
         );
         self.db.one(&sql, params![same.as_bytes(), private], Work::read)
     }
+    /// Whether this chapter is only out of an app's sight until it's worked out if its series is private.
+    pub(crate) fn app_waits(&self, same: &Print) -> R<bool> {
+        let sql = "select 1 from work where same = ? and away = 0
+            and exists(select 1 from series where series.id = part and private = 0 and checked = 0) limit 1";
+        Ok(self.db.one(sql, [same.as_bytes()], |_| Ok(()))?.is_some())
+    }
     /// Whether there's a page of it that an app can show.
     pub(super) fn app_opens(&self, work: &Work) -> R<bool> {
         Ok(work.here() && work.same().is_some() && !self.pictures(work)?.is_empty())

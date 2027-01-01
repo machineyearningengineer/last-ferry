@@ -27,7 +27,7 @@ pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &
         Ask::Known => Ok(json!({ "authorized": "OK" })),
         Ask::Get { book } => site.with(|shelf| now(shelf, book, app)),
         Ask::Put { size } => {
-            let raw = hear::given(s, kept, *size, PATIENCE).map_err(io::Error::other)?;
+            let raw = hear::short(s, kept, *size, PATIENCE).map_err(io::Error::other)?;
             site.with(|shelf| moved(shelf, &raw, app))
         }
     };
@@ -114,13 +114,22 @@ fn now(shelf: &Shelf, book: &str, app: &App) -> R<Value> {
     Ok(said)
 }
 /// Writes down where an app says you are. A book that isn't from here gets the same answer, because an app that's told no keeps
-/// asking, and sends nothing else until it's heard.
+/// asking, and sends nothing else until it's heard. So it's only told no while a series waits to be looked at again, which ends
+/// by itself, and then it sends the same place once more.
 fn moved(shelf: &Shelf, raw: &[u8], app: &App) -> R<Value> {
     let Ok(mut said) = serde_json::from_slice::<Value>(raw) else { return Ok(json!({})) };
     let Some(book) = said["document"].as_str().and_then(sync::book) else { return Ok(json!({})) };
     let done = json!({ "document": book });
     let Some(mut row) = told(shelf, &book)? else { return Ok(done) };
-    let Some(work) = work(shelf, &row, app)? else { return Ok(done) };
+    let Some(work) = work(shelf, &row, app)? else {
+        let same = row["same"].as_str().and_then(Print::read);
+        let soon = same.map(|same| shelf.app_waits(&same)).transpose()?.unwrap_or(false);
+        return if soon {
+            Err("a place came while its series was being looked at. The app will send it again".into())
+        } else {
+            Ok(done)
+        };
+    };
     let Some(part) = said["percentage"].as_f64().filter(|part| (0.0..=1.0).contains(part)) else { return Ok(done) };
     let Some(progress) = said["progress"].as_str().filter(|text| text.len() <= 20) else { return Ok(done) };
     let (page, end) = place(&shown(shelf, &work)?, progress.parse().ok(), part, work.pages);

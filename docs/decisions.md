@@ -74,7 +74,7 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | `md-5` is used in two places | KOReader can only send the MD5 of a password when it syncs, and Ferry keeps the SHA-256 of that. It also names a book by an MD5 of parts of its file. Neither one protects anything by itself |
 | Your place follows you in KOReader through its own sync, KOSync | It’s built in, so there’s no plugin to keep up. It names a file and not a comic, so Ferry writes down which chapter a download was when it hands it over |
 | KOReader’s page numbers are worked out again in its own order | It sorts the pages of a CBZ a little differently, so page 5 there can be page 4 here. Going by the number alone would lose your place by a page or more |
-| A place for a book that isn’t from here is accepted and dropped | KOReader keeps what was refused, tries it again first, and sends nothing after it until it works |
+| A place for a book that isn’t from here is accepted and dropped | KOReader keeps what was refused, tries it again first, and sends nothing after it until it works. So it’s only refused while a series waits to be looked at again. That ends by itself, and then the same place is taken |
 | An app can finish a chapter, and can’t make it unread | Going back a few pages isn’t a wish to undo that |
 | A chapter is offered for download only if it’s one CBZ | That file is already what the app wants. Anything else is shown a page at a time, and packing it each time would make a file nobody has checked |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |

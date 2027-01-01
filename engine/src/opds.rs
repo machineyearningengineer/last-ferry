@@ -104,7 +104,8 @@ fn whole(shelf: &Shelf, book: &str, all: bool, only_head: bool) -> R<Option<Said
         return Ok(None);
     }
     if let Some(same) = work.same().filter(|_| !only_head) {
-        sync::handed(shelf, &mut file, &same)?;
+        // Without this note KOReader can't sync its place in the chapter, but it can still be read.
+        let _ = sync::handed(shelf, &mut file, &same).inspect_err(|e| eprintln!("ferry: {e}"));
     }
     let name = format!("{}.cbz", ferry_core::name::clean(&title(&series, &work)));
     Ok(Some((Body::Part(file, 0, now.size as u64), CBZ.into(), Some(name))))
