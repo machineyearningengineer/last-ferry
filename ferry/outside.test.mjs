@@ -77,6 +77,12 @@ const who = `GET /who HTTP/1.1\r\nhost: 127.0.0.1:${at}\r\nconnection: close\r\n
 check("a public shelf is still only for invited people from outside", (await private_(who)).startsWith("HTTP/1.1 404"))
 await run("ann", "public", "--off")
 
+// A community you started is for people you invited too.
+const club = (await json("ann", "community", "Night Garden")).is, asked = (await json("ann", "community-invite", club.community, "Fay")).is
+check("a community's invitation leads to the helper too", asked.link?.startsWith(`ferry://127.0.0.1:${at}/`))
+const sat = await json("fay", "community-join", asked.link, "Fay")
+check("and whoever has it can join from another home", sat.code === 0 && sat.is.community === club.community, sat.code ? sat.said : "")
+
 // Strangers who say nothing fill up the places outside, and nobody near notices.
 const idle = Array.from({ length: 60 }, () => connect(+at, "127.0.0.1").on("error", () => {}))
 await wait(500)

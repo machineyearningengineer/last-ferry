@@ -35,7 +35,7 @@ ferry community-invite "Night Garden" Ben Books
 
 `--as` is the name others see beside what you say. Leave it out and they see the community’s name, until you comment with a name of your own. That one is kept.
 
-Keep sharing while people use it. Send each person their own link, and send it somewhere private. The first person to use a link joins with it, and after that it’s no use to anybody else. If Ferry can’t work out an address they’d reach, give one with `--at`, like `--at 100.64.0.7:7077`. A member can’t see your shelf, and somebody you invited to your shelf can’t see the community.
+Keep sharing while people use it. Send each person their own link, and send it somewhere private. The first person to use a link joins with it, and after that it’s no use to anybody else. If Ferry can’t work out an address they’d reach, give one with `--at`, like `--at 100.64.0.7:7077`. To invite people in other homes, [let in other homes](fitting-in.md#someone-in-another-home) first. A member can’t see your shelf, and somebody you invited to your shelf can’t see the community.
 
 Here’s what Ben does with it:
 
