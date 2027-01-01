@@ -1,36 +1,14 @@
 // A community between real ferries, each with a home and a shelf of its own. Ann keeps it, and the others have a link.
 // node ferry/communities.test.mjs
-import { fileURLToPath } from "node:url"
-import { spawn } from "node:child_process"
-import { createHash, createHmac } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
-import { tmpdir } from "node:os"
-import { connect as secure } from "node:tls"
 import { zip } from "../prototype/onefile.mjs"
 import { newKey, seal, sha } from "../prototype/pack.mjs"
-import { guest, invite, own } from "./invited.mjs"
+import { guest, invite, keyOf } from "./invited.mjs"
+import { FERRY, T, answers, body, done, line as ring, no, people, run, send, share, sit as sits, stops, tmp, words } from "./talked.mjs"
 
-const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
-const tmp = mkdtempSync(tmpdir() + "/ferry-communities-"), stops = []
-let bad = 0
-process.on("exit", () => { for (const stop of stops) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const T = (name, ok, more) => { bad += !ok; console.log(`${ok ? "ok  " : "FAIL"} ${name}${!ok && more !== undefined ? ` (${JSON.stringify(more).slice(0, 600)})` : ""}`) }
-
-/** One command in somebody's Ferry. What went wrong comes back as `error`. */
-const run = (who, ...args) => new Promise(ok => {
-  const p = spawn(FERRY, [...args, `${tmp}/${who}`, "--json", "--data", `${tmp}/${who}-data`]); let said = "", wrong = ""
-  stops.push(() => p.kill("SIGKILL")); p.stdout.on("data", d => said += d); p.stderr.on("data", d => wrong += d)
-  p.on("close", code => ok(code ? { error: wrong || said } : JSON.parse(said)))
-})
-const share = (who, port = "0", ...more) => new Promise((ok, no) => {
-  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", port, "--data", `${tmp}/${who}-data`, ...more]); let said = ""
-  const off = () => new Promise(gone => { p.on("exit", gone); p.kill("SIGKILL") }); stops.push(() => p.kill("SIGKILL"))
-  p.on("exit", () => no(Error(said)))
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const page = own(said), port = page && new URL(page).port; if (port) ok({ port, page, off }) })
-})
 const jpg = readFileSync(new URL("./page.jpg", import.meta.url))
-for (const who of ["ann", "ben", "cat", "dan"]) mkdirSync(`${tmp}/${who}`)
+people("ann", "ben", "cat", "dan")
 writeFileSync(`${tmp}/ann/Night Garden - Chapter 1.cbz`, zip([["1.jpg", jpg], ["2.jpg", jpg]]))
 // As long as a file name can be. Written down, each of these letters takes six bytes.
 writeFileSync(`${tmp}/ann/Long${"\u0001".repeat(100)}${"word ".repeat(20)}.cbz`, zip([["1.jpg", jpg]]))
@@ -119,24 +97,7 @@ const used = await run("cat", "community-join", ben, "Cat")
 T("a used link from somebody else is refused", /used this link/.test(used.error), used)
 T("and it tells them nothing", !/Night Garden/.test(used.error) && /used/.test((await run("cat", "community-look", ben)).error))
 
-// A raw line, the way somebody would write one who isn't using Ferry.
-const keyOf = link => link.split("#")[1], hash = b => createHash("sha256").update(b).digest()
-const proof = (link, line) => createHmac("sha256", hash(Buffer.from(/member=([0-9a-f]{64})/.exec(link)[1], "hex"))).update(`ferry line 1 member ${keyOf(link)} ${line}`).digest("hex")
-const line = async link => {
-  const s = await new Promise((ok, no) => { const s = secure({ port, host: "127.0.0.1", rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => ok(s)); s.on("error", no) })
-  s.on("error", () => {})
-  const ask = (path, method = "GET", body, size = body?.length) => new Promise(ok => {
-    if (s.destroyed) return ok("closed")
-    let got = Buffer.alloc(0)
-    const over = () => { s.off("data", more); s.off("close", over); ok(got.toString("latin1")) }
-    const more = d => { got = Buffer.concat([got, d]); const end = got.indexOf("\r\n\r\n"); if (end > 0 && got.length >= end + 4 + +/content-length: (\d+)/.exec(got.toString("latin1"))[1]) over() }
-    s.on("data", more); s.on("close", over); s.write(`${method} ${path} HTTP/1.1\r\nhost: ${at}\r\n${size === undefined ? "" : `content-length: ${size}\r\n`}\r\n`); if (body) s.write(body)
-  })
-  const mark = hash(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).toString("hex")
-  const inside = link ? await ask(`/line/${proof(link, mark)}`) : ""
-  return { ask, mark, inside, end: () => s.destroy() }
-}
-const no = said => /^(HTTP\/1.1 404|closed|$)/.test(said), body = said => said.slice(said.indexOf("\r\n\r\n") + 4)
+const line = link => ring(at, link), sit = (...who) => sits(at, ...who)
 const ids = [annsPost.id, late.id], shelf = ["/", "/who", "/works", "/works?after=x", "/state", "/places", `/work/${release}`, `/by/${keyOf(ben)}.json`, `/f/${release}`, `/have/${release}`, `/pair/${"ab".repeat(32)}`]
 for (const path of shelf) { const l = await line(ben); T(`a member asking for ${path.slice(0, 14)} gets nothing`, l.inside.startsWith("HTTP/1.1 200") && no(await l.ask(path))); l.end() }
 { const l = await line(ben), said = body(await l.ask("/talk"))
@@ -151,18 +112,13 @@ const shelfLink = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Shel
 const eve = (await run("ann", "community-invite", key, "Eve", "--at", at)).link, evil = newKey(), other = newKey()
 { const l = await line(eve), said = JSON.parse(body(await l.ask("/talk"))); l.end()
   T("a fresh link says what it's for and no more", said.name === "Night Garden" && said.proof && !said.messages && !said.decisions, said) }
-const sit = async (link, who, mark) => { const l = await line(link); l.seat = body(await l.ask("/talk", "PUT", seal(who, { kind: "line", by: who.id, line: mark ?? l.mark }))); return l }
 { const old = await line(eve), l = await sit(eve, evil, old.mark); T("a proof from another line doesn't count", /"in":false/.test(l.seat), l.seat); l.end(); old.end() }
 { const l = await sit(eve, evil); T("the first writer with a link gets in", /"in":true/.test(l.seat), l.seat); l.end() }
 { const l = await sit(eve, other); T("the second doesn't", /"in":false/.test(l.seat), l.seat); T("and can't read", body(await l.ask("/talk")) === '{"used":true}' && no(await l.ask(`/talk/${ids[0]}`))); l.end() }
-let number = 0
-/** Something signed, the way it's sent, and its id. */
-const write = (who, more = {}, to = key) => { const it = { by: who.id, to, number: ++number, about: release, name: "E\u202eve", say: "Hi", ...more }; return [sha(JSON.stringify(it)), Buffer.from(`{"series":"Night\u202e Garden","label":"1"}\n${seal(who, { kind: "comment", ...it })}`)] }
-const send = async (l, [id, raw]) => { const said = await l.ask(`/talk/${id}`, "PUT", raw); return said.startsWith("HTTP/1.1 200") ? JSON.parse(body(said)).kept : said.slice(0, 12) }
+const write = (who, more = {}, to = key) => words(who, to, release, more), respond = (comment, action) => answers(evil, key, release, comment, action)
 const l = await sit(eve, evil), good = write(evil)
 T("she can say something", await send(l, good) === true)
 T("sending it again changes nothing", await send(l, good) === true)
-const respond = (comment, action) => { const it = { by: evil.id, to: key, number: ++number, about: release, comment, action }; return [sha(JSON.stringify(it)), Buffer.from(`{}\n${seal(evil, { kind: "response", ...it })}`)] }
 T("a vote counts", await send(l, respond(annsPost.id, "vote")) === true)
 T("a second vote on the same comment isn't kept", await send(l, respond(annsPost.id, "vote")) === false)
 T("nor a vote on nothing", await send(l, respond("ab".repeat(32), "vote")) === false)
@@ -282,4 +238,4 @@ const over = await sync("ben"); T("then every invitation is over", over.state ==
 T("what was said can still be read on both sides", (await comments("ben")).comments.length > 1 && (await comments("ann")).comments.length > 1)
 T("but nothing new is written", /ended/.test((await run("ben", "comment", key, release, "", "Too late")).error) && /ended/.test((await run("ann", "comment", key, release, "Ann", "Too late")).error), [await run("ben", "comment", key, release, "", "Too late"), await run("ann", "comment", key, release, "Ann", "Too late")])
 await ann.off()
-process.exit(bad ? 1 : 0)
+done()

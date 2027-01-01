@@ -115,6 +115,7 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
     let anchor = a.text("release").and_then(Print::read);
     let me = govern::existing(&folder.identity).ok().map(|key| key.public());
     let h = History::read(&folder)?;
+    folder.bring_back(&h.policy)?;
     let review = a.yes("review");
     if review && !govern::existing(&folder.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
         return Err("Only a moderator can review comments".into());
@@ -188,7 +189,13 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         }
         let called = folder.shown(&p.name);
         writeln!(text, "{called} · {} · {votes} votes\n{}\n{id}", p.by, p.say)?;
-        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
+        let sent = !folder.is_waiting(id);
+        let refused = if sent { None } else { folder.refused(id, "") };
+        if let Some((why, _)) = &refused {
+            writeln!(text, "Not sent. {why}")?;
+        }
+        let (refused, later) = refused.map_or((None, false), |(why, _)| (Some(why.to_string()), why.passes()));
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":sent,"refused":refused,"later":later,"series":about["series"],"label":about["label"]}));
     }
     if out.is_empty() {
         text.push_str("No visible comments yet\n");

@@ -10,7 +10,7 @@ use crate::{
 };
 use ferry_core::{Print, http::Caller, name};
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, time::Duration};
+use std::time::Duration;
 
 /// How long somebody waits for a link to answer.
 const LINK: Duration = Duration::from_secs(20);
@@ -38,7 +38,7 @@ pub(crate) const INVITE: Action = Action {
     says: "Make a link that lets one person into a community you started",
     needs: &[
         WHICH,
-        must("name", "Who it's for. Only you see this"),
+        must("name", "Who it's for. Only you see this. For another link that only one member can use, their id"),
         may("at", Kind::Text, "Where they'll reach you, like 100.64.0.7:7077. This computer's address, unless you say"),
     ],
     does: Does::Keys,
@@ -69,7 +69,7 @@ pub(crate) const MEMBERS: Action = Action {
 pub(crate) const REMOVE: Action = Action {
     name: "community-remove",
     says: "End one person's invitation at once and hide what they said",
-    needs: &[WHICH, must("name", "The name you gave them")],
+    needs: &[WHICH, must("name", "The name you gave them, or their id from community-members")],
     does: Does::Keys,
     run: remove,
 };
@@ -132,7 +132,7 @@ fn communities(a: &Asked) -> R<Answer> {
         let Some(community) = key(&row, "community") else { continue };
         let own = row["mine"] == true;
         let n = if own { host::joined(a.home, community)? as u64 } else { row["members"].as_u64().unwrap_or(0) };
-        let waiting = Folder::managed(a.home, community)?.waiting()?;
+        let (waiting, refused) = Folder::managed(a.home, community)?.waiting()?;
         let how = match state(&row) {
             "ended" => "ended",
             "away" => "their Ferry is away",
@@ -141,11 +141,14 @@ fn communities(a: &Asked) -> R<Answer> {
             _ if own => "yours",
             _ => "joined",
         };
-        let left = if waiting > 0 { format!(", {waiting} waiting to be sent") } else { String::new() };
+        let mut left = if waiting > 0 { format!(", {waiting} waiting to be sent") } else { String::new() };
+        if refused > 0 {
+            left.push_str(&format!(", {refused} not kept by their Ferry. `comments` says why"));
+        }
         text.push(format!("{} · {how} · {}{left}\n{community}", word(&row, "name"), many(n, "member")));
         out.push(json!({
             "community": row["community"], "name": row["name"], "about": row["about"], "mine": own, "members": n,
-            "waiting": waiting, "reached": row["reached"], "state": state(&row),
+            "waiting": waiting, "refused": refused, "reached": row["reached"], "state": state(&row),
         }));
     }
     if out.is_empty() {
@@ -161,7 +164,7 @@ fn invite(a: &Asked) -> R<Answer> {
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| "couldn't make a link")?;
     let secret = Print::from_bytes(secret);
-    members::add(a.home, community, &who, Way::from_link(Caller::Member, secret).key())?;
+    let who = members::add(a.home, community, &who, Way::from_link(Caller::Member, secret).key())?;
     let link = format!("{}{at}{}{secret}#{}", invite::SCHEME, call::ASKS, disk::key(a.home)?.public());
     let text = format!(
         "Send this to {who}, and to nobody else:\n  ferry community-join '{link}' NAME FOLDER\n\nThe first person to use \
@@ -230,31 +233,49 @@ fn join(a: &Asked) -> R<Answer> {
 }
 fn list(a: &Asked) -> R<Answer> {
     let (community, row) = mine(a)?;
-    let mut all = members::of(a.home, community)?;
-    // Another link for the same member is still one member.
-    let mut seen = BTreeSet::new();
-    all.retain(|row| row["by"].is_null() || seen.insert((word(row, "name").to_string(), word(row, "by").to_string())));
-    let one = |row: &Value| json!({ "name": row["name"], "joined": row["by"].is_string(), "made": row["made"], "by": row["by"] });
-    let line = |row: &Value| {
-        format!("{}, {}", word(row, "name"), if row["by"].is_string() { "joined" } else { "hasn't used the link yet" })
-    };
-    let mut text: Vec<String> = all.iter().map(line).collect();
-    if all.is_empty() {
+    let all = members::of(a.home, community)?;
+    let mut rows: Vec<(&Value, Vec<&str>)> = vec![];
+    for row in &all {
+        // Another link for the same member is still one member.
+        match rows.iter_mut().find(|(one, _)| members::id(one) == members::id(row)) {
+            Some((one, also)) => also.extend(Some(word(row, "name")).filter(|name| *name != word(one, "name"))),
+            None => rows.push((row, vec![])),
+        }
+    }
+    let joined = |name| members::writers(all.iter().filter(|row| word(row, "name") == name)).len();
+    let (mut out, mut text) = (vec![], vec![]);
+    for (row, also) in &rows {
+        let (id, name, used) = (members::id(row), word(row, "name"), row["by"].is_string());
+        let twice = used && joined(name) > 1;
+        let how = if used { "joined" } else { "hasn't used the link yet" };
+        text.push(format!(
+            "{name}, {how}{}",
+            if twice { format!(". Somebody else has this name too\n  {id}") } else { String::new() }
+        ));
+        out.push(json!({
+            "name": name, "joined": used, "made": row["made"], "by": row["by"], "id": id, "since": row["since"],
+            "twice": twice, "also": also, "for": row["for"],
+        }));
+    }
+    if out.is_empty() {
         text.push(format!("Nobody is invited to {} yet", word(&row, "name")));
     }
-    Ok(Answer::new(json!({ "members": all.iter().map(one).collect::<Vec<_>>() }), text.join("\n")))
+    Ok(Answer::new(json!({ "members": out }), text.join("\n")))
 }
 fn remove(a: &Asked) -> R<Answer> {
     let (community, _) = mine(a)?;
-    let who = name::clean(a.text("name").unwrap_or(""));
     let talk = Folder::managed(a.home, community)?;
     // The way in goes first, so nothing more arrives while the rest is written down.
-    let writers = members::remove(a.home, community, &who, |by| {
+    let gone = members::remove(a.home, community, &name::clean(a.text("name").unwrap_or("")), |who, by| {
         let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
         Ok(talk.ban(by).map_err(but)?)
     })?;
-    let data = json!({ "removed": who, "by": writers.first().map(ToString::to_string) });
-    Ok(Answer::new(data, format!("{who} can't come in any more, and what they said is hidden")))
+    let mut text = format!("{} can't come in any more, and what they said is hidden", gone.name);
+    if gone.unused > 0 {
+        text.push_str(". Another link with that name hasn't been used, and it still works");
+    }
+    let data = json!({ "removed": gone.name, "by": gone.by.map(|by| by.to_string()), "unused": gone.unused });
+    Ok(Answer::new(data, text))
 }
 fn leave(a: &Asked) -> R<Answer> {
     let community = named(a, "community")?;
@@ -299,9 +320,12 @@ fn sync(a: &Asked) -> R<Answer> {
             "ended" => "this has ended".into(),
             _ => "their Ferry is away. What you said is sent once it's back".into(),
         };
-        text.push(format!("{}: {how}", word(&row, "name")));
+        let (_, refused) = Folder::managed(a.home, community)?.waiting()?;
+        let not = if refused > 0 { format!(", {refused} not kept. `comments` says why") } else { String::new() };
+        text.push(format!("{}: {how}{not}", word(&row, "name")));
         out.push(json!({
             "community": community.to_string(), "state": state, "sent": went.sent, "got": went.got,
+            "refused": refused,
         }));
     }
     if out.is_empty() {

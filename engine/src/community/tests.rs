@@ -10,6 +10,8 @@ use ferry_core::{SecretKey, http::Caller, list};
 use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
+mod fair;
+
 struct Home(PathBuf);
 impl Home {
     fn new(name: &str) -> R<Home> {
@@ -64,8 +66,8 @@ fn ending_an_invitation_ends_every_one_that_writer_uses() -> R<()> {
             Ok(())
         })?;
     }
-    assert_eq!(members::end(&home.0, one, "Ben")?, [writer]);
-    assert_eq!(members::end(&home.0, one, "Ben")?, [writer], "doing it again finds the same writer");
+    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer));
+    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer), "doing it again finds the same writer");
     let left: Vec<_> = members::of(&home.0, one)?.iter().map(|row| word(row, "name").to_string()).collect();
     assert_eq!(left, ["Cat"]);
     assert_eq!(live(&home.0)?, 2, "the other community isn't touched");
@@ -104,7 +106,7 @@ fn what_arrives_is_checked_and_its_words_are_cleaned() -> R<()> {
     let talk = Folder::managed(&home.0, here)?;
     talk.store(&message, &raw)?;
     assert_eq!(talk.messages()?.len(), 1);
-    assert!(talk.follow(&[raw]).is_err(), "a comment is never a decision");
+    assert!(talk.follow(&[raw], std::time::Instant::now()).is_err(), "a comment is never a decision");
     assert!(talk.kept()?.hears(writer.public()).is_ok() && !talk.banned(writer.public())?);
     talk.ban(writer.public())?;
     talk.ban(writer.public())?;
@@ -126,11 +128,11 @@ fn somebody_who_was_removed_cannot_stay_through_another_link() -> R<()> {
     members::add(&home.0, community, "Ben's phone", way(2).key())?;
     sits(1, ben)?;
     // They sit down with the other link after the first one ended, and before they're banned.
-    let who = members::remove(&home.0, community, "Ben", |by| {
+    let who = members::remove(&home.0, community, "Ben", |_, by| {
         assert!(by == ben);
         sits(2, ben).map(|_| ())
     })?;
-    assert!(who == [ben] && live(&home.0)? == 0, "every link they hold has ended");
+    assert!(who.by == Some(ben) && live(&home.0)? == 0, "every link they hold has ended");
     // A member can have another link, and it replaces one they never used.
     members::add(&home.0, community, "Eve", way(3).key())?;
     sits(3, eve)?;

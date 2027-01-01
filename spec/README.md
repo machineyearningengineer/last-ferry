@@ -455,8 +455,10 @@ Whoever starts a community keeps its messages, and members swap with that ferry 
 | `PUT /talk` | A `line` list signed by the writer’s key. `{"in": true}`, or `{"in": false, "no": "used"}` or `"removed"`. The first writer to do this is the only one the link is for. Each new line needs it again |
 | `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids, with comments before what answers them. Nothing from a banned writer is listed, except to that writer |
 | `GET /talk/ID` | One message or decision |
-| `PUT /talk/ID` | One comment or response. `{"kept": true}` or `{"kept": false}`. A vote or a retraction is only kept once, and only if its comment is here |
+| `PUT /talk/ID` | One comment or response. `{"kept": true, "no": null}`, or `{"kept": false, "no": WHY}`. A vote or a retraction is only kept once, and only if its comment is here |
 
-Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends, `/talk` says `{"ended": true}`.
+`WHY` is one word. Each ferry has sentences of its own for these, and treats any other word as no reason, so a host can’t put words on your screen. These may pass: `off` is comments off, `paused` is no new people, `full` is the community, `chapter` is the chapter, `share` is what one member gets in a chapter, `most` is what one gets in all, and `removed` is a banned writer. These don’t: `gone` answers something that isn’t here, `twice` is a second vote or retraction, and `wrong` is anything that isn’t their message for this community.
+
+Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends or its writer is banned, `/talk` says `{"ended": true}`. Showing another link on the same line starts again from nothing.
 
 A message travels as one line of JSON, up to 1,024 bytes, and then the signed envelope. That line is `{"series", "label"}`, what the writer’s ferry calls the series and the chapter. **Nobody signs it,** so it’s only ever shown as a hint. Both ends treat what they get as hostile: they check the size before reading, then the signature, the community and the writer, and they work out the ID themselves. Decisions only ever come from whoever keeps the community.

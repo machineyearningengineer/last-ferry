@@ -4,7 +4,7 @@ use super::{is, key, word};
 use crate::{R, answers::now, disk, way::Way};
 use ferry_core::{Print, PublicKey, http::Caller};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{collections::BTreeSet, fs, path::Path};
 
 const FILE: &str = "members.json";
 /// Enough for anybody. Each one is tried whenever somebody comes in.
@@ -73,65 +73,133 @@ pub(super) fn during<T>(home: &Path, way: Print, how: impl FnOnce(&Value) -> R<T
 pub(super) fn with<T>(home: &Path, way: Print, how: impl FnOnce(&mut Value) -> R<T>) -> R<Option<T>> {
     change(home, |all| all.iter_mut().find(|row| print(row) == Some(way) && live(row)).map(how).transpose())
 }
-pub(super) fn add(home: &Path, community: PublicKey, name: &str, way: Print) -> R<()> {
+/// Something to call one member or one unused link by, that stays the same. What's in the list lets somebody in, so it's
+/// never that.
+pub(super) fn id(row: &Value) -> String {
+    whose(row).map_or_else(|| link(row), |by| by.to_string())
+}
+/// Who uses it, or the only one who could.
+fn whose(row: &Value) -> Option<PublicKey> {
+    key(row, "by").or_else(|| key(row, "for"))
+}
+fn link(row: &Value) -> String {
+    Print::of(word(row, "key").as_bytes()).to_string()
+}
+/// Every writer among these, once.
+pub(super) fn writers<'a>(some: impl IntoIterator<Item = &'a Value>) -> BTreeSet<PublicKey> {
+    some.into_iter().filter_map(|row| key(row, "by")).collect()
+}
+fn which(name: &str) -> String {
+    format!("More than one person joined as {name}. Say which one, with the id that community-members shows")
+}
+/// Makes room for one more way in, and says whose it is. With an id it only fits that member. A name can be anybody's,
+/// because whoever took the last link may not have been them.
+pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print) -> R<String> {
     change(home, |all| {
-        let theirs = |row: &Value| is(row, community) && live(row) && word(row, "name") == name;
-        if all.iter().any(|row| theirs(row) && row["by"].is_string()) {
-            // They've joined, so this is a new way in for them. One they never used is no good any more.
-            all.iter_mut().filter(|row| theirs(row) && row["by"].is_null()).for_each(|row| row["ended"] = json!(true));
-        } else if all.iter().any(theirs) {
+        let ours = |row: &Value| is(row, community) && live(row);
+        let (name, only) = match all.iter().find(|row| ours(row) && (id(row) == said || link(row) == said)) {
+            Some(row) => (word(row, "name").to_string(), Some(whose(row))),
+            None => (said.to_string(), None),
+        };
+        let theirs = |row: &Value| ours(row) && word(row, "name") == name;
+        let joined = writers(all.iter().filter(|row| theirs(row))).len();
+        if only.is_none() && joined > 1 {
+            return Err(which(&name).into());
+        }
+        if only == Some(None) || joined == 0 && all.iter().any(theirs) {
             return Err(format!("{name} has a link already. Remove them first, and then you can make another").into());
         }
-        if all.iter().filter(|row| live(row)).count() >= MOST {
+        // They've joined, so this is a new way in for them. One they never used is no good any more.
+        let only = only.flatten();
+        let unused = |row: &Value| theirs(row) && key(row, "by").is_none() && key(row, "for") == only;
+        all.iter_mut().filter(|row| unused(row)).for_each(|row| row["ended"] = json!(true));
+        // However many links somebody has, they're one person, and another one for them takes up no room.
+        let some: Vec<_> = all.iter().filter(|row| live(row)).collect();
+        let names: BTreeSet<_> = some
+            .iter()
+            .filter(|row| row["by"].is_string())
+            .map(|row| (word(row, "community"), word(row, "name")))
+            .collect();
+        let spare = |row: &Value| row["by"].is_null() && names.contains(&(word(row, "community"), word(row, "name")));
+        let people: BTreeSet<_> =
+            some.iter().filter(|row| !spare(row)).map(|row| (word(row, "community"), id(row))).collect();
+        if joined == 0 && people.len() >= MOST {
             return Err(format!("You've invited {MOST} people already. Remove somebody first").into());
         }
         // The oldest that ended are forgotten, so the list can't grow for ever.
-        while all.len() >= 2 * MOST
-            && let Some(old) = all.iter().position(|row| !live(row))
-        {
+        while all.len() >= 2 * MOST {
+            let old =
+                all.iter().position(|row| !live(row)).ok_or("You've made too many links. Remove somebody first")?;
             all.remove(old);
         }
-        let community = community.to_string();
-        all.push(json!({ "community": community, "name": name, "made": now(), "key": way.to_string(), "by": null }));
-        Ok(())
+        all.push(json!({
+            "community": community.to_string(), "name": name, "made": now(), "key": way.to_string(), "by": null,
+            "for": only.map(|by| by.to_string()),
+        }));
+        Ok(name)
     })
 }
-/// Ends somebody's invitation, and every other one they use, and says which writers they were. Somebody whose invitation
-/// ended already is found again, so it can be done twice.
-pub(super) fn end(home: &Path, community: PublicKey, name: &str) -> R<Vec<PublicKey>> {
+/// Somebody who can't come in any more.
+#[derive(Debug)]
+pub(super) struct Gone {
+    pub(super) name: String,
+    pub(super) by: Option<PublicKey>,
+    /// Links with the same name that somebody else could still use.
+    pub(super) unused: usize,
+}
+/// Ends one person's invitation and every other one they use. Somebody whose invitation ended already is found again, so it
+/// can be done twice.
+pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
     change(home, |all| {
-        let called = |row: &&Value| is(row, community) && word(row, "name") == name;
-        let any = all.iter().filter(called).any(live);
-        let some: Vec<_> = all.iter().filter(called).filter(|row| live(row) == any).collect();
+        let ours: Vec<_> = all.iter().filter(|row| is(row, community)).collect();
+        let back = writers(ours.iter().copied().filter(|row| live(row)));
+        let known = ours.iter().any(|row| id(row) == said || link(row) == said);
+        let meant = |row: &&Value| if known { id(row) == said || link(row) == said } else { word(row, "name") == said };
+        // Somebody who was let back in has nothing to do with what ended before.
+        let past = |row: &&Value| !live(row) && key(row, "by").is_none_or(|by| !back.contains(&by));
+        let mut some: Vec<_> = ours.iter().copied().filter(|row| live(row)).filter(meant).collect();
         if some.is_empty() {
-            return Err(format!("Nobody called {name} is in this community").into());
+            some.extend(ours.iter().copied().filter(past).rfind(meant));
         }
-        let who: Vec<_> = some.iter().filter_map(|row| key(row, "by")).collect();
+        let who = writers(some.iter().copied());
+        if who.len() > 1 {
+            return Err(which(said).into());
+        }
+        let found = some.first().ok_or_else(|| format!("Nobody called {said} is in this community"))?;
+        let (name, by) = (word(found, "name").to_string(), who.into_iter().next());
+        let keys: BTreeSet<_> = some.iter().filter_map(|row| print(row)).collect();
         for row in all.iter_mut().filter(|row| is(row, community)) {
-            if word(row, "name") == name || key(row, "by").is_some_and(|by| who.contains(&by)) {
+            if print(row).is_some_and(|key| keys.contains(&key)) || belongs(row, by) {
                 row["ended"] = json!(true);
             }
         }
-        Ok(who)
+        let unused =
+            |row: &&Value| is(row, community) && live(row) && word(row, "name") == name && whose(row).is_none();
+        Ok(Gone { unused: all.iter().filter(unused).count(), name, by })
     })
 }
+/// Whether this is a way in for this writer, used or not.
+fn belongs(row: &Value, by: Option<PublicKey>) -> bool {
+    by.is_some() && whose(row) == by
+}
 /// Ends what somebody uses, hides what they said, and ends it again. Until they're banned, another link they hold lets
-/// them back in.
+/// them back in. Only ever that one writer, because somebody else may have the same name.
 pub(super) fn remove(
     home: &Path,
     community: PublicKey,
-    name: &str,
-    hide: impl Fn(PublicKey) -> R<()>,
-) -> R<Vec<PublicKey>> {
-    let mut who = end(home, community, name)?;
-    who.iter().try_for_each(|by| hide(*by))?;
-    for by in end(home, community, name)? {
-        if !who.contains(&by) {
-            hide(by)?;
-            who.push(by);
-        }
+    said: &str,
+    hide: impl Fn(&str, PublicKey) -> R<()>,
+) -> R<Gone> {
+    let gone = end(home, community, said)?;
+    if let Some(by) = gone.by {
+        hide(&gone.name, by)?;
+        change(home, |all| {
+            let theirs = all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by)));
+            theirs.for_each(|row| row["ended"] = json!(true));
+            Ok(())
+        })?;
     }
-    Ok(who)
+    Ok(gone)
 }
 pub(super) fn end_every(home: &Path, community: PublicKey) -> R<()> {
     change(home, |all| {

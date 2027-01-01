@@ -8,7 +8,7 @@ use crate::{
     R,
     answers::now,
     discussion::{
-        Folder,
+        Folder, Refused,
         managed::{self, ALL, MOST, Message},
     },
     disk,
@@ -37,6 +37,12 @@ const GRACE: Duration = Duration::from_secs(5);
 const OFTEN: Duration = Duration::from_secs(60);
 /// The most decisions there can be, so a host can't fill a disk. Messages have a limit of their own.
 const DECISIONS: usize = 4096;
+/// How many of them are fetched before they're kept.
+const AT_ONCE: usize = 512;
+/// What's been fetched gets this long to be kept, even at the very end.
+const LAST: Duration = Duration::from_secs(2);
+/// How many that weren't kept are tried again in one go.
+const AGAIN: usize = 16;
 
 /// How it went with one community.
 #[derive(Default)]
@@ -122,13 +128,13 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
     // reached, whatever stops us is carried on with next time.
     let mut line = ring(most / 2)?;
     let said = hear(&mut line)?;
-    let sent = send(&talk, line, &|| ring(most / 2), &said, went);
+    let sent = send(&talk, Some(line), &|| ring(most / 2), &said, went);
     let again = || {
         let mut call = ring(most)?;
         hear(&mut call)?;
         Ok(call)
     };
-    let fetched = fetch(&talk, &again, &said, went);
+    let fetched = fetch(&talk, &again, &said, start + most, went);
     match worst([sent, fetched]) {
         Ok(()) => Ok(true),
         Err(e) if e.is::<No>() => Err(e),
@@ -166,17 +172,24 @@ fn ids(said: &Value, of: &str, most: usize) -> Vec<Print> {
     all.filter_map(|id| Print::read(id.as_str()?)).take(most).collect()
 }
 /// What they have and we don't. It's checked as if a stranger sent it, because the host may not be honest.
-fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Went) -> R<()> {
+fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant, went: &mut Went) -> R<()> {
     let here: BTreeSet<_> = talk.decisions()?.into_iter().map(|(id, _)| id).collect();
-    let mut new = vec![];
-    let whole =
-        each(None, ring, ids(said, "decisions", DECISIONS).into_iter().filter(|id| !here.contains(id)), |call, id| {
-            let sent = call.get(Thing::Talk(Some(id)), MOST)?.ok_or("a decision is missing")?;
+    let some: Vec<_> = ids(said, "decisions", DECISIONS).into_iter().filter(|id| !here.contains(id)).collect();
+    let mut decided = Ok(());
+    // A few at a time, so each time gets further however slow they or we are. What came is kept even if the line broke. A
+    // wrong one stops the ones after it, but what people said still comes.
+    for some in some.chunks(AT_ONCE) {
+        let mut new = vec![];
+        let came = each(None, ring, some, |call, id| {
+            let sent = call.get(Thing::Talk(Some(*id)), MOST)?.ok_or("a decision is missing")?;
             new.push(managed::open(&sent).ok_or("a decision is damaged")?.1.to_vec());
             Ok(())
         });
-    // What came is kept even if the line broke. A wrong one stops the ones after it, but what people said still comes.
-    let followed = talk.follow(&new);
+        decided = worst([came, talk.follow(&new, until.max(Instant::now() + LAST))]);
+        if decided.is_err() {
+            break;
+        }
+    }
     let mut kept = talk.kept()?;
     let room = ALL.saturating_sub(kept.all().filter(|(m, _)| kept.counts(m)).count());
     let missing: Vec<_> = ids(said, "messages", ALL).into_iter().filter(|id| !kept.has(*id)).take(room).collect();
@@ -193,26 +206,51 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Wen
         went.got += 1;
         Ok(())
     });
-    worst([whole, followed, all])
+    worst([decided, all])
 }
-/// What we said and they don't have, oldest first, so an answer never comes before what it's about.
-fn send(talk: &Folder, line: Call, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Went) -> R<()> {
+/// What we said and they don't have, oldest first, so an answer never comes before what it's about. What they didn't keep
+/// before goes last, and only now and then, so it never holds up the rest.
+fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Went) -> R<()> {
     let theirs: BTreeSet<_> = ids(said, "messages", usize::MAX).into_iter().collect();
+    let last = said["decisions"].as_array().and_then(|all| all.last()?.as_str()).unwrap_or("none");
     let (me, kept) = (talk.key()?.public(), talk.kept()?);
-    let mut ours = vec![];
-    for (m, path) in kept.all().filter(|(m, _)| m.by == me) {
-        talk.waits(m.id, !theirs.contains(&m.id))?;
-        if !theirs.contains(&m.id) {
-            ours.push((m.number, m.id, path));
+    let mine = || kept.all().filter(|(m, _)| m.by == me);
+    let back: BTreeSet<_> = mine().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect();
+    let (mut ours, mut again) = (vec![], vec![]);
+    for (m, path) in mine() {
+        // Taken back before they ever heard it, so they never hear either.
+        let never = if m.retracts { m.answers.is_some_and(|of| !theirs.contains(&of)) } else { back.contains(&m.id) };
+        let waits = !theirs.contains(&m.id) && !never;
+        talk.waits(m.id, waits)?;
+        match talk.refused(m.id, last).filter(|_| waits) {
+            None if waits => ours.push((m.number, *m, path)),
+            Some((_, true)) => again.push((m.number, *m, path)),
+            _ => {}
         }
     }
-    ours.sort();
-    each(Some(line), ring, ours, |call, (_, id, path)| {
-        // One they turn away never holds up the next.
-        if call.give(Thing::Talk(Some(id)), &Folder::wrapped(path)?)?["kept"] == true {
-            talk.waits(id, false)?;
-            went.sent += 1;
+    ours.sort_by_key(|(number, ..)| *number);
+    again.sort_by_key(|(number, ..)| *number);
+    ours.extend(again.into_iter().take(AGAIN));
+    let mut stop: Option<Refused> = None;
+    each(line, ring, ours, |call, (_, m, path)| {
+        // Somebody may have taken it back since we started.
+        if talk.taken_back(m.id) {
+            return Ok(());
         }
+        // Nothing more is heard for now, so there's no need to ask about each one.
+        if let Some(why) = stop.as_ref().filter(|_| !m.retracts) {
+            return talk.refuse(m.id, why, last);
+        }
+        let answer = call.give(Thing::Talk(Some(m.id)), &Folder::wrapped(path)?)?;
+        if answer["kept"] == true {
+            talk.waits(m.id, false)?;
+            went.sent += 1;
+            return Ok(());
+        }
+        // One they turn away never holds up the next.
+        let why = Refused::read(answer["no"].as_str().unwrap_or(""));
+        talk.refuse(m.id, &why, last)?;
+        stop = Some(why).filter(Refused::stops).or(stop.take());
         Ok(())
     })
 }
