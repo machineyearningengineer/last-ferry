@@ -49,7 +49,6 @@ extension CheckReader {
       for _ in 0..<2000 where !until() { try? await Task.sleep(for: .milliseconds(10)) }
       precondition(until(), "It never came", line: line)
     }
-    func rest() async { try? await Task.sleep(for: .milliseconds(450)) }
     func key(_ stage: Stage, _ text: String, _ flags: NSEvent.ModifierFlags = []) {
       stage.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!)
     }
@@ -65,12 +64,24 @@ extension CheckReader {
       // `part` is where you should be: all of it in sight, and as big as the window lets it be.
       func at(_ page: Int, _ part: CGRect?, _ line: UInt = #line) {
         precondition(on == page, "On page \(on), not \(page)", line: line)
+        precondition((stage.panels.stop?.part ?? Trim.whole) == (part ?? Trim.whole), "At \(String(describing: stage.panels.stop))", line: line)
         let seen = scroll.contentView.bounds
         guard let part else { return precondition(scroll.magnification < 1.01 && seen == scroll.bounds, "All of it, not \(seen)", line: line) }
         let place = CGRect(x: part.minX * 400, y: part.minY * 600, width: part.width * 400, height: part.height * 600)
         precondition(seen.insetBy(dx: -0.5, dy: -0.5).contains(place), "\(seen) cuts \(place)", line: line)
         let full = max(place.width / seen.width, place.height / seen.height)
         precondition(full > 0.9 && full < 0.96, "It fills \(full) of the window", line: line)
+      }
+      // The same, once it has got there.
+      func gets(_ page: Int, _ part: CGRect?, _ line: UInt = #line) async {
+        let room = CGRect(x: 0, y: 0, width: 400, height: 600)
+        let goal = part.map { Near.look(at: CGRect(x: $0.minX * 400, y: $0.minY * 600, width: $0.width * 400, height: $0.height * 600), in: room.size).seen } ?? room
+        await wait(line) {
+          let seen = scroll.contentView.bounds
+          if part == nil { return on == page && seen == goal && scroll.magnification < 1.01 }
+          return on == page && abs(seen.minX - goal.minX) < 0.01 && abs(seen.minY - goal.minY) < 0.01 && abs(seen.width - goal.width) < 0.01
+        }
+        at(page, part, line)
       }
       let (near, far) = rtl ? (right, left) : (left, right), (one, two) = rtl ? (second, first) : (first, second)
       // Before it's been found, and with nothing to find it, a page is as it always was.
@@ -82,30 +93,25 @@ extension CheckReader {
       stage.turn(to: 0, animated: false)
       await wait { (1...3).allSatisfy { stage.pages.panels["\($0)"] != nil } }
       key(stage, "z")
-      await rest()
-      at(1, top)
+      await gets(1, top)
       precondition(said.last!.0 > 100 && said.contains { $0.0 > 100 && $0.1 }, "It says how close once")
       for (press, page, part) in [(" ", 1, near), (" ", 1, far), (" ", 2, nil), (" ", 3, one), (" ", 3, two)] as [(String, Int, CGRect?)] {
         said = []
         key(stage, press)
-        await rest()
-        at(page, part)
+        await gets(page, part)
         precondition(!said.contains { $0.1 }, "It doesn't say so at each panel")
       }
       // Back the same way, and a page you go back to starts at its last one.
       for (page, part) in [(3, one), (2, nil), (1, far), (1, near), (1, top), (1, top)] as [(Int, CGRect?)] {
         key(stage, " ", .shift)
-        await rest()
-        at(page, part)
+        await gets(page, part)
       }
       // The arrows follow the book.
       key(stage, rtl ? "\u{f702}" : "\u{f703}", .function)
-      await rest()
-      at(1, near)
+      await gets(1, near)
       // The sides of the window are still for turning, and the middle for the controls.
       click(stage, rtl ? 10 : 390, 300, 1)
-      await rest()
-      at(1, far)
+      await gets(1, far)
       // Another size of window, still the same panel.
       stage.frame.size = CGSize(width: 400, height: 500)
       stage.layoutSubtreeIfNeeded()
@@ -115,32 +121,26 @@ extension CheckReader {
       at(1, far)
       // Escape puts the page back, and only then leaves the book.
       key(stage, "\u{1B}")
-      await rest()
-      at(1, nil)
+      await gets(1, nil)
       precondition(!stage.panels.on && !stage.unzoom())
       key(stage, " ")
-      await rest()
-      at(2, nil)
+      await gets(2, nil)
       precondition(!stage.panels.on)
       // Twice in the middle of a page it isn't sure about looks closer, as it always did.
       click(stage, 200, 300, 1)
       click(stage, 200, 300, 2)
-      await rest()
-      precondition(!stage.panels.on && abs(scroll.magnification - 2) < 0.01, "\(scroll.magnification)")
+      await wait { abs(scroll.magnification - 2) < 0.01 }
+      precondition(!stage.panels.on)
       key(stage, "z")
-      await rest()
-      at(2, nil)
+      await gets(2, nil)
       // And on one it is sure about, goes to the panel under it. Twice again is the way out.
       stage.turn(to: 0, animated: false)
       click(stage, 210, 420, 1)
       click(stage, 210, 420, 2)
-      await rest()
-      at(1, right)
-      try? await Task.sleep(for: .milliseconds(400))
+      await gets(1, right)
       click(stage, 210, 300, 1)
       click(stage, 210, 300, 2)
-      await rest()
-      at(1, nil)
+      await gets(1, nil)
       precondition(!stage.panels.on)
       // Going to another page keeps it, and starts at that page's first.
       key(stage, "z")
@@ -148,15 +148,13 @@ extension CheckReader {
       at(3, one)
       // Closer still moves the page about, and the next press goes on.
       stage.closer(true)
-      await rest()
+      await wait { abs(scroll.magnification * 100 - CGFloat(stage.told)) < 1 }
       precondition(stage.loose)
       key(stage, " ")
-      await rest()
-      at(3, two)
+      await gets(3, two)
       // Further away is a way out.
       key(stage, "-")
-      await rest()
-      at(3, nil)
+      await gets(3, nil)
       precondition(!stage.panels.on)
     }
 
@@ -171,15 +169,15 @@ extension CheckReader {
       for _ in 0..<2 { key(stage, " ") }
       precondition(stage.panels.stop?.number == 3)
       for _ in 0..<2 { key(stage, " ") }
-      await rest()
-      precondition(on == 3 && stage.panels.stop?.number == 2, "\(turn): page \(on), \(String(describing: stage.panels.stop))")
+      await wait { stage.still && on == 3 }
+      precondition(stage.panels.stop?.number == 2, "\(turn): \(String(describing: stage.panels.stop))")
       // Three more: the whole page, the ending, and the next chapter once.
       beyond = []
       key(stage, " ")
-      await rest()
-      precondition(on == 2 && stage.panels.stop?.number == 0)
+      await wait { stage.still && on == 2 }
+      precondition(stage.panels.stop?.number == 0)
       for _ in 0..<3 { key(stage, " ") }
-      await rest()
+      await wait { !beyond.isEmpty }
       precondition(beyond.count == 1 && beyond[0] == 1, "\(turn): \(beyond)")
     }
 
@@ -189,20 +187,22 @@ extension CheckReader {
       stage.pages.finds = all
       stage.show(look([[1, 2], [3]], rtl: rtl, wide: true), keys: told, taps: true, go: (1, 1))
       stage.layoutSubtreeIfNeeded()
-      await wait { stage.pages.panels["1"] != nil && stage.pages.panels["2"] != nil }
+      await wait { (1...3).allSatisfy { stage.pages.panels["\($0)"] != nil } }
       key(stage, "z")
       var seen: [String] = []
       for _ in 0..<4 {
-        await rest()
-        let stop = stage.panels.stop!, middle = scroll.contentView.bounds.midX
+        let stop = stage.panels.stop!
         seen.append("\(stop.page).\(stop.number)")
         // A whole page is as tall as the window already, so you see both.
-        precondition(stop.number == 0 ? middle == 450 : (middle < 450) == !rtl, "Page \(stop.page) is on the other side")
+        await wait {
+          let middle = scroll.contentView.bounds.midX
+          return stop.number == 0 ? middle == 450 : middle != 450 && (middle < 450) == !rtl
+        }
         key(stage, " ")
       }
       precondition(seen == ["1.1", "1.2", "1.3", "2.0"], "\(seen)")
-      await rest()
-      precondition(on == 3 && stage.panels.stop?.number == 1)
+      await wait { stage.still && on == 3 }
+      precondition(stage.panels.stop?.number == 1)
     }
 
     // Found only after you got there. The page shows at once, and goes to its first panel, or its last if you were going back.
@@ -226,7 +226,7 @@ extension CheckReader {
       precondition(on == 3 && stage.panels.stop?.number == 0, "The page doesn't wait")
       gate.signal()
       await wait { stage.pages.panels["3"] != nil }
-      await rest()
+      await wait { stage.panels.stop?.number != 0 }
       precondition(stage.panels.stop?.number == (back ? 2 : 1), "\(back) \(String(describing: stage.panels.stop))")
     }
     print("Panels are read in order, across pages, and none is skipped")
