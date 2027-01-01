@@ -35,11 +35,14 @@ fn order(by: PublicKey, action: &str) -> Decision {
         off: None,
     }
 }
+fn print(post: &Comment) -> Print {
+    Print::of(&serde_json::to_vec(post).unwrap())
+}
 fn person(by: PublicKey, action: &str, who: PublicKey) -> Decision {
     Decision { target: Some(who.to_string()), ..order(by, action) }
 }
 fn review(by: PublicKey, action: &str, post: &Comment) -> Decision {
-    Decision { author: Some(post.by), target: Some(post.id().unwrap().to_string()), ..order(by, action) }
+    Decision { author: Some(post.by), target: Some(print(post).to_string()), ..order(by, action) }
 }
 fn rules(preset: &str) -> Decision {
     Decision { preset: Some(preset.into()), ..order(key(1), "rules") }
@@ -81,7 +84,7 @@ fn a_ban_hides_even_approved_words_and_a_reviewer_loses_power_when_banned() {
     let (owner, helper, reader) = (key(1), key(2), key(3));
     let mut p = Policy::new(owner);
     let text = post(reader);
-    let id = text.id().unwrap();
+    let id = print(&text);
     p.apply(&person(owner, "grant", helper)).unwrap();
     p.apply(&review(helper, "approve", &text)).unwrap();
     p.apply(&person(helper, "ban", reader)).unwrap();
@@ -99,9 +102,9 @@ fn approval_trusts_the_writer_but_does_not_override_a_blocked_phrase_or_another_
     let (owner, writer) = (key(1), key(2));
     let mut p = Policy::new(owner);
     let first = post(writer);
-    let id = first.id().unwrap();
+    let id = print(&first);
     let later = Comment { number: 2, ..first.clone() };
-    let later_id = later.id().unwrap();
+    let later_id = print(&later);
     assert_eq!(p.visibility(id, &first), Shown);
     let normal = Decision { blocked: Some("Free   gifts\n猫".into()), ..rules("normal") };
     p.apply(&normal).unwrap();
@@ -112,7 +115,7 @@ fn approval_trusts_the_writer_but_does_not_override_a_blocked_phrase_or_another_
     for held in
         [Comment { name: "猫".into(), ..first.clone() }, Comment { say: "Get FREE gifts".into(), ..first.clone() }]
     {
-        assert_eq!(p.visibility(held.id().unwrap(), &held), Waiting);
+        assert_eq!(p.visibility(print(&held), &held), Waiting);
     }
     p.apply(&review(owner, "hide", &first)).unwrap();
     assert_eq!(p.visibility(id, &first), Hidden);
@@ -130,7 +133,7 @@ fn posting_switches_do_not_erase_or_hide_old_words() {
     let (owner, writer) = (key(1), key(2));
     let mut p = Policy::new(owner);
     let text = post(writer);
-    let id = text.id().unwrap();
+    let id = print(&text);
     p.apply(&Decision { pause: Some(1), ..rules("lively") }).unwrap();
     assert!(p.check_post(writer).is_err() && p.check_post(owner).is_ok());
     p.apply(&review(owner, "approve", &text)).unwrap();

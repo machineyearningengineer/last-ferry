@@ -428,13 +428,22 @@ Before publishing a change, add [shared cases](cases.json) for the old reader an
 ## Chapter discussion folders
 
 The [local trial](../docs/communities.md) stores one signed envelope per
-`RELEASE-ID.comment` file. RELEASE is the chapter fingerprint. ID is SHA-256
-of the parsed message written as compact UTF-8 JSON by the generated Rust
-type, with fields in schema order, absent optional fields omitted and no
-`v` or `kind` prefix. The signed body still includes both. Readers check
+`RELEASE-ID.comment` file. RELEASE is the chapter fingerprint. Readers check
 the signature, the group key and the release before using any fields, then
-compute the ID themselves. Changing envelope whitespace cannot give a
-retracted message a second ID.
+compute the ID themselves.
+
+**One rule gives every message its ID.** Take the exact `body` text that was
+signed. It must start with `{"v":1,"kind":"KIND",`. Replace that start with `{`
+and take the SHA-256 of what's left, as UTF-8. Comments, responses and
+decisions all use it. Never write the message out again from the fields you
+understood. A reader that did would lose a field it had never heard of, get a
+different ID, and lose every reply, vote and retraction that names the message.
+[Shared cases](cases.json) give the expected ID as a third value, including for
+messages with an unknown field.
+
+The ID leaves out the envelope, so changing its whitespace or using another
+valid signature cannot give a retracted message a second ID. Write fields in
+the order of the [format](format.json) and leave out the ones you don't use.
 
 A reply names its parent ID and uses the same position. A response names a
 comment ID. Each other writer counts once toward the vote total. Only the

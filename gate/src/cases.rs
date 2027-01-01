@@ -200,7 +200,7 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
         ("decision", json!({"to":by,"number":1,"action":"rules","preset":"normal","pause":0}), "pause", json!(true)),
         (
             "response",
-            json!({"to":by,"number":2,"about":print,"action":"vote","comment":"ef".repeat(32)}),
+            json!({"to":by,"number":2,"about":print,"comment":"ef".repeat(32),"action":"vote"}),
             "comment",
             json!("short"),
         ),
@@ -212,15 +212,31 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
         body.as_object_mut().ok_or("a list is an object")?.extend(fields.as_object().ok_or("expected fields")?.clone());
         let mut bad = body.clone();
         bad[field] = wrong;
-        let accept = sign(&body)?;
+        let mut later = body.clone();
+        later["mood"] = json!("stormy");
+        let accept = [(format!("a signed {kind}"), &body), ("a field from the future is ignored".into(), &later)];
+        let accept = accept.into_iter().map(|(why, body)| {
+            let raw = sign(body)?;
+            // Only these three are ever pointed at by what they say, so only these have an ID.
+            let named = matches!(kind, "comment" | "decision" | "response");
+            Ok(if named { json!([why, raw, id(body)]) } else { json!([why, raw]) })
+        });
+        let accept = accept.collect::<Any<Vec<Value>>>()?;
         body["v"] = json!(2);
         let cases = json!({
-            "accept": [[format!("a signed {kind}"), accept]],
+            "accept": accept,
             "refuse": [[format!("invalid {field}"), sign(&bad)?], ["a later version", sign(&body)?]]
         });
         lists.push(format!("    \"{kind}\": {cases}"));
     }
     Ok(lists)
+}
+
+/// A message's ID, worked out from the spec and not from the core.
+fn id(body: &Value) -> String {
+    let text = body.to_string();
+    let rest = text.splitn(3, ',').nth(2).unwrap_or_default();
+    Sha256::digest(format!("{{{rest}")).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// One person's key: both halves of it, and what stands for the keys before and after. Written again here, from the spec

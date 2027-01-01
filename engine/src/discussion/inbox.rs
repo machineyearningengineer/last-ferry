@@ -60,7 +60,7 @@ fn replies(a: &Asked) -> R<Answer> {
                         || t.removed.contains(id)
                         || history.policy.visibility(*id, p) != super::Visibility::Shown
                         || p.reply.is_none_or(|id| history.policy.visibility(id, parent) != super::Visibility::Shown)
-                        || !p.answers(parent)
+                        || !p.reply.is_some_and(|id| p.answers(id, parent))
                         || (!a.yes("reveal") && !p.visible(through))
                     {
                         continue;
@@ -146,7 +146,7 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
             if t.removed.contains(id) {
                 continue;
             }
-            if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(original))) {
+            if p.reply.is_some_and(|parent| !t.posts.get(&parent).is_some_and(|original| p.answers(parent, original))) {
                 continue;
             }
             let state = match h.policy.visibility(*id, p) {
