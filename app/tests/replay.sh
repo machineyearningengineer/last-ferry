@@ -57,7 +57,7 @@ for file in app.contract screens/servers.contract screens/discussion.contract; d
         label = fn
       }
       # One tap can send two of these, and nothing here is about them.
-      if (fn == "forget") { print; next }
+      if (fn == "forget" || fn == "put") { print; next }
       match($0, /^ +/)
       print substr($0, 1, RLENGTH) "commands = `${commands}/" label "`"
       print

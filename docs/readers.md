@@ -23,6 +23,7 @@ One big comic site kept a public list of what its readers wanted. We read throug
 | [Mihon](https://github.com/mihonapp/mihon) | Working out chapter numbers from messy names, one row for each chapter, counting the missing ones, tapping the sides to turn, a direction for each series, a screen that stays on. Ours may sleep ten minutes after you last did anything, because so may you. Blank edges trimmed off, a page darker than the screen goes, and holding a page to share it | Most of its settings. A setting has to earn its place |
 | Paper books, and Apple’s Books | A page that curls under your finger. Two pages that meet in the middle | |
 | Honbako | The cover lifts off the shelf and opens at your page. You can turn it off. The page you point at comes up with the ones beside it | A strip of every page along the bottom. In a long volume it never shows the whole way |
+| Paper Comic Reader | The window fits the page, and the shelf gets its own back | Changing size as you turn |
 | E-readers | “Back to page 12” after you jump. The page shown while you drag | Percentages and minutes left |
 | Webtoon apps | One long strip, where a tap moves most of a screen | |
 | Comic sites | A short description, other names, chapter names and dates | Public scores, view counts and rows of buttons |

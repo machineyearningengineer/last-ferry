@@ -312,6 +312,16 @@ A wide window can show two things at once: a shelf, a pile, a series, a chapter,
 - It takes a window at least 900 wide, and wider than it’s tall. Anything smaller shows the page alone.
 - On a Mac, a link’s address says what pressing it does, so dragging it and pressing it lead to the same place.
 
+### Just the page
+
+On a Mac, the window you read in is the shape of what you’re reading, and your desktop is in `dusk` around it.
+
+- The window keeps the height you like and takes its width from the layout: one page, two, or a strip. It never changes as a page turns, even for a page that’s drawn across two.
+- It’s 35% dark in a window and 92% when it fills the screen. In a window, a click still reaches whatever is under the dark. It lifts when you go to another app.
+- Filling the screen is ours, so nothing slides away to a space of its own. The Mac’s own full screen still works, and keeps its own size.
+- The shelf gets its size and place back when the book closes, and something beside the page gets the shelf’s window too.
+- The first three books ask if you want it. After that it’s a button, a key and a switch.
+
 ## Movement and focus
 
 Everything of ours moves like a ferry, and each move means one thing. You should be able to tell what happened from how it went, before you read a word.

@@ -46,6 +46,8 @@ component Settings:
     set_breadth: action
     opens: bool
     set_opens: action
+    just: bool
+    set_just: action
   inject:
     look: Look
   view:
@@ -63,6 +65,8 @@ component Settings:
           Choice(says="Around the page", all=[Pick(id="black", says="Dark", icon="icon.dark"), Pick(id="white", says="Light", icon="icon.light")], is=paper, pick=set_paper, id="paper", low=low)
         Slide(says="Dim", n=dim, most=80, moved=set_dim, id="dim")
         column(gap=(low ? 4 : 12)):
+          if mac:
+            Switch(says="Just the page", more="The window fits what you read, and your desktop dims", on=just, flip=set_just, id="just")
           Switch(says=`${mac ? "Click" : "Tap"} the sides to ${strip ? "scroll" : "turn"}`, more=hands(mac, taps, strip), on=taps, flip=set_taps, id="taps")
           if wide && !strip:
             Switch(says="Two pages side by side", more="", on=pair, flip=set_pair, id="pair")

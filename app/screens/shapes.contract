@@ -183,6 +183,8 @@ type Open = {
   lang: string,
   series: string?,
   all: Page[5000],
+  // How wide most of them are for their height.
+  usual: number,
   book: string,
   // For every page, the first one it’s seen with when there are two at a time.
   firsts: number[5000],

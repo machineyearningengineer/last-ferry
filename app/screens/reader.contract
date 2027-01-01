@@ -63,7 +63,7 @@ members App:
   // Pages somebody chose to read as a strip. In a comic that's drawn as one, a gap would cut the picture in two.
   derive loose = strip && it.chosen && it.all.filter(p => p.tall >= p.wide * 2).length * 2 <= total
   // How much of an open screen's width a strip takes.
-  derive share = !facing ? 100 : breadth == "narrow" ? 50 : breadth == "wide" ? 100 : 70
+  derive share = just_hugged || !facing ? 100 : breadth == "narrow" ? 50 : breadth == "wide" ? 100 : 70
   derive rtl = it.way == "rtl"
   derive total = it.all.length
 
@@ -83,16 +83,47 @@ members App:
   state lingered = 0
   mutation lingering as shape bool then putAway
   task put_away when bars && ready && top(nav).name == "read" && !bars_wanted key=`${release} ${on} ${two_here} ${marked} ${starred_here} ${lingered}`:
-    after(4000, askToGo)
+    after(offering ? 9000 : 4000, askToGo)
   action askToGo:
     send lingering = staying()
   action putAway:
     if lingering ?? false:
       lingered = lingered + 1
     elif !bars_wanted && top(nav).name == "read":
+      offerSeen()
       bars = false
   action overBars(yes: bool):
     over_bars = yes
+
+  // Just the page, on a Mac. The window is the shape of what you’re reading for as long as the reader is there, under a sheet
+  // or not. With something beside it, the two share the window you had.
+  state just_page = true persist
+  derive can_hug = mac && pane.isEmpty()
+  derive hugging = can_hug && just_page && top(below).name == "read"
+  // The Mac’s own full screen is the size it is.
+  derive just_hugged = hugging && window.safeAreaTop > 0
+  // How wide that is for its height. It only changes with the layout, never as a page turns. Only a strip can be any width.
+  derive just_shape = !hugging ? 0 : strip ? (breadth == "narrow" ? 0.55 : breadth == "wide" ? 1 : 0.75) : it.usual * (pair ? 2 : 1)
+  resource shelf_fits = hugged(just_shape) as shape bool else empty() when mac && (top(below).name != "read" || ready)
+  mutation widening as shape bool
+  action setJust(yes: bool):
+    just_page = yes
+    offer_kept = true
+  action toggleJust:
+    if can_hug:
+      setJust(!just_page)
+  // The first few books you open ask whether you like it. Saying nothing is fine too, and then it stops asking.
+  state offer_kept = false persist
+  state offers = 0 persist
+  state offer_gone = false
+  derive offering = just_hugged && ready && !offer_kept && !offer_gone && offers < 3
+  action offerSeen:
+    if offering:
+      offers = offers + 1
+      offer_gone = true
+  action keepJust(yes: bool):
+    haptic("selection")
+    setJust(yes)
 
   // The page the pointer is over on the route. Nothing turns until it’s pressed.
   state over_page = 0
@@ -604,6 +635,11 @@ component Bars:
   inject:
     look: Look
     mac: bool
+    can_hug: bool
+    just_page: bool
+    toggle_just: action
+    offering: bool
+    keepJust: action
     berth: number
     menu: string
     openAt: action
@@ -641,6 +677,8 @@ component Bars:
           column(flex=1, pointer-events="none")
           Round(icon=(marked ? "icon.starred" : "icon.star"), says=(marked ? "Take the star off this page" : "Star this page"), press=bookmark, off=false, id="bookmark")
           Round(icon="icon.words", says="How it reads", press=options, off=false, id="options")
+          if can_hug:
+            Round(icon=(just_page ? "icon.widen" : "icon.just"), says=(just_page ? "Use the whole window" : "Just the page"), press=toggle_just, off=false, id="just-page")
           if pullable && !beside_on:
             Round(icon="icon.beside", says="Open something beside it", press=toggle_side, off=false, id="beside-reader")
         if it.asks:
@@ -671,6 +709,12 @@ component Bars:
                   column(position="absolute", left=(p.at == left_page ? -98 : 144), bottom=0, width=90, height=132, overflow="hidden", border-radius=look.cover_corner, opacity=0.6, testId=`peek-${p.at}`):
                     Ahead(p=p, main=false, at=at, show=!absent.includes(p.at))
             row(flex=max(0.001, 1 - along), min-width=0)
+        elif offering && back_to == 0:
+          column(width="100%", max-width="30rem", gap=8, box-sizing="border-box", padding="12px 12px 12px 20px", border-radius=look.card_corner, background-color=look.night, pointer-events="auto", hover=overBars, testId="offer"):
+            row(width="100%", align-items="center", gap=8, flex-wrap="wrap", justify-content="flex-end"):
+              text("Just the page?", class=Strong, color=look.pale, flex=1, min-width=116, role="status")
+              Pill(says="Whole window", label="Read in the whole window", press=keepJust(false), on="over", off=false, id="offer-window")
+              Pill(says="Keep", label="Keep just the page", press=keepJust(true), on="main", off=false, id="offer-keep")
         elif !(it.release ?? "").startsWith("online.") && it.way != "down" && last == total && total > 0 && back_to == 0:
           Pill(says="Discuss this chapter", label="Discuss this chapter", press=discuss, on="over", off=false, id="end-discussion")
         elif back_to > 0:

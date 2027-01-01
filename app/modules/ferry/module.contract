@@ -41,6 +41,11 @@ module:
   async notebookPlace(how: string) -> string
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
+  // Just the page, on a Mac: the window becomes this wide for its height once any book has opened, and your desktop goes quiet
+  // round it. Nought gives the shelf its window back. Says whether the shelf's window has room for two things side by side.
+  async hug(shape: number) -> bool
+  // Fills the screen with what you're reading, or stops.
+  async fill() -> bool
   // Whether the reader's controls should stay for now: somebody's pointing at the top of the window, the keys are on one of
   // them, or VoiceOver or Switch Control is on.
   async lingers() -> bool

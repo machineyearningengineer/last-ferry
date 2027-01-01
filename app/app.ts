@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, folder, lingers, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, lingers, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
 
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -394,7 +394,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
     });
     const {rows,shift,shifted} = await pairs(all,state.pairs ?? "",null);
     return {release, gaps:[], asks:false, id, title:label, label, name:names.join(" · "), maker, lang:"", series:state.series || (listing.title ?? null),
-      all, book:cut(all,rows),firsts:firsts(rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
+      all, usual:mostly(all), book:cut(all,rows),firsts:firsts(rows),shift,shifted,way,chosen:state.way!=="auto",start:state.page,opening,marks:state.marks,
       others:[],before,after,missing:0,elsewhere:null};
   }
   const { series_id, rows, pages, before, after, others, way, way_chosen, marks, shifted, ...it } = await act("pages", { release });
@@ -406,7 +406,7 @@ export async function chapter(release: string, opening: number, linked: boolean)
   // Somebody who finished it is reading it again, so they start from the beginning, or at a page that was fixed since.
   const start = it.done && it.fixed?.length ? it.fixed[0] : it.page === null || (it.done && it.page >= all.length) ? 1 : it.page;
   return {
-    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, book: cut(all, rows), firsts: firsts(rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
+    release: it.release, gaps: it.missing, asks: it.asks, id: series_id, title: it.title, label: it.label, name: it.name, maker: it.maker, lang: tongue(it.lang), series: it.series, all, usual: mostly(all), book: cut(all, rows), firsts: firsts(rows), shift: "", shifted, way, chosen: way_chosen, start, opening, marks,
     others: others.map(edition), before: before && edition(before), after: after && edition(after), missing: after?.missing ?? 0,
     elsewhere: it.elsewhere.at(0) ?? null,
   };
@@ -706,6 +706,18 @@ export async function copyFrom(link: string, via: string): Promise<{ from: strin
 // A Mac's own window buttons, hidden while you read.
 export async function chromeless(yes: boolean): Promise<boolean> {
   return bare({ yes });
+}
+// A Mac's window, in the shape of the page. Nought is the shelf's own.
+export async function hugged(shape: number): Promise<boolean> {
+  return hug({ shape });
+}
+export async function filled(): Promise<boolean> {
+  return fill();
+}
+// How wide most of its pages are for their height. One drawn across two is left out, or a few would stretch the rest.
+function mostly(all: Page[]): number {
+  const each = all.filter((p) => p.wide > 0 && p.tall > p.wide && p.tall < 2 * p.wide).map((p) => p.wide / p.tall).sort((a, b) => a - b);
+  return each.at(Math.floor(each.length / 2)) ?? 2 / 3;
 }
 // Asked as the reader's controls are about to go, so turning VoiceOver on halfway through a chapter counts.
 export async function staying(): Promise<boolean> {

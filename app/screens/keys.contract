@@ -41,6 +41,8 @@ fn every_key() -> Key[] = [
   Key(id="bars", says="Show or hide the controls", on="read strip", keys="Enter", menu=""),
   Key(id="other-side", says="The other side, with two open", on="read strip", keys="Tab", menu=""),
   Key(id="beside", says="Open something beside it, or close it", on="home series there read strip", keys="\\ Meta+\\", menu="view"),
+  Key(id="just", says="Just the page, or the whole window", on="read strip", keys="v", menu=""),
+  Key(id="fill", says="Fill the screen, or stop", on="read strip", keys="f", menu=""),
   Key(id="how", says="How it reads", on="read strip", keys="a", menu=""),
   Key(id="find", says="Search", on="home series there read strip sheet", keys="/ Meta+f", menu="go"),
   Key(id="filter", says="Filter", on="home", keys="f Meta+Shift+f", menu="view"),
@@ -153,6 +155,10 @@ members App:
       twoKey(id)
     elif id == "how":
       menuByKey("how")
+    elif id == "just":
+      toggleJust()
+    elif id == "fill":
+      send widening = filled()
     elif id == "bookmark":
       bookmark()
     elif id == "bars":

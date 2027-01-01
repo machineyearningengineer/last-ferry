@@ -41,6 +41,7 @@ icons
   icon.good = icon(svg "icons/good.svg")
   icon.heart = icon(svg "icons/heart.svg")
   icon.info = icon(svg "icons/info.svg")
+  icon.just = icon(svg "icons/just.svg")
   icon.lamp = icon(svg "icons/lamp.svg")
   icon.less = icon(svg "icons/less.svg")
   icon.light = icon(svg "icons/light.svg")
@@ -81,4 +82,5 @@ icons
   icon.ticks = icon(svg "icons/ticks.svg")
   icon.undo = icon(svg "icons/undo.svg")
   icon.web = icon(svg "icons/web.svg")
+  icon.widen = icon(svg "icons/widen.svg")
   icon.words = icon(svg "icons/words.svg")
