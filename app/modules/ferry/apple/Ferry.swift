@@ -114,6 +114,10 @@ final class FerryModule: ExactModule {
     return await Taken.put(args.cover)
   }
   func hug(context: CallContext, args: LocalFerry_HugArgs) async throws -> Bool { await device.hug(args.shape) }
+  func unveil(context: CallContext, args: LocalFerry_UnveilArgs) async throws -> Bool {
+    await device.unveil(reading: args.reading)
+    return true
+  }
   func fill(context: CallContext, args: LocalFerry_FillArgs) async throws -> Bool {
     device.fill()
     return true

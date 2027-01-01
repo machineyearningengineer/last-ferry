@@ -46,6 +46,8 @@ module:
   // Just the page, on a Mac: the window becomes this wide for its height once any book has opened, and your desktop goes quiet
   // round it. Nought gives the shelf its window back. Says whether the shelf's window has room for two things side by side.
   async hug(shape: number) -> bool
+  // A Mac's window waits out of sight until what you left is in it. Said once it is, and whether that's a page.
+  async unveil(reading: bool) -> bool
   // Fills the screen with what you're reading, or stops.
   async fill() -> bool
   // Whether the reader's controls should stay for now: VoiceOver or Switch Control is on, or, unless you're reading on,

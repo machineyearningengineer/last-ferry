@@ -110,6 +110,7 @@ function unexpected() { throw Error("Unexpected native call in this fixture") }
 export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as lingers, unexpected as notebookPlace,
   unexpected as open, unexpected as save }
 export async function uncarry() { return false }
+export async function unveil() { return false }
 
 async function generate() {
   execFileSync(process.execPath, [fileURLToPath(new URL("./checkpoint.mjs", import.meta.url))], { stdio: "inherit" })

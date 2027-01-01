@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, lingers, notebookPlace, open, pointed, save, uncarry } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
 
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -715,6 +715,10 @@ export async function chromeless(yes: boolean): Promise<boolean> {
 // A Mac's window, in the shape of the page. Nought is the shelf's own.
 export async function hugged(shape: number): Promise<boolean> {
   return hug({ shape });
+}
+// What you left is in the window, so it can open.
+export async function unveiled(reading: boolean): Promise<boolean> {
+  return unveil({ reading });
 }
 export async function filled(): Promise<boolean> {
   return fill();
