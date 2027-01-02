@@ -7897,3 +7897,1036 @@ test "a chapter beside the page is timed while you're on it, and not once it's s
   tap "pane-close"
   clock settle
   expect state timing == ""
+
+test "you report a comment from under it, and are told who hears":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  answer call "careClub" with {"how": "report", "action": "", "still": false, "back": null, "banned": false}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect tree missing "said-report-b"
+  expect tree missing "said-hide-a"
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  expect state heading == "Report a comment"
+  expect text "care-quote" == "Rude words"
+  expect text "care-seen" == "Only whoever started One is told. They see your name and what you write here. Jay doesn’t."
+  expect disabled "care-go"
+  type "care-why" "Unkind"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "waiting", "refused": ""}]}
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "report"
+  expect sent careClub.1 == "k1"
+  expect sent careClub.2 == "a"
+  expect sent careClub.4 == "Unkind"
+  expect sent syncClub.0 == "k1"
+  expect state showing == "discussion"
+  expect tree missing "said-report-a"
+  expect text "said-told-a" == "You reported this. It’s sent when the Ferry that keeps One is open."
+
+test "a report that can’t be written down keeps your words and says so":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  type "care-why" "Unkind"
+  fail call "careClub" as unavailable times 1
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect tree has "care-wrong"
+  expect state club_why.say == "Unkind"
+  expect state club_step == "say"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state showing == "discussion"
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  expect state club_why.say == "Unkind"
+  answer call "careClub" with {"how": "report", "action": "", "still": false, "back": null, "banned": false}
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect state showing == "discussion"
+  expect state club_reasons.length == 0
+
+test "a slow report doesn’t move you once you’ve gone back":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  type "care-why" "Unkind"
+  defer call "careClub"
+  answer call "careClub" with {"how": "report", "action": "", "still": false, "back": null, "banned": false}
+  tap "care-go"
+  expect text "care-go" == "Reporting…"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state showing == "discussion"
+  tap "club-people"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "one"
+  release call "careClub"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "one"
+  expect state showing == "communities"
+  expect sent syncClub.0 == "k1"
+
+test "a slow report that fails waits with your words":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  type "care-why" "Unkind"
+  defer call "careClub"
+  fail call "careClub" as unavailable times 1
+  tap "care-go"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  tap "club-people"
+  clock data
+  clock settle
+  clock data
+  release call "careClub"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "one"
+  expect tree missing "clubs-wrong"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  tap "said-report-a"
+  clock data
+  clock settle
+  clock data
+  expect state club_why.say == "Unkind"
+  expect tree has "care-wrong"
+
+test "whoever started it sees that something waits, and leaves it up or hides it":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with [{"key": "k1", "n": 2}]
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [{"id": "p1", "decision": "d1", "action": "ban", "name": "Bo", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  expect text "club-says-k1" == "Started by you, 2 members, 2 things to look at"
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect text "club-reports" == "2 things to look at"
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect state heading == "To look at"
+  expect text "report-words-a" == "Rude words"
+  expect text "teller-t1" == "Ann reported it: Unkind. You left up 2 of their others"
+  expect text "plea-say-d1" == "They say: Sorry"
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  tap "plea-leave-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "dismiss"
+  expect sent careClub.2 == "p1"
+  expect text "care-told" == "Left as it is."
+  expect tree missing "plea-d1"
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  expect state heading == "Hide a comment"
+  expect state club_why.say == ""
+  expect text "care-seen" == "Jay is told, and everybody in One can read the reason. Don’t repeat the comment in it."
+  answer call "careClub" with {"how": "hide", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "hide"
+  expect sent careClub.3 == "r2"
+  expect sent careClub.4 == ""
+  expect state club_step == "reports"
+  expect tree has "care-none"
+  expect text "care-told" == "Hidden. You can take it back under What was decided."
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "one"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == ""
+
+test "hiding that goes wrong says so, with or without a reason":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  fail call "careClub" as unavailable times 1
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect tree has "care-wrong"
+  expect state club_step == "say"
+  type "care-why" "Spoilers"
+  expect tree missing "care-wrong"
+  fail call "careClub" as unavailable times 1
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect tree has "care-wrong"
+  expect state club_why.say == "Spoilers"
+
+test "hide from the chapter goes back to what’s said":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect text "club-asks" == "1 thing to look at"
+  expect tree missing "said-report-a"
+  tap "said-hide-a"
+  clock data
+  clock settle
+  clock data
+  type "care-why" "Spoilers"
+  answer call "careClub" with {"how": "hide", "action": "", "still": false, "back": null, "banned": false}
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.4 == "Spoilers"
+  expect state showing == "discussion"
+  tap "club-asks"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "reports"
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "say"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "reports"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state showing == "discussion"
+
+test "a slow answer about one community says nothing in another":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}, {"key": "k2", "name": "Two", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  defer call "careClub"
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  tap "report-leave-a"
+  expect text "report-leave-a" == "Leaving it…"
+  tap "step-back"
+  tap "step-back"
+  answer call "careFor" with {"key": "k2", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  tap "club-k2"
+  clock data
+  clock settle
+  clock data
+  release call "careClub"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "club-told-now"
+  expect state club_at == "k2"
+  expect state club_step == "one"
+
+test "one community’s reports are never shown as another’s":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}, {"key": "k2", "name": "Two", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect tree has "club-reports"
+  tap "step-back"
+  answer call "careFor" with {"key": "k2", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  defer call "careFor"
+  tap "club-k2"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "club-reports"
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "log-none"
+  release call "careFor"
+  clock data
+  clock settle
+  clock data
+  expect tree has "log-none"
+
+test "somebody whose comment was hidden reads why, and asks once":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 1, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "Spoilers", "when": 0, "name": "Wren", "say": "Rude words", "covered": false, "page": null, "mine": true, "undone": false, "back_why": "", "appeal": "", "can_appeal": true}], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect text "club-hidden" == "1 comment of yours hidden. See why"
+  tap "club-hidden"
+  clock data
+  clock settle
+  clock data
+  expect text "log-says-d1" == "Your comment was hidden"
+  expect text "log-why-d1" == "Reason: Spoilers"
+  expect tree missing "log-undo-d1"
+  tap "log-appeal-d1"
+  clock data
+  clock settle
+  clock data
+  expect state heading == "Ask again"
+  fail call "careClub" as unavailable times 1
+  type "care-why" "It was chapter one"
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect tree has "care-wrong"
+  expect state club_why.say == "It was chapter one"
+  answer call "careClub" with {"how": "appeal", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "Spoilers", "when": 0, "name": "Wren", "say": "Rude words", "covered": false, "page": null, "mine": true, "undone": false, "back_why": "", "appeal": "waiting", "can_appeal": false}], "sent": []}
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "appeal"
+  expect sent careClub.2 == "d1"
+  expect state club_step == "log"
+  expect text "care-told" == "You’ve asked them to think again."
+  expect text "log-plea-d1" == "You asked them to think again. That’s still waiting to send."
+  expect tree missing "log-appeal-d1"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  expect state showing == "discussion"
+
+test "somebody who was removed is told first, whatever their link does":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "removed", "hidden": 0, "why": "Spam", "ban": "d9", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect tree has "club-removed"
+  expect text "club-removed-why" == "Reason: Spam"
+  expect tree missing "club-say"
+  expect tree missing "said-reply-a"
+  tap "club-appeal"
+  clock data
+  clock settle
+  clock data
+  type "care-why" "That wasn’t me"
+  answer call "careClub" with {"how": "appeal", "action": "", "still": false, "back": null, "banned": false}
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "removed", "hidden": 0, "why": "Spam", "ban": "d9", "appeal": "sent"}]
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.2 == "d9"
+  expect state showing == "discussion"
+  expect text "club-appealed" == "You asked them to think again. They haven’t answered yet."
+  expect tree missing "club-appeal"
+  tap "club-people"
+  clock data
+  clock settle
+  clock data
+  expect text "club-state" == "You were removed"
+  expect text "club-appealed" == "You asked them to think again. They haven’t answered yet."
+
+test "taking back says what it did: one that’s still hidden":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "hide", "still": true, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "undo"
+  expect sent careClub.2 == "d1"
+  expect text "care-told" == "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too."
+  expect text "log-when-d1" == "Taken back since"
+  expect tree missing "log-undo-d1"
+
+test "taking back says what it did: one that shows again":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "hide", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "undo"
+  expect sent careClub.2 == "d1"
+  expect text "care-told" == "Taken back. Everybody can see it again."
+  expect text "log-when-d1" == "Taken back since"
+  expect tree missing "log-undo-d1"
+
+test "taking back says what it did: somebody who’s still out":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "ban", "still": true, "back": false, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "undo"
+  expect sent careClub.2 == "d1"
+  expect text "care-told" == "Taken back, but they’re still out. Something else you decided keeps them out, so take that back too."
+  expect text "log-when-d1" == "Taken back since"
+  expect tree missing "log-undo-d1"
+
+test "taking back says what it did: somebody who needs a new link":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "ban", "still": false, "back": false, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "undo"
+  expect sent careClub.2 == "d1"
+  expect text "care-told" == "Taken back, but the link they had doesn’t work any more. Invite them again."
+  expect text "log-when-d1" == "Taken back since"
+  expect tree missing "log-undo-d1"
+
+test "taking back says what it did: somebody whose link works":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "ban", "still": false, "back": true, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "ban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "undo"
+  expect sent careClub.2 == "d1"
+  expect text "care-told" == "Taken back. They can come in again with the link they had."
+  expect text "log-when-d1" == "Taken back since"
+  expect tree missing "log-undo-d1"
+
+test "a take-back that can’t be done leaves the decision as it was":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  fail call "careClub" as unavailable times 1
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect tree has "care-trouble"
+  expect text "log-undo-d1" == "Take it back"
+
+test "everybody slows down at once, and goes back if it couldn’t be done":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  defer call "careClub"
+  answer call "careClub" with {"how": "pace", "action": "", "still": false, "back": null, "banned": false}
+  tap "club-pace-slow"
+  expect state pace_now == "slow"
+  expect text "club-pace-says" == "Everybody but you waits 5 minutes between comments. What they write meanwhile is sent later."
+  answer call "careFor" with {"key": "k1", "pace": "slow", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  release call "careClub"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "pace"
+  expect sent careClub.2 == "slow"
+  expect state pace_now == "slow"
+  fail call "careClub" as unavailable times 1
+  tap "club-pace-trusted"
+  clock data
+  clock settle
+  clock data
+  expect tree has "clubs-wrong"
+  expect state pace_now == "slow"
+
+test "you trust somebody who’s new, and only once they’ve joined":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "member-trust-Bo"
+  answer call "careClub" with {"how": "trust", "action": "", "still": false, "back": null, "banned": false}
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": true}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  tap "member-trust-Ann"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "trust"
+  expect sent careClub.2 == "b1"
+  expect text "member-is-m1" == "Joined, trusted to comment"
+  expect tree missing "member-trust-Ann"
+
+test "removing somebody asks why, keeps what you were typing, and says who reads it":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  type "club-guest" "Cat"
+  tap "member-remove-Ann"
+  clock data
+  clock settle
+  clock data
+  expect state heading == "Remove somebody"
+  expect text "care-seen" == "Ann is told, and everybody in One can read the reason."
+  answer call "careClub" with {"how": "remove", "action": "", "still": false, "back": null, "banned": false}
+  answer call "clubMembers" with [{"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  tap "care-go"
+  clock data
+  clock settle
+  clock data
+  expect sent careClub.0 == "remove"
+  expect sent careClub.2 == "m1"
+  expect state club_step == "one"
+  expect state club_guest == "Cat"
+  expect text "club-told-now" == "Removed. You can take it back under What was decided."
+  expect tree missing "member-Ann"
+
+test "comments that are off are never said to be open":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "off", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "club-pace"
+  expect text "club-pace-says" == "Comments are off in this community. That was set outside the app, with `ferry rules`, and is changed there too."
+
+test "what was reported that can’t be read can be tried again":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  fail call "careFor" as unavailable times 1
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect tree has "club-care-lost"
+  expect tree missing "club-pace"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  tap "club-care-again"
+  clock data
+  clock settle
+  clock data
+  expect tree has "club-reports"
+
+test "what you reported and what came of it":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "", "say": "", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "dismissed", "refused": ""}]}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  expect text "sent-state-a" == "They’ve left it up"
+  expect text "log-says-d1" == "A comment was hidden"
+  expect tree missing "log-undo-d1"
+  expect tree missing "log-appeal-d1"
+
+test "a long record comes a part at a time":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d0", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d2", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d3", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d4", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d5", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d6", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d7", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d8", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d9", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d10", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d11", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d12", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d13", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d14", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d15", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d16", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d17", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d18", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d19", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d20", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d21", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d22", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d23", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d24", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d25", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d26", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d27", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d28", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d29", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d30", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d31", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d32", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d33", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d34", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d35", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d36", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d37", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d38", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d39", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d40", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d41", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d42", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d43", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d44", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d45", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d46", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d47", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d48", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d49", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d50", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d51", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d52", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d53", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d54", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d55", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d56", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d57", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d58", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d59", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "log-d50"
+  tap "log-more"
+  expect tree has "log-d59"
+  expect tree missing "log-more"
+
+test "a comment past where you've read keeps its words until you ask":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "", "covered": true, "page": 7, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "", "covered": true, "page": 7, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect text "report-words-a-covered" == "About page 7, further than you’ve read"
+  expect tree missing "report-words-a"
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  expect text "care-quote" == "About page 7, further than you’ve read"
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 2}]}], "pleas": [], "log": [], "sent": []}
+  tap "report-words-a-show"
+  clock data
+  clock settle
+  clock data
+  expect state care_open.length == 1
+  expect text "report-words-a" == "Rude words"
+  expect tree missing "report-words-a-covered"
+
+test "taking back a way in says they’re out again":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "unban", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  answer call "careClub" with {"how": "undo", "action": "unban", "still": false, "back": null, "banned": true}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect text "care-told" == "Taken back. They’re out again."
+
+test "a report that missed can be made again":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "refused", "refused": "It was hidden."}]}
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  clock data
+  expect text "said-told-a" == "Your report wasn’t taken. It was hidden."
+  expect tree has "said-report-a"

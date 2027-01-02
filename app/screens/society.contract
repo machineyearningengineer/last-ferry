@@ -356,7 +356,7 @@ component Saying:
             Deed(icon="icon.undo", says=(taking ? "Take it back?" : "Take back"), label=(taking ? "Press again to take it back. Copies people already have may keep the words" : "Take back what you said"), press=take, id=`said-take-${m.id}`)
           elif hosts:
             Deed(icon="icon.off", says="Hide", label=`Hide what ${m.name} said`, press=report(m.id), id=`said-hide-${m.id}`)
-          elif told == none:
+          elif match told { case some(s) => s.state == "refused", case none => true }:
             Deed(icon="icon.flag", says="Report", label=`Report what ${m.name} said`, press=report(m.id), id=`said-report-${m.id}`)
 
 // What a community says about one chapter, with somewhere to say something always at the bottom.
