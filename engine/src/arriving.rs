@@ -129,7 +129,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
         unreadable(&mut text, &done)?;
         return result(&done, text);
     }
-    copier.carry_selected(&mut done, &|n| exact.is_none_or(|t| t.release == n.release))?;
+    copier.carry_selected(&mut done, &|n| exact.is_none_or(|t| t.release == n.release), false)?;
     let mut text = format!(
         "Copied {} from {}. {} fetched, {} already here",
         many(done.copied as u64, "work"),
@@ -162,7 +162,9 @@ pub(crate) fn resume(a: &Asked) -> R<Answer> {
         return Ok(Answer::new(copied(&done, left()?), text));
     }
     let copier = Copier { shelf: &shelf, home: a.home, keep: keep_free(a), say: a.say };
-    copier.carry_on(&mut done)?;
+    // Whoever opened one chapter isn't kept waiting for what comes by itself.
+    let asked = |n: &Note| a.text("id").is_none() || !n.came_by_itself(&shelf.root);
+    copier.carry_selected(&mut done, &asked, false)?;
     let (kept, mut text) = (keeping::carry_on(&copier, &|| {})?, many(done.copied as u64, "work"));
     write!(text, " finished. {} fetched, {} already here", size(done.fetched), size(done.reused))?;
     if kept > 0 {

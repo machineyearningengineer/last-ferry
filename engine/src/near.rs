@@ -105,7 +105,7 @@ fn among(shelf: &Shelf, ours: &Ours, said: &str, places: &[SocketAddrV4]) -> R<O
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{
         disk,
@@ -132,9 +132,9 @@ mod tests {
         assert!(out.is_empty(), "not at home");
     }
     /// A ferry on this computer that's up, and where.
-    fn up(name: &str, secret: &[u8]) -> (Home, SocketAddrV4, String) {
+    pub(crate) fn up(name: &str, secret: &[u8], works: &[&str]) -> (Home, SocketAddrV4, String) {
         let home = Home::new(name);
-        home.put("One", 1);
+        works.iter().zip(1..).for_each(|(work, n)| home.put(work, n));
         home.ask("look", serde_json::json!({})).unwrap();
         let (at, folder) = (home.0.join("home"), home.0.join("comics").canonicalize().unwrap());
         ours::join(&at, secret).unwrap();
@@ -149,8 +149,8 @@ mod tests {
     #[test]
     fn only_the_device_that_proves_it_is_yours_is_found() {
         let secret = [7; 32];
-        let (_desk, right, key) = up("near-desk", &secret);
-        let (_other, wrong, _) = up("near-other", &[8; 32]);
+        let (_desk, right, key) = up("near-desk", &secret, &["One"]);
+        let (_other, wrong, _) = up("near-other", &[8; 32], &["One"]);
         let phone = Home::new("near-phone");
         let (at, folder) = (phone.0.join("home"), phone.0.join("comics").canonicalize().unwrap());
         let (ours, shelf) = (ours::join(&at, &secret).unwrap(), Shelf::open(&at, &folder).unwrap());

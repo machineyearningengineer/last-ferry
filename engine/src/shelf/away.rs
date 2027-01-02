@@ -56,7 +56,8 @@ impl Shelf {
     /// because that forgets what you deleted.
     pub(crate) fn all_were_here(&self) -> R<()> {
         if self.own("came all")?.is_none() {
-            self.db.run(&format!("{HAD} where away = 0 and same is not null"), [self.folder()])?;
+            // `id > 0` is all of them, and says that reading each row is meant.
+            self.db.run(&format!("{HAD} where id > 0 and away = 0 and same is not null"), [self.folder()])?;
             self.set("came all", "1")?;
         }
         Ok(())

@@ -99,6 +99,8 @@ pub struct Request {
     pub from: u64,
     /// They want to know about it, not have it.
     pub only_head: bool,
+    /// They say nobody is waiting for it. That can only get them less, never more.
+    pub idle: bool,
     /// They'll ask for something else afterwards.
     pub stay: bool,
     /// The website whose page is asking, if one is. A browser says so, and the page can't change it.
@@ -138,6 +140,7 @@ cases! {
         TooMuch => "It went on too long.",
         NotHere => "We don't have it.",
         Busy => "Every place is taken.",
+        Later => "Nobody is waiting for it there, and sending it costs something here.",
     }
 }
 impl Refusal {
@@ -150,6 +153,7 @@ impl Refusal {
             Refusal::TooMuch => ("431 Too Much", "connection: close\r\n"),
             Refusal::NotHere => ("404 Not Here", ""),
             Refusal::Busy => ("503 Busy", "retry-after: 1\r\nconnection: close\r\n"),
+            Refusal::Later => ("503 Later", "ferry-later: 1\r\nconnection: close\r\n"),
         };
         // The same words as a good reply has, so a website can't learn from which one it was.
         format!("HTTP/1.1 {code}\r\ncontent-length: 0\r\n{ALOOF}{end}\r\n")
@@ -208,6 +212,7 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
         after: after.into(),
         from: from.unwrap_or(0),
         only_head: method == "HEAD",
+        idle: field(head, "ferry-idle") == Some("1"),
         stay: version == "HTTP/1.1" && !close,
         site: site.map(Into::into),
     })
@@ -251,6 +256,13 @@ pub fn ask(thing: Thing, host: &str, from: u64) -> String {
     let part = if from > 0 { format!("range: bytes={from}-\r\n") } else { String::new() };
     format!("GET {} HTTP/1.1\r\nhost: {host}\r\n{part}\r\n", thing.path())
 }
+/// The same, for something nobody is waiting for. Another ferry of yours may say no while sending costs something. One that
+/// doesn't know these words sends it.
+pub fn ask_idly(thing: Thing, host: &str, from: u64) -> String {
+    let mut words = ask(thing, host, from);
+    words.insert_str(words.len().saturating_sub(2), "ferry-idle: 1\r\n");
+    words
+}
 /// The words to give another ferry of yours what's new, before the `size` bytes of it.
 pub fn give(thing: Thing, host: &str, size: u64) -> String {
     format!("PUT {} HTTP/1.1\r\nhost: {host}\r\ncontent-length: {size}\r\n\r\n", thing.path())
@@ -261,6 +273,7 @@ cases! {
     pub enum Heard {
         Here(u64, u64) => "Where they start, and how many are coming.",
         Full => "It has too many guests, or it's paused. Ask again soon.",
+        Later => "It has it, and sends it once that costs nothing. We said nobody is waiting.",
         Missing => "It doesn't have that.",
     }
 }
@@ -272,6 +285,7 @@ pub fn answer(head: &[u8], from: u64, most: u64) -> Sure<Heard> {
         Some("200") => 0,
         Some("206") if field(head, "content-range").is_some_and(|r| r.starts_with(&format!("bytes {from}-"))) => from,
         Some("206") => return Err(Fault::Damaged),
+        Some("503") if field(head, "ferry-later") == Some("1") => return Ok(Heard::Later),
         Some("503") => return Ok(Heard::Full),
         _ => return Ok(Heard::Missing),
     };

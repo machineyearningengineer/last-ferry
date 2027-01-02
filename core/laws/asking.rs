@@ -261,3 +261,25 @@ fn only_our_private_history_replies_advertise_compact_pushes() {
     let (head, _) = http::reply(&request, thing, "application/octet-stream", 12, &[]);
     assert!(!http::compact_push(head.as_bytes()));
 }
+
+#[test]
+fn saying_nobody_is_waiting_only_ever_gets_you_less() {
+    let print = Print::of(b"page");
+    let read = |words: &str| http::request(words.as_bytes(), None, false).unwrap();
+    for from in [0, 7] {
+        let (plain, idle) =
+            (http::ask(Thing::File(print), "here", from), http::ask_idly(Thing::File(print), "here", from));
+        let (plain, idle) = (read(&plain.replace("here", "localhost")), read(&idle.replace("here", "localhost")));
+        assert!(!plain.idle && idle.idle, "a ferry that says nothing is asking for somebody");
+        assert_eq!(http::Request { idle: false, ..idle.clone() }, plain, "nothing else about it changes");
+        for caller in [Caller::Stranger, Caller::Pairing, Caller::Member, Caller::Guest, Caller::Mine, Caller::Owner] {
+            assert_eq!(idle.may(caller), plain.may(caller));
+            assert_eq!(idle.sees_all(caller), plain.sees_all(caller));
+        }
+    }
+    // It isn't busy and it isn't missing, and an older ferry, which only knows the number, takes it for busy.
+    let later = Refusal::Later.reply();
+    assert!(later.starts_with("HTTP/1.1 503 "));
+    assert_eq!(http::answer(later.as_bytes(), 0, 100), Ok(Heard::Later));
+    assert_eq!(http::answer(Refusal::Busy.reply().as_bytes(), 0, 100), Ok(Heard::Full));
+}

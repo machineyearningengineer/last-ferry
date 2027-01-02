@@ -5,7 +5,7 @@
 //! Pausing is only a file called `held`. It's your choice on your own disk, so no other ferry is told.
 use crate::{
     R, about,
-    answers::{hex, unhex},
+    answers::hex,
     copy::link,
     disk,
     part::Part,
@@ -25,10 +25,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod opened;
+pub(crate) use opened::{opened, opens, rest, unknown, wake};
+
 /// Hidden, so nothing that reads the folder sees half a chapter.
 const PLACE: &str = ".ferry-coming";
 const HELD: &str = "held";
 const ASLEEP: &str = "asleep";
+/// Nobody asked for it here. It came from another device of yours, and this is that one's key.
+const ITSELF: &str = "itself";
 const LIST: &str = "list.json";
 const READING: &str = "reading";
 /// Why it isn't moving, until somebody tries again.
@@ -87,6 +92,34 @@ impl Note {
     }
     pub(crate) fn held(&self, root: &Path) -> bool {
         self.holds(root).iter().any(|at| at.exists()) || self.waits_for_wifi(root)
+    }
+    /// Only this one, by you.
+    pub(crate) fn paused(&self, root: &Path) -> bool {
+        self.dir(root).join(HELD).exists()
+    }
+    /// Whether to stop fetching it: it's paused, or nobody wants more than its list since we looked.
+    pub(crate) fn stopped(&self, root: &Path) -> bool {
+        self.held(root) || self.dir(root).join(ASLEEP).exists()
+    }
+    /// It wasn't asked for here, and comes because all of that device's chapters do.
+    pub(crate) fn by_itself(&self, root: &Path, key: &str) -> R<()> {
+        Ok(fs::write(self.dir(root).join(ITSELF), key)?)
+    }
+    pub(crate) fn came_by_itself(&self, root: &Path) -> bool {
+        self.dir(root).join(ITSELF).exists()
+    }
+    /// The device it comes from by itself, unless somebody is reading it or paused it.
+    pub(crate) fn only_from(&self, root: &Path) -> Option<String> {
+        let key = fs::read_to_string(self.dir(root).join(ITSELF)).ok()?;
+        (self.reading(root).is_none() && !self.paused(root)).then_some(key)
+    }
+    /// Nobody here is waiting for it.
+    pub(crate) fn idle(&self, root: &Path) -> bool {
+        self.came_by_itself(root) && self.reading(root).is_none()
+    }
+    /// You want it now, whatever it costs.
+    pub(crate) fn asked_for(&self, root: &Path) -> R<()> {
+        gone(fs::remove_file(self.dir(root).join(ITSELF)))
     }
     pub(crate) fn holds(&self, root: &Path) -> [PathBuf; 2] {
         [self.dir(root).join(HELD), place(root).join(HELD)]
@@ -192,10 +225,12 @@ pub(crate) fn open(at: &Path) -> R<Opened> {
     })
 }
 
-/// Everything that's coming: what you're reading, then the rest in the order it was asked for.
+/// Everything that's coming: what you're reading, what you opened, then the rest in the order it was asked for.
 pub(crate) fn all(shelf: &Shelf) -> R<Vec<Note>> {
     let mut notes: Vec<Note> = shelf.coming()?.iter().filter_map(|p| Note::open(&shelf.root, *p)).collect();
-    notes.sort_by_key(|n| (n.reading(&shelf.root).is_none(), n.turn, n.release.to_string()));
+    let opened: HashMap<Print, usize> = opened(&shelf.root).into_iter().enumerate().map(|(n, p)| (p, n)).collect();
+    let first = |n: &Note| opened.get(&n.release).copied().unwrap_or(usize::MAX);
+    notes.sort_by_cached_key(|n| (n.reading(&shelf.root).is_none(), first(n), n.turn, n.release.to_string()));
     Ok(notes)
 }
 /// Which of these are really on this disk: waiting here, or already in a chapter you have.
@@ -278,6 +313,7 @@ pub(crate) fn toss(root: &Path, dir: &Path) -> R<()> {
 pub(crate) fn tidy(shelf: &Shelf) -> R<()> {
     if all(shelf)?.is_empty() {
         let _ = fs::remove_file(place(&shelf.root).join(HELD));
+        opened::tidy(&shelf.root);
         let _ = fs::remove_dir(place(&shelf.root).join("pages"));
         let _ = fs::remove_dir(place(&shelf.root));
     }
@@ -307,44 +343,11 @@ pub(crate) fn hold(shelf: &Shelf, group: Option<&str>, off: bool) -> R<usize> {
             fs::write(at, "")?;
         }
     }
+    if let Some(id) = group.filter(|_| off) {
+        opened::chosen(shelf, id)?;
+    }
     Ok(notes.iter().filter(mine).count())
 }
-/// One chapter and `ahead` more after it, or a whole series, as far as they're asleep.
-fn asleep(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<Vec<Note>> {
-    let mut some = vec![];
-    if let Some(mut work) = Print::read(id).map(|p| shelf.work_of(&p)).transpose()?.flatten() {
-        some.extend(work.release);
-        for _ in 0..ahead.unwrap_or(0).min(20) {
-            let Some((next, _)) = shelf.beside(&work)?.1 else { break };
-            some.extend(next.release);
-            work = next;
-        }
-    } else if let Some(series) = unhex(id).map(|at| shelf.series_at(&at)).transpose()?.flatten() {
-        some = shelf.asleep_in(&series)?;
-    }
-    Ok(some.iter().filter_map(|p| Note::open(&shelf.root, *p)).filter(|n| n.asleep).collect())
-}
-pub(crate) fn opens(n: &Note, root: &Path) -> bool {
-    n.list(root).is_ok_and(|(_, list)| list.files.iter().all(|p| p.kind.picture().is_some()))
-}
-/// How many chapters `wake` would fetch that hold files nobody here can open.
-pub(crate) fn unknown(shelf: &Shelf, id: &str) -> R<usize> {
-    Ok(asleep(shelf, id, None)?.iter().filter(|n| !opens(n, &shelf.root)).count())
-}
-/// Wakes one chapter and `ahead` more after it, or a whole series. Says how many were asleep. With `ahead`, somebody only
-/// opened it to read. That isn't a yes to files nobody here can open, so a chapter with one of those sleeps on.
-pub(crate) fn wake(shelf: &Shelf, id: &str, ahead: Option<u64>) -> R<usize> {
-    let mut notes = asleep(shelf, id, ahead)?;
-    notes.retain(|n| ahead.is_none() || opens(n, &shelf.root));
-    for n in &notes {
-        n.wake(shelf)?;
-        if n.release.to_string() == id && n.reading(&shelf.root).is_none() {
-            n.read_to(&shelf.root, 0)?; // somebody has it open, so it comes before anything else
-        }
-    }
-    Ok(notes.len())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

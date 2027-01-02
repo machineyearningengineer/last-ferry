@@ -21,11 +21,11 @@ await all(); await until(() => came() >= 3)
   T("one you open still comes", !two && has("pad", "Long/Chapter 20") && came() === then + 1, `${came()} of ${MANY}`) }
 { const before = came(); await all(); await until(() => came() > before)
   const last = await find("pad", "Long/Chapter 24"), then = came(), one = await find("pad", "Long/Chapter 22"); await ferry("pad", "resume", "--id", last.release, "--later")
-  const first = await until(() => has("pad", "Long/Chapter 24")) && came(); T("one you open comes next, though everything else was already on its way", first <= then + 3, `${then} here when it was opened, ${first} when it came, of ${MANY}`)
+  const first = await until(() => has("pad", "Long/Chapter 24")) && came(); T("one you open comes next, though everything else was already on its way", then < MANY - 4 && first && first <= then + 3, `${then} here when it was opened, ${first} when it came, of ${MANY}`)
   const from = came()
   const opened = ferry("pad", "resume", "--id", one.release, "--ahead", "1").then(() => came())
   const here = await until(() => has("pad", "Long/Chapter 22")) && came(), both = await until(() => has("pad", "Long/Chapter 23")) && came(), back = await opened
-  T("one you open doesn't wait for everything else, and nor does the next", here <= from + 4 && both <= from + 6, `${from} here when it was opened, ${here} when it came, ${both} with the next, of ${MANY}`)
+  T("one you open doesn't wait for everything else, and nor does the next", from < MANY - 7 && here && both && here <= from + 4 && both <= from + 6, `${from} here when it was opened, ${here} when it came, ${both} with the next, of ${MANY}`)
   T("and whoever asked isn't kept waiting for the rest", back < MANY, `${back} of ${MANY}`)
   T("turning it on again brings the rest", await until(() => came() === MANY, 60000), `${came()} of ${MANY}`) }
 line.close(); exit()

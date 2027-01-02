@@ -6,7 +6,7 @@ use crate::{
 };
 use ferry_core::{
     Fault, Print, PublicKey, format,
-    http::{self, Heard, Thing},
+    http::{self, Caller, Heard, Thing},
     list::List,
 };
 use std::{
@@ -68,6 +68,8 @@ pub(crate) enum Stop {
     Missing,
     /// They answered, and have too many guests just now.
     Full,
+    /// They have it, and nobody here is waiting for it, so they'd rather not pay to send it now.
+    Later,
     /// The connection went quiet, even though another line to them may still be working.
     Quiet,
     /// We couldn't save it.
@@ -80,6 +82,9 @@ impl fmt::Display for Stop {
             Stop::Slow => "somebody else is quicker",
             Stop::Missing => "it doesn't have that",
             Stop::Full => "it may be busy, or it isn't a ferry",
+            Stop::Later => {
+                "That device is on a connection that costs something. This comes once it isn’t, or if you open it"
+            }
             Stop::Quiet => "it stopped answering",
             Stop::Disk(why) => why,
         })
@@ -134,6 +139,8 @@ pub(crate) struct Line {
     asked: VecDeque<Print>,
     /// After a silent batch, ask one at a time for the rest of this copy or listing.
     serial: bool,
+    /// Nobody is waiting for what's asked now, so one of your devices may say "later".
+    pub(crate) idle: bool,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
     pub(crate) dial_failed: bool,
@@ -146,6 +153,7 @@ impl Line {
             on: None,
             asked: VecDeque::new(),
             serial: false,
+            idle: false,
             picked_up: true,
             dial_failed: false,
             compact_push: false,
@@ -249,7 +257,10 @@ impl Line {
         if long {
             s.get_mut().give(PIECE);
         }
-        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
+        // Only your own devices are told, because nobody else would do anything with it.
+        let mine = self.to.way.as_ref().is_some_and(|way| way.caller == Caller::Mine);
+        let words = if self.idle && mine { http::ask_idly } else { http::ask };
+        s.get_mut().write_all(words(thing, &self.to.host, from).as_bytes())?;
         self.hear(s, from, most, to, long)
     }
     fn hear(&mut self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
@@ -276,6 +287,7 @@ impl Line {
         let (start, size) = match http::answer(&head, from, most)? {
             Heard::Here(start, size) => (start, size),
             Heard::Full => return Err(Stop::Full.into()),
+            Heard::Later => return Err(Stop::Later.into()),
             Heard::Missing => return Err(Stop::Missing.into()),
         };
         self.compact_push = self.to.way.is_some() && !self.to.plain && http::compact_push(&head);

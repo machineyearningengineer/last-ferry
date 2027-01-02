@@ -108,7 +108,8 @@ impl Copier<'_> {
             return Ok(());
         }
         let waiting = coming::all(self.shelf)?;
-        if waiting.iter().any(|n| n.release == release) {
+        if let Some(note) = waiting.iter().find(|n| n.release == release) {
+            note.asked_for(&self.shelf.root)?;
             done.coming = 1;
             return Ok(());
         }

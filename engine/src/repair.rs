@@ -63,7 +63,7 @@ pub(crate) fn repair(
 ) -> R<Mended> {
     let given = from.map(link).transpose()?;
     let by = given.as_ref().map(|place| place.by);
-    let mut people = People::new(known::askable(home, given)?);
+    let mut people = People::new(known::askable(home, given)?, matches!(care, Care::LoseNothing));
     let mut out = Mended::default();
     let hurts = shelf.hurts()?;
     let turn = turn(home, &shelf.root)?;

@@ -5,7 +5,7 @@ use crate::{
     coming::{self, Note},
     copy::{Copier, Done, link, room},
     devices, known,
-    line::Line,
+    line::{Line, Stop},
     page,
     part::Part,
     shelf::{Found, Stamp, same},
@@ -194,6 +194,8 @@ impl Copier<'_> {
                 series.insert(id);
             }
         }
+        let mut later = false;
+        line.idle = true; // it's only something to look at, so it waits while sending costs something
         for id in series {
             let Some(work) = self.shelf.first_in(id)? else { continue };
             let work = self.shelf.latest(work)?;
@@ -211,7 +213,12 @@ impl Copier<'_> {
             };
             let mut part = Part::open(&self.shelf.root, &note, &first.print)?;
             // A cover is optional. Keep its release for a retry, never a path or an address.
-            if !note.held(&self.shelf.root) && page::one(line, &first, &mut part).is_ok() {
+            let came = !later && !note.held(&self.shelf.root) && {
+                let came = page::one(line, &first, &mut part);
+                later = came.as_ref().is_err_and(|e| matches!(e.downcast_ref(), Some(Stop::Later)));
+                came.is_ok()
+            };
+            if came {
                 part.finish(None)?;
             } else {
                 mark.push('\n');
