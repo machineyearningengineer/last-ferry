@@ -3,6 +3,8 @@ mod govern;
 mod inbox;
 mod kept;
 pub(crate) mod managed;
+mod say;
+pub(crate) mod tidy;
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -18,6 +20,7 @@ use govern::History;
 pub(crate) use govern::{GROUP_ACTION, MODERATE, RULES};
 pub(crate) use inbox::REPLIES;
 pub(crate) use kept::Refused;
+pub(crate) use say::COMMENT;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -50,22 +53,6 @@ pub(crate) const COMMENTS: Action = Action {
     ],
     does: Does::Keys,
     run: inbox::comments,
-};
-pub(crate) const COMMENT: Action = Action {
-    name: "comment",
-    says: "Sign a comment in the chosen discussion folder. Anyone with access can read it",
-    needs: &[
-        GROUP,
-        DIR,
-        RELEASE,
-        required("name", "Choose a name up to 40 characters. Empty is the name you joined with"),
-        required("say", "One to 2,000 characters of plain text"),
-        may("page", Kind::Number, "Keep covered until this page"),
-        may("place", Kind::Text, r#"A position instead of a page, such as {"file":1,"seconds":45}"#),
-        may("reply", Kind::Text, "Answer a comment by its id, at the same place"),
-    ],
-    does: Does::Keys,
-    run: comment,
 };
 pub(crate) const RESPOND: Action = Action {
     name: "respond",
@@ -250,67 +237,11 @@ impl Thread {
         disk::secret(&counter, number.to_string().as_bytes())?;
         before(id)?;
         disk::secret(&self.dir.join(format!("{}-{id}.comment", self.release)), &raw)?;
-        Ok(Answer::new(json!({"id":id,"by":key.public()}), format!("Signed {id}")))
+        Ok(signed(id, key.public()))
     }
 }
-fn comment(a: &Asked) -> R<Answer> {
-    let (t, h, f) = Thread::open(a)?;
-    let called = f.row.as_ref().and_then(|row| row["as"].as_str()).unwrap_or_default();
-    let called = a.text("name").filter(|name| !name.is_empty()).unwrap_or(called);
-    let reply = a.text("reply").map(|s| Print::read(s).ok_or("Use an id from comments")).transpose()?;
-    let parent = reply.as_ref().map(|id| t.post(id)).transpose()?;
-    let page = a.number("page").or_else(|| parent.and_then(|p| p.page));
-    let place = a
-        .text("place")
-        .map(ferry_core::Place::read)
-        .map(|p| p.ok_or("Use a valid place"))
-        .transpose()?
-        .or_else(|| parent.and_then(|p| p.place.clone()));
-    if let Some(at) = &place {
-        if page.is_some() {
-            return Err("Give either a page or a place".into());
-        }
-        if let Some(raw) = a.shelf()?.release(&t.release)? {
-            let signed = list::open_claimed::<ferry_core::format::Release>(&raw)?;
-            at.target(&signed.files).ok_or("There’s no such place in this release")?;
-        }
-    }
-    if let Some(n) = page
-        && let Some(w) = a.shelf()?.work_of(&t.release)?
-        && n > w.pages
-    {
-        return Err("There's no such page".into());
-    }
-    t.write(
-        &h,
-        &f,
-        false,
-        |id| f.beside(a, t.release, id, None),
-        |by, number| {
-            h.policy.check_post(by)?;
-            if let (Some(id), Some(p)) = (reply, parent)
-                && h.policy.visibility(id, p) != Visibility::Shown
-            {
-                return Err("That comment is not visible".into());
-            }
-            let post = Comment {
-                by,
-                number,
-                to: t.group,
-                about: t.release,
-                reply,
-                page,
-                place,
-                pass: None,
-                name: called.into(),
-                say: a.text("say").unwrap_or_default().into(),
-            };
-            if parent.is_some_and(|p| !post.answers(p)) {
-                return Err("A reply stays at the same place".into());
-            }
-            Ok(post)
-        },
-    )
+fn signed(id: Print, by: PublicKey) -> Answer {
+    Answer::new(json!({ "id": id, "by": by }), format!("Signed {id}"))
 }
 fn respond(a: &Asked) -> R<Answer> {
     let (t, h, f) = Thread::open(a)?;

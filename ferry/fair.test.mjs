@@ -58,6 +58,19 @@ T("the id removes only the thief", went.removed === "Pat" && went.by === thief.i
   T("a reviewer still sees it", (await comments("ann", "--review")).some(c => c.id === said[0] && c.state === "hidden"))
   await moderate("unban", ivy.id); const now = await comments("ann"); T("and it comes back with them", now.some(c => c.id === said[0]) && there(), now) }
 
+// Another link, asked for while the last one is being used.
+{ const link = name => run("ann", "community-invite", key, name, "--at", at, "--again"), dee = newKey(), old = await link("Dee"), now = await link(old.id)
+  T("asking again ends the link nobody used", now.name === "Dee" && now.id !== old.id && (await members()).filter(m => m.name === "Dee").map(m => m.id).join() === now.id, [old, now])
+  const l = await sit(now.link, dee), said = write(dee); await send(l, said); const more = await link(now.id), still = await tell(l, write(dee)); l.end()
+  T("whoever joined meanwhile stays, and has another way in", more.id === dee.id && still.kept === true && (await comments("ann")).some(c => c.id === said[0] && c.name === "Eve"), [more, still]) }
+
+// What the app sends: no name, and one text for each draft.
+{ const plain = (await run("ann", "communities")).communities.find(c => c.community === key), say = (...more) => run("ann", "comment", key, release, "", "Only once", ...more)
+  const all = await Promise.all([1, 2, 3].map(() => say("--once", "none Only once"))), again = await say("--once", "none Only once"), same = (await comments("ann")).filter(c => c.say === "Only once")
+  T("a slow send pressed twice is said once", same.length === 1 && [...all, again].every(a => a.id === same[0].id), [all, again])
+  T("a host who never chose a name has one", plain.as === "Night Garden" && same[0]?.name === plain.as, plain)
+  T("nothing hidden goes in", /nobody can see/.test((await run("ann", "comment", key, release, "", "H\u200bi")).error)) }
+
 // Comments the host doesn't keep.
 await run("ben", "community-join", await invited("Ben"), "Ben")
 await run("ann", "rules", key, "--preset", "lively", "--off")

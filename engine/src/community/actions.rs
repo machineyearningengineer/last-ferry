@@ -1,5 +1,7 @@
 //! What a person can ask for. None of it is offered to an agent: each one gives somebody a way in, or is somebody's words.
-use super::{MOST, call, change, every, find, here, host, key, members, mine, named, rows, swap, word};
+use super::{
+    MOST, SHORT, call, change, every, find, here, host, key, members, mine, named, rows, short, swap, typed, word,
+};
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -8,7 +10,7 @@ use crate::{
     disk, invite,
     way::Way,
 };
-use ferry_core::{Print, http::Caller, name};
+use ferry_core::{Print, http::Caller};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -22,7 +24,11 @@ const WHICH: Need = must("community", "Its key from communities, or its name if 
 pub(crate) const COMMUNITY: Action = Action {
     name: "community",
     says: "Start a community on this computer. Only people you invite can find it",
-    needs: &[must("name", "What to call it"), may("about", Kind::Text, "The series it's about")],
+    needs: &[
+        must("name", "What to call it"),
+        may("about", Kind::Text, "The series it's about"),
+        may("as", Kind::Text, "The name others see beside what you say. What it's called, unless you say"),
+    ],
     does: Does::Keys,
     run: community,
 };
@@ -40,6 +46,7 @@ pub(crate) const INVITE: Action = Action {
         WHICH,
         must("name", "Who it's for. Only you see this. For another link that only one member can use, their id"),
         may("at", Kind::Text, "Where they'll reach you, like 100.64.0.7:7077. This computer's address, unless you say"),
+        may("again", Kind::Yes, "End a link that nobody has used, and make another. Whoever has joined stays"),
     ],
     does: Does::Keys,
     run: invite,
@@ -96,11 +103,10 @@ pub(crate) const SYNC: Action = Action {
 };
 
 fn community(a: &Asked) -> R<Answer> {
-    let clean = |of| a.text(of).and_then(super::called);
-    let (called, about) = (clean("name").ok_or("Give it a name")?, clean("about"));
+    let (called, about, who) = (typed(a, "name")?.ok_or("Give it a name")?, typed(a, "about")?, short(a, "as")?);
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;
-    let community = change(&home, |all| {
+    let (community, speaks) = change(&home, |all| {
         // Two with one name would look the same to you, so a second press never makes a second one.
         if all.iter().any(|row| row["mine"] == true && row["ended"] != true && word(row, "name") == called) {
             return Err(format!("You have a community called {called} already. Choose another name").into());
@@ -109,14 +115,17 @@ fn community(a: &Asked) -> R<Answer> {
             return Err(format!("You're in {MOST} communities already. Leave one first").into());
         }
         let key = Folder::start(&home)?.to_string();
-        all.push(json!({ "community": key, "name": called, "about": about, "mine": true }));
-        Ok(key)
+        let row = json!({ "community": key, "name": called, "about": about, "mine": true, "as": who });
+        let speaks = super::speaks(&row);
+        all.push(row);
+        Ok((key, speaks))
     })?;
     let text = format!(
-        "{called} is ready. It's kept on this computer, and only people you invite can find it.\n  \
+        "{called} is ready. It's kept on this computer, and only people you invite can find it. Others see \
+         you as {speaks}.\n  \
          ferry community-invite '{called}' NAME FOLDER\n\n{community}"
     );
-    Ok(Answer::new(json!({ "community": community, "name": called, "about": about }), text))
+    Ok(Answer::new(json!({ "community": community, "name": called, "about": about, "as": speaks }), text))
 }
 fn state(row: &Value) -> &str {
     match word(row, "state") {
@@ -147,8 +156,9 @@ fn communities(a: &Asked) -> R<Answer> {
         }
         text.push(format!("{} · {how} · {}{left}\n{community}", word(&row, "name"), many(n, "member")));
         out.push(json!({
-            "community": row["community"], "name": row["name"], "about": row["about"], "mine": own, "members": n,
-            "waiting": waiting, "refused": refused, "reached": row["reached"], "state": state(&row),
+            "community": row["community"], "name": row["name"], "about": row["about"],
+            "as": super::speaks(&row), "mine": own, "members": n, "waiting": waiting, "refused": refused,
+            "reached": row["reached"], "state": state(&row),
         }));
     }
     if out.is_empty() {
@@ -159,19 +169,20 @@ fn communities(a: &Asked) -> R<Answer> {
 fn invite(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
     let (community, row) = mine(a)?;
-    let who = a.text("name").and_then(super::called).ok_or("Say who it's for")?;
+    let who = typed(a, "name")?.ok_or("Say who it's for")?;
     let at = invite::reach(a)?;
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| "couldn't make a link")?;
     let secret = Print::from_bytes(secret);
-    let who = members::add(a.home, community, &who, Way::from_link(Caller::Member, secret).key())?;
+    let way = Way::from_link(Caller::Member, secret).key();
+    let (who, id) = members::add(a.home, community, &who, way, a.yes("again"))?;
     let link = format!("{}{at}{}{secret}#{}", invite::SCHEME, call::ASKS, disk::key(a.home)?.public());
     let text = format!(
         "Send this to {who}, and to nobody else:\n  ferry community-join '{link}' NAME FOLDER\n\nThe first person to use \
          it joins {}, while you're sharing. They can't see your shelf. It isn't shown again.",
         word(&row, "name")
     );
-    Ok(Answer::new(json!({ "name": who, "link": link }), text))
+    Ok(Answer::new(json!({ "name": who, "id": id, "link": link }), text))
 }
 fn said(community: &str, called: &Value, about: &Value) -> Value {
     json!({ "community": community, "name": called, "about": about })
@@ -196,8 +207,7 @@ fn look(a: &Asked) -> R<Answer> {
 }
 fn join(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
-    let who = a.text("name").and_then(super::called).filter(|who| who.chars().count() <= 40);
-    let who = who.ok_or("Choose a name up to 40 characters")?;
+    let who = short(a, "name")?.ok_or(SHORT)?;
     let to = call::link(a.text("link").unwrap_or(""))?;
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;
@@ -266,10 +276,15 @@ fn remove(a: &Asked) -> R<Answer> {
     let (community, _) = mine(a)?;
     let talk = Folder::managed(a.home, community)?;
     // The way in goes first, so nothing more arrives while the rest is written down.
-    let gone = members::remove(a.home, community, &name::clean(a.text("name").unwrap_or("")), |who, by| {
-        let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
-        Ok(talk.ban(by).map_err(but)?)
-    })?;
+    let gone = members::remove(
+        a.home,
+        community,
+        &super::called(a.text("name").unwrap_or("")).unwrap_or_default(),
+        |who, by| {
+            let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
+            Ok(talk.ban(by).map_err(but)?)
+        },
+    )?;
     let mut text = format!("{} can't come in any more, and what they said is hidden", gone.name);
     if gone.unused > 0 {
         text.push_str(". Another link with that name hasn't been used, and it still works");

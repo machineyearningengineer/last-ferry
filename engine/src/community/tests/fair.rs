@@ -16,7 +16,7 @@ fn a_name_only_ever_removes_one_person() -> R<()> {
     let here = home.community("One")?;
     let keys = [7, 8].map(|n| SecretKey::from_bytes([[n; 32]; 2]).public());
     let joins = |name: &str, n: u8, by: PublicKey| -> R<String> {
-        let called = members::add(&home.0, here, name, way(n).key())?;
+        let (called, _) = members::add(&home.0, here, name, way(n).key(), false)?;
         members::with(&home.0, way(n).key(), |row| {
             row["by"] = json!(by.to_string());
             Ok(())
@@ -55,14 +55,17 @@ fn more_links_for_one_member_take_up_no_room() -> R<()> {
             json!({ "community": here.to_string(), "name": format!("M{n}"), "key": key, "by": by(n) })
         }));
     })?;
-    members::add(&home.0, here, "M1", way(1).key())?;
+    members::add(&home.0, here, "M1", way(1).key(), false)?;
     members::with(&home.0, way(1).key(), |row| {
         row["by"] = json!(by(1));
         Ok(())
     })?;
-    members::add(&home.0, here, "The last one", way(2).key())?;
-    assert!(members::add(&home.0, here, "One too many", way(3).key()).is_err());
-    assert!(members::add(&home.0, here, "M2", way(4).key()).is_ok(), "somebody who's in can always have another");
+    members::add(&home.0, here, "The last one", way(2).key(), false)?;
+    assert!(members::add(&home.0, here, "One too many", way(3).key(), false).is_err());
+    assert!(
+        members::add(&home.0, here, "M2", way(4).key(), false).is_ok(),
+        "somebody who's in can always have another"
+    );
     Ok(())
 }
 #[test]

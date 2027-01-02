@@ -93,12 +93,17 @@ fn which(name: &str) -> String {
     format!("More than one person joined as {name}. Say which one, with the id that community-members shows")
 }
 /// Makes room for one more way in, and says whose it is. With an id it only fits that member. A name can be anybody's,
-/// because whoever took the last link may not have been them.
-pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print) -> R<String> {
+/// because whoever took the last link may not have been them. `again` ends a link nobody has used and makes another. It never
+/// touches one that somebody has, so it's safe if they joined a moment ago. Answers their name and their id.
+pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print, again: bool) -> R<(String, String)> {
     change(home, |all| {
         let ours = |row: &Value| is(row, community) && live(row);
         let (name, only) = match all.iter().find(|row| ours(row) && (id(row) == said || link(row) == said)) {
             Some(row) => (word(row, "name").to_string(), Some(whose(row))),
+            // An id that isn't here any more is never a name.
+            None if Print::read(said).is_some() || PublicKey::read(said).is_some() => {
+                return Err("That link or that person isn't in this community any more".into());
+            }
             None => (said.to_string(), None),
         };
         let theirs = |row: &Value| ours(row) && word(row, "name") == name;
@@ -106,10 +111,13 @@ pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print) -> 
         if only.is_none() && joined > 1 {
             return Err(which(&name).into());
         }
-        if only == Some(None) || joined == 0 && all.iter().any(theirs) {
-            return Err(format!("{name} has a link already. Remove them first, and then you can make another").into());
+        if !again && (only == Some(None) || joined == 0 && all.iter().any(theirs)) {
+            return Err(format!(
+                "{name} has a link already that nobody has used. Ask for it again to end that one and make another"
+            )
+            .into());
         }
-        // They've joined, so this is a new way in for them. One they never used is no good any more.
+        // One that was never used is no good any more.
         let only = only.flatten();
         let unused = |row: &Value| theirs(row) && key(row, "by").is_none() && key(row, "for") == only;
         all.iter_mut().filter(|row| unused(row)).for_each(|row| row["ended"] = json!(true));
@@ -132,11 +140,13 @@ pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print) -> 
                 all.iter().position(|row| !live(row)).ok_or("You've made too many links. Remove somebody first")?;
             all.remove(old);
         }
-        all.push(json!({
+        let row = json!({
             "community": community.to_string(), "name": name, "made": now(), "key": way.to_string(), "by": null,
             "for": only.map(|by| by.to_string()),
-        }));
-        Ok(name)
+        });
+        let id = id(&row);
+        all.push(row);
+        Ok((name, id))
     })
 }
 /// Somebody who can't come in any more.

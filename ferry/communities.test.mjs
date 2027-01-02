@@ -137,7 +137,7 @@ T("nor noise", await send(l, ["cd".repeat(32), Buffer.from("noise")]) === false)
 T("none of it was kept", count() === before && !readdirSync(talk).some(n => n.includes("abab") || n.includes("cdcd")))
 { const big = await sit(eve, evil), said = await big.ask(`/talk/${"ab".repeat(32)}`, "PUT", undefined, 60_000)
   T("something too big is refused before it's read", no(said), said.slice(0, 40)); T("and that line is over", /^(closed)?$/.test(await big.ask("/talk"))); big.end() }
-T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "E ve" && c.series === "Night Garden" && !c.mine })())
+T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "Eve" && c.series === "Night Garden" && !c.mine })())
 
 { const chapter = sha("another chapter"), kept = []
   for (let n = 0; n < 257; n++) kept.push(await send(l, write(evil, { about: chapter })))

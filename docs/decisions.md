@@ -77,6 +77,7 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Communities start invite-only | One person lets in people they know, so there’s no spam, no strangers’ words to check and no list of communities to run. Opening one up needs reports and a queue first |
 | A link to a community is for one writer, the first to use it | A link that leaks later is no use to anybody, and removing somebody ends exactly one way in |
 | A name in a community is only what the host typed. Each member has an id too | Whoever uses a link first gets its name, even if they stole it. Going by name could remove the wrong person |
+| Nothing hidden goes into a name or a comment, and old ones are cleaned when they’re shown | Somebody could look exactly like somebody else, or turn a line round. What was signed never changes, so old comments still count and keep their ids. Joiners stay where emoji, Persian and Indic words need them |
 | A comment the host won’t keep says why, in our own words | Trying for ever while saying all is well hides it. The host sends one word and not a sentence, because a host is a stranger’s computer too |
 | Talk came before payment | People need a reason to gather before they’d pay, and a mistake with a comment costs nobody money |
 | Communities start with Lively and choose their own moderation filters | First comments appear immediately unless the community changes its rules. Planned controls let communities choose, order, remove and replace filters, including their own text scanner. See [community rules](communities.md). |

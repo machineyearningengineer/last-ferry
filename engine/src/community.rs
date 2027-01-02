@@ -5,12 +5,12 @@ mod call;
 mod host;
 mod members;
 mod swap;
-use crate::{R, action::Asked, disk};
+use crate::{R, action::Asked, discussion::tidy, disk};
 pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, MEMBERS, REMOVE, SYNC};
 use ferry_core::{Print, PublicKey, name};
 pub(crate) use host::{Seat, answer};
 pub(crate) use members::{end_all, hosting, ways};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 pub(crate) use swap::keep;
 
@@ -27,7 +27,35 @@ fn word<'a>(row: &'a Value, of: &str) -> &'a str {
 }
 /// A name somebody typed or sent, made safe to show. A blank one is no name.
 pub(crate) fn called(said: &str) -> Option<String> {
-    (!said.trim().is_empty()).then(|| name::clean(said))
+    let said = tidy::name(said);
+    (!said.is_empty()).then(|| name::clean(&said))
+}
+/// A name somebody types here, if there's nothing hidden in it.
+fn typed(a: &Asked, need: &str) -> R<Option<String>> {
+    Ok(a.text(need).map(tidy::typed).transpose()?.and_then(called))
+}
+const SHORT: &str = "Choose a name up to 40 characters";
+/// One that others see beside what somebody says.
+fn short(a: &Asked, need: &str) -> R<Option<String>> {
+    let name = typed(a, need)?;
+    if name.as_ref().is_some_and(|name| name.chars().count() > 40) { Err(SHORT.into()) } else { Ok(name) }
+}
+/// The name others see beside what you say. Until a host chooses one, it's what the community is called.
+pub(crate) fn speaks(row: &Value) -> String {
+    let name = if nameless(row) { word(row, "name") } else { word(row, "as") };
+    tidy::name(&name.chars().take(40).collect::<String>())
+}
+/// Whether a host hasn't chosen that name yet.
+pub(crate) fn nameless(row: &Value) -> bool {
+    row["mine"] == true && word(row, "as").is_empty()
+}
+/// The first name a host comments with is theirs from then on.
+pub(crate) fn name_host(home: &Path, community: PublicKey, name: &str) -> R<()> {
+    set(home, community, |row| {
+        if let Some(name) = called(name).filter(|_| nameless(row)) {
+            row["as"] = json!(name);
+        }
+    })
 }
 /// The ones you're in.
 fn rows(home: &Path) -> R<Vec<Value>> {
