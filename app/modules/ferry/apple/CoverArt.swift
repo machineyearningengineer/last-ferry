@@ -29,14 +29,17 @@ private final class Art: ExactNativeView {
   let print = CALayer()
   var placed: () -> Void = {}
   /// How many dots of a cover it takes to fill it.
-  var most: Int {
+  private var dots: CGFloat {
     #if os(macOS)
       let scale = window?.backingScaleFactor ?? 2
     #else
       let scale = traitCollection.displayScale
     #endif
-    return bounds.height < 1 ? 0 : max(bounds.width, bounds.height) * scale <= 400 ? 400 : 800
+    return bounds.height < 1 ? 0 : max(bounds.width, bounds.height) * scale
   }
+  var most: Int { dots == 0 ? 0 : dots <= 400 ? 400 : 800 }
+  /// The same for one in its own colours, which can be a page as wide as the window.
+  var whole: Int { dots == 0 ? 0 : [400, 800, 1600, 3200].first { CGFloat($0) >= dots } ?? 6400 }
   override init(frame: CGRect) {
     super.init(frame: frame)
     (print.contentsGravity, print.masksToBounds, print.minificationFilter) = (.resizeAspectFill, true, .trilinear)
@@ -65,8 +68,8 @@ private final class Art: ExactNativeView {
   #endif
 }
 
-/// A cover in the theme's two colours. In its own colours it's an ordinary picture, unless that didn't load. An ordinary one
-/// can't come from a file over 16 MB, and a good scan is bigger.
+/// A cover in the theme's two colours. In its own colours it's for a file that's too big for an ordinary picture. A good
+/// scan can be.
 final class CoverArt: LocalFerry_CoverArt {
   private let art = Art()
   private var cover = "", drawn = "", own = false, tint: CoverTint?, most = 0, load: Task<Void, Never>?, lost: LostMark?
@@ -89,22 +92,22 @@ final class CoverArt: LocalFerry_CoverArt {
   }
   /// Its colours and its size may only be known after the cover is, so this is asked again when they change.
   private func show() {
-    let (new, size, now) = (cover, art.most, own ? nil : CoverTint.now)
+    let (new, size, now) = (cover, own ? art.whole : art.most, own ? nil : CoverTint.now)
     guard own || now != nil, size > 0, new != drawn || size > most || now != tint || (art.print.contents == nil && load == nil) else { return }
     load?.cancel()
     // A bigger one of the same cover can take its place when it's ready.
-    let same = new == drawn && now == tint, ready = Prints.shared.now(new, most: size, tint: now)?.image
+    let same = new == drawn && now == tint, ready = Prints.shared.now(new, most: size, tint: now, big: own)?.image
     (drawn, tint, most, load) = (new, now, size, nil)
     if ready != nil || !same { draw(ready) }
     guard ready == nil, new != "" else { return }
-    load = Task { [weak self] in
-      var ready = await Prints.shared.get(new, most: size, tint: now), pause = 1
+    load = Task { [weak self, own] in
+      var ready = await Prints.shared.get(new, most: size, tint: now, big: own), pause = 1
       // Asked for again for as long as it's on the screen, less and less often.
       while ready == nil, !Task.isCancelled, self != nil {
-        if !same, self?.own == false { self?.lose() }
+        if !same, !own { self?.lose() }
         pause = min(30, pause * 2)
         try? await Task.sleep(for: .seconds(pause))
-        if !Task.isCancelled, self != nil { ready = await Prints.shared.get(new, most: size, tint: now) }
+        if !Task.isCancelled, self != nil { ready = await Prints.shared.get(new, most: size, tint: now, big: own) }
       }
       guard !Task.isCancelled, let self else { return }
       self.load = nil
@@ -125,7 +128,7 @@ final class CoverArt: LocalFerry_CoverArt {
     CATransaction.setDisableActions(true)
     art.print.contents = image
     CATransaction.commit()
-    if own, image != nil { try? emitDrew("") }
+    if own, image != nil { try? emitDrew(drawn) }
   }
   override func destroy() {
     watch.stop()

@@ -93,13 +93,13 @@ module:
     prop dark: string
     prop light: string
   // A cover in those two colours, or in its `own`. `round` is how round its corners are, and `whole` shows all of it instead of
-  // filling its place. In its own it stands in for a picture that didn't load, draws nothing until it has it, and then says so.
+  // filling its place. In its own it stands in for a picture whose file is too big for `image`, and says which it drew. For any other it draws nothing.
   view cover-art:
     prop cover: string
     prop round: string
     prop whole: bool
     prop own: bool
-    event drew(nothing: string)
+    event drew(cover: string)
   // Put it in a box that gets smaller as you watch, and a Mac won't cut the box short on the way.
   view clip-hold:
     // It changes size by itself. Under your hand there's nothing to wait for.

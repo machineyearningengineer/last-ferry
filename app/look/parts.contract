@@ -132,10 +132,10 @@ component Picture:
   state came_on = 0
   state here = false
   state lost = false
-  // An ordinary picture can't come from a file over 16 MB, and it doesn't say that's why. So Ferry tries each one that's lost
-  // itself. This is the one it could draw.
+  // An ordinary picture can't come from a file over 16 MB, and it doesn't say that's why. So Ferry looks at each one that's
+  // lost itself, and draws it if that's the reason. This is the one it drew.
   state drawn = ""
-  derive ours = src.startsWith("http") && !src.includes("/f/online/") && (lost || drawn == src)
+  derive ours = src.startsWith("http") && !src.includes("/f/online/") && (drawn == src || (lost && !pictures_held))
   // A new address each time, because a phone won't ask for one that failed until it has waited. One that's here keeps its own.
   derive turn = here ? came_on : lost ? picture_turn : picture_since
   derive empty_here = src == "" || (drawn != src && !here && (lost || pictures_held))
@@ -147,8 +147,8 @@ component Picture:
     here = false
     lost = true
     pictureLost()
-  action drew(nothing: string):
-    drawn = src
+  action drew(cover: string):
+    drawn = cover
   view:
     column(width="100%", aspect-ratio=(wide / tall), position="relative", border-radius=corner, background-color=(empty_here ? "transparent" : behind)):
       if src != "" && drawn != src:

@@ -42,22 +42,40 @@ private nonisolated final class Post: NSObject, URLSessionDataDelegate, URLSessi
   private static let big: Int64 = 8 << 20
   // Only its own task calls it, one call at a time.
   private var held: Data? = Data(), code: Int?, done: CheckedContinuation<(Data, Int)?, Never>?
+  // Whoever asked can stop at any time, and it changes to another task when it goes to a file.
+  private let lock = NSLock()
+  private var now: URLSessionTask?, stopped = false
 
   static func get(_ request: URLRequest) async -> (Data, Int)? {
-    let post = Post(), task = URLSession.shared.dataTask(with: request)
-    task.delegate = post
+    let post = Post()
     return await withTaskCancellationHandler {
       await withCheckedContinuation {
         post.done = $0
-        task.resume()
+        post.run(URLSession.shared.dataTask(with: request))
       }
-    } onCancel: { task.cancel() }
+    } onCancel: { post.stop() }
+  }
+  private func run(_ task: URLSessionTask) {
+    task.delegate = self
+    let stopped = lock.withLock {
+      now = task
+      return self.stopped
+    }
+    if stopped { task.cancel() }
+    task.resume()
+  }
+  private func stop() {
+    let task = lock.withLock {
+      stopped = true
+      return now
+    }
+    task?.cancel()
   }
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
     code = (response as? HTTPURLResponse)?.statusCode
     completionHandler(response.expectedContentLength > Self.big ? .becomeDownload : .allow)
   }
-  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didBecome downloadTask: URLSessionDownloadTask) { downloadTask.delegate = self }
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didBecome downloadTask: URLSessionDownloadTask) { run(downloadTask) }
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { held?.append(data) }
   // The file is removed as soon as this returns, and what's been mapped can still be read.
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) { held = try? Data(contentsOf: location, options: .alwaysMapped) }
