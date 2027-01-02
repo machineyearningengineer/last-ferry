@@ -326,6 +326,8 @@ members App:
     steady = false
     gone = 0
     run = Run(up=[], on=[], down=[], from="")
+    hopped = ""
+    hopping = false
     starts = starts + 1
     skipped = false
     sliding = false
@@ -528,7 +530,10 @@ members App:
       // The list keeps your place when a page above the screen changes. When you're at the end of that page, keep the next one still.
       if was > 0 && was != across / size.ratio && gone + screen.height > was:
         still_at = still_at + across / size.ratio - was
-        scrollIntoView("strip", `${release} ${top_page}`, offset=(gone + across / size.ratio - was))
+        if hopping:
+          scrollIntoView("strip", hopped, offset=1, behavior="smooth")
+        else:
+          scrollIntoView("strip", `${release} ${top_page}`, offset=(gone + across / size.ratio - was))
   state top_page = 0
   state gone = 0
   // It starts at the top, and is taken to your page. Until then it can't say where you are.
@@ -562,6 +567,11 @@ members App:
       turned(Spot(at=passed, last=passed))
     sliding = false
     skipped = false
+    if hopping:
+      hopping = false
+      hopped = hop_landed(hopped, top_row, foot)
+      hop_row = top_row
+      hop_gone = gone
     still_page = top_page
     still_at = gone
     still_wide = screen.width
@@ -670,6 +680,32 @@ members App:
     back_to = 0
     drag = 0
     over_page = 0
+  // A key to the side goes a whole page, and waits for nothing: a few in a row go that many. `hopped` is the row it went to.
+  // It’s still where you are until you move, because a sliver of the one above can be left showing.
+  state hopped = ""
+  state hopping = false
+  state hop_row = ""
+  state hop_gone = 0
+  action hop(way: number):
+    let stood = top_row == "" ? `${release} ${rest_at}` : top_row
+    let now = hopped != "" && (hopping || near_same(hop_row, hop_gone, top_row, gone)) ? hopped : stood
+    let well_in = now == stood && now != hopped && gone > 24
+    let to = way < 0 && well_in ? now : row_beside(up_run.concat([it]).concat(down_run), now, way)
+    if (way > 0 && foot) || to == "":
+      hopped = ""
+      hopping = false
+      off_end = way
+    else:
+      hopped = to
+      hopping = true
+      hop_row = top_row
+      hop_gone = gone
+      presses_side = presses_side + 1
+      // A point past its top, because a hair of the stop above would still count as the chapter before.
+      scrollIntoView("strip", to, offset=1, behavior="smooth")
+  state presses_side = 0
+  task hopped_on when presses_side > 0 key=presses_side:
+    after(1, readOn)
   // A tap or a key. Where a chapter doesn’t run on by itself, one more at the end goes to the next.
   action leapOn(way: number):
     if (way > 0 && foot) || (way < 0 && head):
@@ -694,11 +730,19 @@ members App:
     if down_run.isEmpty():
       next()
     else:
-      scrollIntoView("strip", `${onto} 1`, behavior="smooth")
+      scrollIntoView("strip", `${onto} 1`, offset=1, behavior="smooth")
 
 // A row of a strip is called by its chapter and its page, so it stays the same row when you read on into it.
 fn release_of(key: string) -> string = first(key.split(" ")) ?? ""
 fn row_page(key: string) -> number? = parseNumber(key.split(" ").at(-1) ?? "")
+// The row one page on or back. On from the last page is the stop, and back from a chapter's first is the last page of the one
+// before. Nothing, if there isn't one laid there.
+fn row_beside(all: Open[11], row: string, way: number) -> string = row_from(all, max(0, all.map(o => row.startsWith(`${o.release ?? ""} `)).indexOf(true)), row_page(row), way)
+fn row_from(all: Open[11], n: number, page: number?, way: number) -> string = row_to(all.slice(n, n + 1), n > 0 && way < 0 ? all.slice(n - 1, n) : way > 0 ? all.slice(n + 1, n + 2) : [], page, way)
+fn row_to(here: Open[11], next: Open[11], page: number?, way: number) -> string = first(here.map(o => match page { case some(p) => way > 0 ? (p < o.all.length ? `${o.release ?? ""} ${p + 1}` : `${o.release ?? ""} end`) : p > 1 ? `${o.release ?? ""} ${p - 1}` : first(next.map(b => `${b.release ?? ""} ${b.all.length}`)) ?? "", case none => way < 0 ? `${o.release ?? ""} ${o.all.length}` : first(next.map(b => `${b.release ?? ""} 1`)) ?? "" })) ?? ""
+fn near_same(row: string, far: number, now: string, gone: number) -> bool = row == now && (far - gone) * (far - gone) < 64
+// Whether it got there. Scrolling somewhere else on the way means you’ve changed your mind, unless the list had no further to go.
+fn hop_landed(to: string, row: string, foot: bool) -> string = to == row || foot || row.endsWith(" end") || (row_page(to) ?? 0) == (row_page(row) ?? 0) + 1 ? to : ""
 // `over` says there's a stop above it, so the top of its first page is beside one. The last page always is.
 fn rows_of(o: Open, near: bool, over: bool, absent: number[5000]) -> Strip[5001] = o.all.map(p => Strip(id=`${o.release ?? ""} ${p.at}`, page=some(p), near=near, absent=absent.includes(p.at), head=(over && p.at == 1), foot=(p.at == o.all.length), done="", next="", missing=0, last=0)).concat([Strip(id=`${o.release ?? ""} end`, page=none, near=near, absent=(absent.includes(o.all.length) || o.all.slice(-1).every(p => !p.opens)), head=false, foot=false, done=(o.label == "" ? o.title : o.label), next=(match o.after { case some(e) => e.label == "" ? e.title : e.label, case none => "" }), missing=o.missing, last=o.all.length)])
 

@@ -130,7 +130,7 @@ pub(crate) fn reach(shelf: &Shelf, ours: &Ours, key: &str, said: &str) -> R<(Str
 
 impl Copier<'_> {
     /// Lists what one of your devices has, if everybody's is wanted (`all`) or its chapters come here whole.
-    pub(crate) fn from_mine(&self, key: &str, at: &str, all: bool, done: &mut Done) -> R<()> {
+    pub(crate) fn pull_mine(&self, key: &str, at: &str, all: bool, done: &mut Done) -> R<()> {
         let brings = brings(self.shelf, key)? && self.shelf.looked()?;
         if !(all || brings) {
             return Ok(());

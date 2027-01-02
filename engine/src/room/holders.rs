@@ -71,8 +71,8 @@ fn ask(peers: Vec<Other>, release: Print) -> HashMap<String, bool> {
 }
 fn long(secs: u64) -> String {
     let (n, what) = match secs {
-        ..3600 => (secs / 60, "minute"),
-        ..86400 => (secs / 3600, "hour"),
+        0..3600 => (secs / 60, "minute"),
+        3600..86400 => (secs / 3600, "hour"),
         _ => (secs / 86400, "day"),
     };
     crate::answers::many(n, what)

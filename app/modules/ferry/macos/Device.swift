@@ -69,6 +69,7 @@ import UniformTypeIdentifiers
   }
 
   func steer(_ way: String) -> Bool { Steer.shared.go(way) }
+  func letters() -> String { NSEvent.letters }
   /// Where the pointer is, or what the keyboard is on if a key asked.
   func pointed() -> String {
     guard let window = front, let page = window.contentView else { return "" }
