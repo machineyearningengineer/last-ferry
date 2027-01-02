@@ -33,7 +33,7 @@ fn nothing_comes_by_itself_unless_it_all_fits_and_you_hear_how_much_it_is() {
     assert_eq!(pull(u64::MAX / 2, false), 0, "none of it comes if it doesn't all fit");
     let (rest, why) = offers(&shelf, &me, u64::MAX / 2).unwrap();
     assert!(rest.is_empty() && why.starts_with("There isn't room for all of it"), "{rest}, {why}");
-    assert!(said.borrow().iter().any(|text| *text == why), "{said:?}");
+    assert!(said.borrow().contains(&why), "{said:?}");
     assert_eq!(pull(0, false), 3, "and it's looked at again, so it comes once there's room");
     assert!(said.borrow().iter().any(|text| text.starts_with("3 to come, ")), "{said:?}");
     assert_eq!(offers(&shelf, &me, 0).unwrap(), (String::new(), String::new()));

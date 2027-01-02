@@ -267,9 +267,8 @@ fn saying_nobody_is_waiting_only_ever_gets_you_less() {
     let print = Print::of(b"page");
     let read = |words: &str| http::request(words.as_bytes(), None, false).unwrap();
     for from in [0, 7] {
-        let (plain, idle) =
-            (http::ask(Thing::File(print), "here", from), http::ask_idly(Thing::File(print), "here", from));
-        let (plain, idle) = (read(&plain.replace("here", "localhost")), read(&idle.replace("here", "localhost")));
+        let words = http::ask(Thing::File(print), "localhost", from);
+        let (plain, idle) = (read(&words), read(&words.replace("\r\n\r\n", "\r\nferry-idle: 1\r\n\r\n")));
         assert!(!plain.idle && idle.idle, "a ferry that says nothing is asking for somebody");
         assert_eq!(http::Request { idle: false, ..idle.clone() }, plain, "nothing else about it changes");
         for caller in [Caller::Stranger, Caller::Pairing, Caller::Member, Caller::Guest, Caller::Mine, Caller::Owner] {

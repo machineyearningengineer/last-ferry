@@ -11,7 +11,6 @@ use ferry_core::{
 };
 use std::{
     collections::VecDeque,
-    fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     thread,
@@ -19,6 +18,8 @@ use std::{
 };
 
 mod batch;
+mod stop;
+pub(crate) use stop::Stop;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How often to think again while nothing comes. They may be busy sending to somebody else.
@@ -56,41 +57,6 @@ impl Fill for Vec<u8> {
         Ok(())
     }
 }
-
-/// Why something stopped before it was all here. What did come is kept.
-#[derive(Debug)]
-pub(crate) enum Stop {
-    /// Somebody paused it, so nobody is asked for more.
-    Held,
-    /// Somebody else would be much quicker.
-    Slow,
-    /// They answered, and don't have it.
-    Missing,
-    /// They answered, and have too many guests just now.
-    Full,
-    /// They have it, and nobody here is waiting for it, so they'd rather not pay to send it now.
-    Later,
-    /// The connection went quiet, even though another line to them may still be working.
-    Quiet,
-    /// We couldn't save it.
-    Disk(String),
-}
-impl fmt::Display for Stop {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Stop::Held => "it's paused",
-            Stop::Slow => "somebody else is quicker",
-            Stop::Missing => "it doesn't have that",
-            Stop::Full => "it may be busy, or it isn't a ferry",
-            Stop::Later => {
-                "That device is on a connection that costs something. This comes once it isn’t, or if you open it"
-            }
-            Stop::Quiet => "it stopped answering",
-            Stop::Disk(why) => why,
-        })
-    }
-}
-impl std::error::Error for Stop {}
 
 /// The read timed out. Only a batch gets another try, in case the peer expects one question at a time.
 pub(crate) fn quiet(e: &io::Error) -> bool {
@@ -259,8 +225,11 @@ impl Line {
         }
         // Only your own devices are told, because nobody else would do anything with it.
         let mine = self.to.way.as_ref().is_some_and(|way| way.caller == Caller::Mine);
-        let words = if self.idle && mine { http::ask_idly } else { http::ask };
-        s.get_mut().write_all(words(thing, &self.to.host, from).as_bytes())?;
+        let mut words = http::ask(thing, &self.to.host, from);
+        if self.idle && mine {
+            words.insert_str(words.len() - 2, "ferry-idle: 1\r\n");
+        }
+        s.get_mut().write_all(words.as_bytes())?;
         self.hear(s, from, most, to, long)
     }
     fn hear(&mut self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {

@@ -173,11 +173,8 @@ fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
 
 /// Accept IP addresses and local names. The owner's page only accepts loopback hosts to prevent DNS rebinding.
 pub fn welcome(host: &str, owner: bool) -> bool {
-    let name = match host.strip_prefix('[').and_then(|v6| v6.split_once(']')) {
-        Some((inside, _)) => inside,
-        None => host.rsplit_once(':').map_or(host, |(name, _)| name),
-    };
-    let name = name.to_ascii_lowercase();
+    let name = host.strip_prefix('[').and_then(|v6| v6.split_once(']')).or_else(|| host.rsplit_once(':'));
+    let name = name.map_or(host, |(name, _)| name).to_ascii_lowercase();
     match name.parse::<IpAddr>() {
         Ok(at) => !owner || at.is_loopback(),
         Err(_) => name == "localhost" || (!owner && name.ends_with(".local")),
@@ -222,11 +219,8 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
 pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[String]) -> (String, u64) {
     let from = if asked.from < size { asked.from } else { 0 };
     let long = size.saturating_sub(from);
-    let (code, part) = if from > 0 {
-        ("206 Partial Content", format!("content-range: bytes {from}-{}/{size}\r\n", size.saturating_sub(1)))
-    } else {
-        ("200 OK", String::new())
-    };
+    let (code, last) = (if from > 0 { "206 Partial Content" } else { "200 OK" }, size.saturating_sub(1));
+    let part = if from > 0 { format!("content-range: bytes {from}-{last}/{size}\r\n") } else { String::new() };
     let keep = if thing.forever() { "public, max-age=31536000, immutable" } else { "no-cache" };
     // Our own page may run our own code, WebAssembly included, and talk to this ferry. Nothing else may do anything.
     let policy = if thing == Thing::Home {
@@ -255,13 +249,6 @@ pub fn reply(asked: &Request, thing: Thing, kind: &str, size: u64, sites: &[Stri
 pub fn ask(thing: Thing, host: &str, from: u64) -> String {
     let part = if from > 0 { format!("range: bytes={from}-\r\n") } else { String::new() };
     format!("GET {} HTTP/1.1\r\nhost: {host}\r\n{part}\r\n", thing.path())
-}
-/// The same, for something nobody is waiting for. Another ferry of yours may say no while sending costs something. One that
-/// doesn't know these words sends it.
-pub fn ask_idly(thing: Thing, host: &str, from: u64) -> String {
-    let mut words = ask(thing, host, from);
-    words.insert_str(words.len().saturating_sub(2), "ferry-idle: 1\r\n");
-    words
 }
 /// The words to give another ferry of yours what's new, before the `size` bytes of it.
 pub fn give(thing: Thing, host: &str, size: u64) -> String {
