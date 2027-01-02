@@ -6,13 +6,9 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "steer" with true
-<<<<<<< HEAD
 answer call "meter" with true
 answer call "timeSpent" with {"on": false, "begun": false, "since": "", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
-||||||| c8f754a5
-=======
 answer call "everyStop" with false
->>>>>>> feat/notebook-search
 answer call "typedHere" with "abcdefghijklmnopqrstuvwxyz"
 answer call "unveil" with false
 answer call "renew" with true

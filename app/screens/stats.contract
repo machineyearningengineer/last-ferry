@@ -160,6 +160,6 @@ component Stats:
             Go(says="Count again", press=count(true), off=false, id="stats-on")
           Plain(says="Save as text", press=save, id="stats-save")
           if asking == "all":
-            Sure(says="All of it goes for good.", yes="Forget all of it", go=forget, no=ask(""))
+            Sure(says="All of it goes for good, from every shelf on this device.", yes="Forget all of it", go=forget, no=ask(""))
           else:
             Quiet(says="Forget all reading stats", press=ask("all"), id="stats-forget")

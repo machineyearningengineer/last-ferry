@@ -72,6 +72,28 @@ struct Desk {
     same(desk.seconds(), 30, "And set it back")
     print("Changing the clock never makes more time, or less.")
 
+    // The whole computer moves to another time zone while Ferry is open, and nobody tells the meter.
+    func land(_ zone: String) { setenv("TZ", zone, 1); NSTimeZone.resetSystemTimeZone() }
+    land("Europe/London")
+    var (trip, noon) = (Meter(), ISO8601DateFormatter().date(from: "2026-03-10T16:00:00Z")!)
+    trip.open("a", now: 0, wall: noon); trip.show(true, sure: true, now: 0, wall: noon)
+    trip.sign(now: 60, wall: noon + 60)
+    same(trip.take(all: true).map { "\($0.day) \($0.hour)" }, ["2026-03-10 16"], "Before the flight")
+    for (zone, when) in [("Asia/Tokyo", "2026-03-11 1"), ("Asia/Kolkata", "2026-03-10 21"), ("America/Los_Angeles", "2026-03-10 9")] {
+      land(zone)
+      noon += 60
+      trip.sign(now: 60 + noon.timeIntervalSinceReferenceDate, wall: noon)
+      trip.sign(now: 120 + noon.timeIntervalSinceReferenceDate, wall: noon + 60)
+      trip.finish("a", wall: noon)
+      same(trip.take(all: true).map { "\($0.day) \($0.hour) \($0.done)" }, [when + " true"], zone)
+      same(trip.day(noon), String(when.prefix(10)), "Today in \(zone)")
+    }
+    // The clocks change where you are now, and not where you started. In London that was a week later.
+    noon = ISO8601DateFormatter().date(from: "2026-11-01T08:57:00Z")!
+    trip.sign(now: 1e10, wall: noon); trip.sign(now: 1e10 + 360, wall: noon + 360)
+    same(trip.take(all: true).map { [$0.hour, $0.seconds] }, [[1, 360]], "The hour that comes twice in Los Angeles")
+    print("Days and hours follow you to another time zone, and its clock changes.")
+
     // It's written about once a minute, and the odd parts of a second aren't lost on the way.
     desk.open("z")
     var kept = 0

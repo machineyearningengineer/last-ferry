@@ -13,10 +13,11 @@ use std::{
     path::PathBuf,
 };
 
+/// `series` is which one it was when it was counted, for a chapter that's gone since.
 /// `counting` holds each stretch from turning it on to turning it off. One with no end is still going.
 pub(super) const TABLES: &str = "create table if not exists yours.spent(shelf text not null, day text not null,
     hour integer not null check(hour between 0 and 23), about blob not null, seconds integer not null, finished integer not null,
-    primary key(shelf, day, hour, about)) without rowid;
+    series text not null, primary key(shelf, day, hour, about)) without rowid;
     create table if not exists yours.counting(shelf text not null, spot integer not null, began text not null, ended text,
     primary key(shelf, spot)) without rowid;";
 
@@ -55,13 +56,16 @@ enum Request {
 
 /// Chapters read from a server have no pages of ours to know them by, so they're counted together.
 const SERVERS: &str = "servers";
-/// Counted once, and not on the shelf now.
+/// Counted once, and nothing of its series is on the shelf now.
 const GONE: &str = "gone";
+/// What every series on the shelf is called, by the id it's counted under.
+type Names = BTreeMap<String, String>;
 
 struct Row {
     day: String,
     hour: usize,
     about: Vec<u8>,
+    series: String,
     seconds: u64,
     finished: bool,
 }
@@ -130,9 +134,10 @@ impl Shelf {
                 let change = self.begin()?;
                 match series {
                     Some(series) => self.forget_part(&series)?,
-                    None => self.forget_stats(&day)?,
+                    None => self.forget_every_shelf(&day)?,
                 }
                 change.finish()?;
+                self.db.settle();
                 Ok(json!(true))
             }
             Request::Save { day, file } => {
@@ -160,7 +165,8 @@ impl Shelf {
         self.db.run(sql, params![self.folder(), day]).map(drop)
     }
 
-    /// Nothing is written unless you've turned it on, and nothing for a day before that. Says whether it was.
+    /// Nothing is written unless you've turned it on, and nothing for a day before that. Says whether it was. The day before
+    /// is fine, because that's where you are again after flying west over the date line.
     fn spend(&self, release: &str, day: &str, hour: u8, seconds: u32, done: bool) -> R<bool> {
         // The app writes one hour at a time.
         if hour > 23 || seconds > 3600 || (seconds == 0 && !done) {
@@ -175,29 +181,54 @@ impl Shelf {
                 None => return Ok(false),
             }
         };
-        let sql = "insert into yours.spent select ?1, ?2, ?3, ?4, ?5, ?6
-            where exists(select 1 from yours.counting where shelf = ?1 and ended is null and began <= ?2)
-            on conflict do update set seconds = seconds + excluded.seconds, finished = max(finished, excluded.finished)";
-        Ok(self.db.run(sql, params![self.folder(), day, hour, about, seconds, done])? > 0)
+        // Looking at the last page on both sides of midnight is finishing it once. Chapters from servers share one row, so
+        // there's no telling whether it's the same one.
+        let sql = "select 1 from yours.spent where shelf = ?1 and day in (date(?2, '-1 day'), date(?2, '+1 day'))
+            and hour between 0 and 23 and about = ?3 and finished limit 1";
+        let twice = done
+            && about != SERVERS.as_bytes()
+            && self.db.one(sql, params![self.folder(), day, about], |_| Ok(()))?.is_some();
+        let done = done && !twice;
+        if seconds == 0 && !done {
+            return self.counting();
+        }
+        let series = self.part_of(&about, "", &Names::new())?.0;
+        let sql = "insert into yours.spent select ?1, ?2, ?3, ?4, ?5, ?6, ?7
+            where exists(select 1 from yours.counting where shelf = ?1 and ended is null and began <= date(?2, '+1 day'))
+            on conflict do update set seconds = seconds + excluded.seconds, finished = max(finished, excluded.finished),
+            series = excluded.series";
+        Ok(self.db.run(sql, params![self.folder(), day, hour, about, seconds, done, series])? > 0)
     }
 
-    /// Which series these pages are in now, and what it's called.
-    fn part_of(&self, about: &[u8]) -> R<(String, String)> {
+    fn called_now(&self) -> R<Names> {
+        let sql = "select place, coalesce(nullif(nickname, ''), title) from series";
+        let read = |r: &rusqlite::Row| Ok((Print::of(&r.get::<_, Vec<u8>>(0)?).to_string(), r.get(1)?));
+        Ok(self.db.all(sql, [], read)?.into_iter().collect())
+    }
+    /// Which series these pages are in, and what you call it. A chapter that's gone is still in the one it `was` in.
+    fn part_of(&self, about: &[u8], was: &str, names: &Names) -> R<(String, String)> {
         if about == SERVERS.as_bytes() {
             return Ok((SERVERS.into(), "Read from your servers".into()));
         }
         let sql = format!("{} where same = ? limit 1", super::rows::WORK);
         let Some(work) = self.db.one(&sql, [about], Work::read)? else {
-            return Ok((GONE.into(), "No longer on your shelf".into()));
+            let gone = || (GONE.into(), "No longer on your shelf".into());
+            return Ok(names.get(was).map_or_else(gone, |title| (was.into(), title.clone())));
         };
-        let sql = "select place, title from series where id = (select part from work where id = ?)";
+        let sql = "select place, coalesce(nullif(nickname, ''), title) from series
+            where id = (select part from work where id = ?)";
         let found = self.db.one(sql, [work.id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?)))?;
-        Ok(found.map_or((GONE.into(), work.title), |(place, title)| (Print::of(&place).to_string(), title)))
+        // One with no series is on its own.
+        Ok(found.map_or_else(
+            || (Print::of(about).to_string(), work.title),
+            |(place, title)| (Print::of(&place).to_string(), title),
+        ))
     }
 
+    /// A day later than today is there after flying west over the date line.
     fn spent(&self, from: Option<&str>, to: &str) -> R<Vec<Row>> {
-        let sql =
-            "select day, hour, about, seconds, finished from yours.spent where shelf = ? and day >= ? and day <= ?";
+        let sql = "select day, hour, about, seconds, finished, series from yours.spent
+            where shelf = ? and day >= ? and day <= date(?, '+1 day')";
         self.db.all(sql, params![self.folder(), from.unwrap_or(""), to], |r| {
             Ok(Row {
                 day: r.get(0)?,
@@ -205,16 +236,18 @@ impl Shelf {
                 about: r.get(2)?,
                 seconds: r.get::<_, u32>(3)?.into(),
                 finished: r.get(4)?,
+                series: r.get(5)?,
             })
         })
     }
     fn sum(&self, rows: Vec<Row>) -> R<Sum> {
-        let (mut out, mut known) = (Sum::default(), BTreeMap::new());
+        let (mut out, mut known, names) = (Sum::default(), BTreeMap::new(), self.called_now()?);
         for row in rows {
-            if !known.contains_key(&row.about) {
-                known.insert(row.about.clone(), self.part_of(&row.about)?);
+            let key = (row.about.clone(), row.series);
+            if !known.contains_key(&key) {
+                known.insert(key.clone(), self.part_of(&key.0, &key.1, &names)?);
             }
-            let (id, title) = &known[&row.about];
+            let (id, title) = &known[&key];
             let part = out.parts.entry(id.clone()).or_default();
             part.title.clone_from(title);
             part.seconds += row.seconds;
@@ -262,31 +295,42 @@ impl Shelf {
     }
 
     fn forget_part(&self, series: &str) -> R<()> {
-        let sql = "select about from yours.spent where shelf = ?";
-        let all: BTreeSet<Vec<u8>> = self.db.all(sql, [self.folder()], |r| r.get(0))?.into_iter().collect();
-        for about in all {
-            if self.part_of(&about)?.0 == series {
-                self.db.run("delete from yours.spent where shelf = ? and about = ?", params![self.folder(), about])?;
+        let sql = "select about, series from yours.spent where shelf = ?";
+        let read = |r: &rusqlite::Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?));
+        let all: BTreeSet<_> = self.db.all(sql, [self.folder()], read)?.into_iter().collect();
+        let names = self.called_now()?;
+        for (about, was) in all {
+            if self.part_of(&about, &was, &names)?.0 == series {
+                let sql = "delete from yours.spent where shelf = ? and about = ? and series = ?";
+                self.db.run(sql, params![self.folder(), about, was])?;
             }
         }
         Ok(())
     }
-    /// All of it, and when it was counted. If it's still on, it starts again from this day. The caller holds the change.
-    fn forget_stats(&self, day: &str) -> R<()> {
+    /// All of it and when it was counted, for every folder, because one that was moved has no other way to be forgotten.
+    /// Where it's still on, it starts again from this day. The caller holds the change.
+    fn forget_every_shelf(&self, day: &str) -> R<()> {
+        self.db.run("delete from yours.spent", [])?;
+        self.db.run("delete from yours.counting where ended is not null", [])?;
+        self.db.run("update yours.counting set spot = 1, began = ?", [day]).map(drop)
+    }
+    /// Whether there's anything here to forget.
+    pub(super) fn has_stats(&self) -> R<bool> {
+        let sql = "select exists(select 1 from yours.spent where shelf = ?1)
+            or exists(select 1 from yours.counting where shelf = ?1 and ended is not null)";
+        Ok(self.db.one(sql, [self.folder()], |r| r.get(0))? == Some(true))
+    }
+    /// This shelf's, for somebody who forgets everything they've read on it. The caller holds the change.
+    pub(super) fn forget_stats_now(&self) -> R<()> {
         let on = self.counting()?;
         for table in ["spent", "counting"] {
             self.db.run(&format!("delete from yours.{table} where shelf = ?"), [self.folder()])?;
         }
-        if on { self.start(day) } else { Ok(()) }
-    }
-    /// The same, for somebody who forgets everything they've read.
-    pub(super) fn forget_stats_now(&self) -> R<()> {
-        let today = self.db.one("select date('now', 'localtime')", [], |r| r.get::<_, String>(0))?;
-        self.forget_stats(&today.ok_or("There's no clock")?)
-    }
-    /// For a copy of the shelf. How long you read for stays where it was counted.
-    pub(super) fn leave_stats(&self) -> R<()> {
-        ["spent", "counting"].iter().try_for_each(|t| self.db.run(&format!("delete from yours.{t}"), []).map(drop))
+        if on {
+            let today = self.db.one("select date('now', 'localtime')", [], |r| r.get::<_, String>(0))?;
+            self.start(&today.ok_or("There's no clock")?)?;
+        }
+        Ok(())
     }
 
     fn written_out(&self, to: &str) -> R<String> {

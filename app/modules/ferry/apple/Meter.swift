@@ -14,7 +14,12 @@ struct Meter {
   /// It's written down about this often, so a crash loses little.
   static let enough = 60.0
 
-  var calendar = Calendar(identifier: .gregorian)
+  /// A calendar keeps the time zone it was made in, and you might land in another one with Ferry still open.
+  var calendar = {
+    var here = Calendar(identifier: .gregorian)
+    here.timeZone = .autoupdatingCurrent
+    return here
+  }()
   private var release = "", front = false
   private var since: Double?
   private var held: [Spot: Double] = [:], done: Set<Spot> = []

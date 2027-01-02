@@ -61,11 +61,11 @@ try:
     check("the time they looked away isn't in it", 2 <= gone <= whole - 4, gone, whole)
     # Three weeks of made-up reading, so the page has something to show.
     with sqlite3.connect(next(Path(lab.data).rglob("yours.db"))) as db:
-        shelf, about = db.execute("select shelf, about from spent limit 1").fetchone()
+        shelf, about, series = db.execute("select shelf, about, series from spent limit 1").fetchone()
         db.execute("update counting set began = date('now', 'localtime', '-20 days')")
         for n in range(1, 21):
             for hour, most in ((8, 700), (13, 400), (21, 2400), (22, 1500)):
-                if (n * hour) % 5: db.execute("insert or ignore into spent values(?, date('now', 'localtime', ?), ?, ?, ?, ?)", (shelf, f"-{n} days", hour, about, most + 37 * n, int(hour == 21)))
+                if (n * hour) % 5: db.execute("insert or ignore into spent values(?, date('now', 'localtime', ?), ?, ?, ?, ?, ?)", (shelf, f"-{n} days", hour, about, most + 37 * n, int(hour == 21), series))
     for size, scheme in (("1120", "light"), ("420", "dark")):
         told, _ = run(f"page-{size}", stats + "press:stats-over-all;wait:900;", size=size, scheme=scheme, watched=False)
         check(f"the page adds it up, {size} wide", any(t.startswith("Most between 21:00") for t in told["texts"]), told["texts"], told["script"]["missed"])

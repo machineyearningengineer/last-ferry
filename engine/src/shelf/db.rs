@@ -147,6 +147,8 @@ impl Db {
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
         db.pragma_update(Some("yours"), "synchronous", "full")?;
+        // What you forget is written over, not only marked as free.
+        db.pragma_update(Some("yours"), "secure_delete", true)?;
         let has = |table: &str| -> rusqlite::Result<bool> {
             db.query_row("select exists(select 1 from yours.sqlite_schema where name = ?)", [table], |r| r.get(0))
         };
@@ -247,7 +249,19 @@ impl Db {
         for (sql, to) in [("vacuum main into ?", to), ("vacuum yours into ?", &to.with_file_name("yours.db"))] {
             self.it()?.execute(sql, [to.to_string_lossy()])?;
         }
+        // How long you read for stays where it was counted. Nothing has opened this copy yet, so no log of it is left either.
+        let copy = Connection::open(to.with_file_name("yours.db"))?;
+        copy.pragma_update(None, "journal_mode", "memory")?;
+        copy.pragma_update(None, "secure_delete", true)?;
+        copy.execute_batch("begin; delete from spent; delete from counting; commit")?;
         Ok(())
+    }
+    /// What's been forgotten is still in the log until that's written back and emptied. If somebody else is reading just now,
+    /// it goes the next time, or when the last one closes.
+    pub(super) fn settle(&self) {
+        if let Ok(db) = self.it() {
+            let _ = db.query_row("pragma yours.wal_checkpoint(truncate)", [], |_| Ok(()));
+        }
     }
     /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
     pub(super) fn undo(&self) {

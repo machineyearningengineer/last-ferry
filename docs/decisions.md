@@ -149,6 +149,8 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Ten minutes on one page is the most that counts | A page with a lot of words takes a few minutes. Past ten, nobody can tell a slow reader from an empty chair, so none of that stretch counts, rather than a guess at part of it |
 | Days that weren’t counted are said, not filled in | There’s no average, streak or goal. They’d be wrong after a pause, and they turn reading into a score |
 | Forgetting reading stats asks first, and has no Undo | Everything else you take away can come back. Here, keeping a copy for Undo would mean it wasn’t forgotten |
+| Forgetting all reading stats covers every folder on the device | A folder that was moved is a new shelf to Ferry, so nothing else could reach what was counted before |
+| A chapter finished on both sides of midnight is finished once | Going back to the last page after twelve isn’t reading it again. So a chapter you do read again the very next day isn’t counted twice either |
 
 ## No
 

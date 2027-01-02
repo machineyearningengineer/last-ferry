@@ -19,11 +19,13 @@ Open **More → Privacy** to check what guests can copy or to write feedback. Au
 
 ## Reading stats
 
-Ferry doesn’t time your reading unless you open **More → Reading stats** and start it. Then it writes down, for each hour of each day, how many seconds each chapter was in front of you and whether you reached its end.
+Ferry doesn’t time your reading unless you open **More → Reading stats** and start it. Then it writes down, for each hour of each day, how many seconds each chapter was in front of you, which series it was in and whether you reached its end. Hours and days are the ones where you are, so they follow you to another time zone.
 
-- **It stays on the device that counted it.** It isn’t sent to us, your guests, your servers or your other devices. It isn’t in an export, in the folder that carries your notes, or open to a command or an agent. Backups of Ferry’s data folder do contain it. **Save as text** makes a file with your series and times in it, only when you press it, and where that goes is up to you.
+- **It stays on the device that counted it.** It isn’t sent to us, your guests, your servers or your other devices. It isn’t in an export, in the folder that carries your notes, or open to an agent. The only command that knows about it is [`forget-history`](#forget-reading-progress), which says whether there is any and clears it. Backups of Ferry’s data folder do contain it. **Save as text** makes a file with your series and times in it, only when you press it, and where that goes is up to you.
 - **It counts a page you can see in an app you’re using.** A shelf, another window or a dark screen counts for nothing. Ten minutes without a turn counts for nothing either, because nobody can tell a slow page from an empty chair. Ferry never looks at which keys you press or where the pointer goes to work this out.
-- **Anybody who can open your account on that device can see it.** Pause it before you read something you’d rather not have counted. You can forget one series, or all of it. Neither comes back.
+- **Anybody who can open your account on that device can see it.** Pause it before you read something you’d rather not have counted. You can forget one series, with its chapters that are gone since, or all of it. Neither comes back: Ferry writes over it in its own files. Backups, and what the disk itself still holds, are out of its reach.
+- **Time for comics you deleted stays, without a name.** Once nothing of a series is on your shelf, its time is under “No longer on your shelf”. You can forget that too.
+- **Moving your comics folder starts your stats again.** Ferry knows a shelf by where its folder is, so it can’t tell a moved one from a new one. The old time is still on the device, and you see it again if you move the folder back. **Forget all reading stats** clears it for every folder, wherever it was.
 
 ## Feedback drafts
 
@@ -253,7 +255,7 @@ These are from [a pretend network](../research/README.md#passing-things-on-for-s
 
 # Forget reading progress
 
-Run `ferry forget-history Books --data HOME` to see how many chapters would be reset. Nothing is cleared until you repeat the command with `--confirm CODE` using the code from that preview. If your progress changes, preview again. With `--json`, `count` is the number of chapters, `confirm` is the code and `forgotten` is zero until you confirm. This command is only available to a person.
+Run `ferry forget-history Books --data HOME` to see how many chapters would be reset. Nothing is cleared until you repeat the command with `--confirm CODE` using the code from that preview. If your progress changes, preview again. With `--json`, `count` is the number of chapters, `confirm` is the code, `forgotten` is zero until you confirm, and `stats` is whether there are reading stats to clear. This command is only available to a person.
 
 Ferry clears the saved page and finished status for every edition of each started chapter in the current index. Identical pages share progress, even across folders in the same profile. Files missing from the index keep their progress unless their pages still appear in it. Books, bookmarks, tags, ratings and remembered entries stay.
 
@@ -261,4 +263,4 @@ Sync your paired devices before clearing, then sync them again afterwards. Ferry
 
 It doesn’t cover chapters you read from a server without keeping them. Those places are in `online.json`, in Ferry’s data folder. Quit the app and delete that file to forget them all.
 
-Clearing your progress clears your [reading stats](#reading-stats) for that shelf too, on that device.
+Clearing your progress clears your [reading stats](#reading-stats) for that shelf too, on that device. The preview says so if there are any, even when there’s no progress to clear.
