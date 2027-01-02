@@ -1,0 +1,25 @@
+[package]
+name = "ferry-running"
+description = "Which programs are open, by the file each one really came from"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+# Like the door, this may use `unsafe`. Only the system knows these paths, and nothing safe asks it for them.
+[lints.rust]
+missing_docs = "deny"
+unreachable_pub = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+expect_used = "deny"
+multiple_unsafe_ops_per_block = "deny"
+panic = "deny"
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"

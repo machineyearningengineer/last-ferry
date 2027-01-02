@@ -69,6 +69,7 @@ mod sign;
 mod sites;
 mod spare;
 pub mod spread;
+mod sync;
 mod theirs;
 mod tls;
 pub mod trial;

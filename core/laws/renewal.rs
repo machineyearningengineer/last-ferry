@@ -74,6 +74,7 @@ fn build(key: &SecretKey, version: &str) -> Build {
         target: "macos-arm64".into(),
         bytes: 5,
         print: Print::of(b"bytes"),
+        app: "1a".repeat(20),
         notes: Some("Pages turn faster.\nFewer stumbles.".into()),
     }
 }
@@ -121,6 +122,10 @@ fn a_build_that_contradicts_itself_is_never_signed_or_read() {
         Build { bytes: 0, ..fine.clone() },
         Build { bytes: u64::MAX, ..fine.clone() },
         Build { target: String::new(), ..fine.clone() },
+        Build { app: String::new(), ..fine.clone() },
+        Build { app: "1a".repeat(21), ..fine.clone() },
+        Build { app: "1A".repeat(20), ..fine.clone() },
+        Build { app: "1g".repeat(20), ..fine.clone() },
         Build { notes: Some("x".repeat(4001)), ..fine.clone() },
         Build { notes: Some("\u{1b}[31m".into()), ..fine.clone() },
     ] {

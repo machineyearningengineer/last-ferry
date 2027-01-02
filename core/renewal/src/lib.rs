@@ -24,6 +24,8 @@ impl Build {
         Version::read(&self.version).is_some_and(|v| v.channel().to_string() == self.channel)
             && !self.target.is_empty()
             && (1..=MOST_BYTES).contains(&self.bytes)
+            && self.app.len() == 40
+            && self.app.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
             && self.notes.as_ref().is_none_or(|n| n.chars().count() <= 4000 && plain(n))
     }
 }

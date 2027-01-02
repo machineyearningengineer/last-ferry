@@ -20,7 +20,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 ferry-renew = { path = "../renew" }
 
-# The only place that may use `unsafe`, because Swift and Kotlin hand over bare pointers.
+# This may use `unsafe`, because Swift and Kotlin hand over bare pointers.
 [lints.rust]
 missing_docs = "deny"
 unreachable_pub = "deny"

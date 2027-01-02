@@ -3,6 +3,7 @@
 mod feed;
 mod keep;
 mod line;
+mod note;
 mod place;
 mod stage;
 
@@ -10,6 +11,7 @@ pub use feed::{Feed, Newest};
 use ferry_core::PublicKey;
 use ferry_renewal::{Channel, Version, Want};
 pub use keep::{Found, Opening, Show, help};
+pub use note::Promise;
 pub use place::{Lock, Place, Seal, about, seal, whole};
 use serde_json::{Value, json};
 pub use stage::take;
@@ -19,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex, OnceLock, PoisonError,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -37,9 +39,6 @@ const KEEPER: &str = "Contents/Helpers/ferry-keeper";
 static HOLD: Mutex<Option<Child>> = Mutex::new(None);
 /// Stops whatever is being fetched now.
 static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
-
-/// Where it's written down which app this was last time.
-static NOTE: OnceLock<PathBuf> = OnceLock::new();
 
 /// What an app says about itself in its own description, which its signature covers.
 struct Mine {
@@ -71,7 +70,11 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         },
         "update-heard" => |at, _| keep::heard(at).map(|()| json!(true)),
         "update-restart" => |at, _| restart(at),
-        "update-channel" => |at, told| at.follow(channel(told)?).map(|()| json!(true)),
+        "update-channel" => |at, told| {
+            let channel = channel(told)?;
+            at.follow(channel)?;
+            note::choose(channel).map(|()| json!(true))
+        },
         "update-begin" => begin,
         "update-ready" => |at, _| at.ready().map(|()| json!(true)),
         "update-quit" => |at, _| at.quit().map(|()| json!(true)),
@@ -94,11 +97,20 @@ fn state(at: &Place, told: &Value) -> R<Value> {
     let (journal, now) = (at.read(), now());
     Ok(json!({
         "version": Mine::of(&at.app).called,
-        "waiting": at.waiting(),
+        "waiting": waiting(at),
         "failed": journal.as_ref().and_then(|j| j.news()),
         "now": now,
         "due": due(told.get("asked").and_then(Value::as_u64).unwrap_or_default(), now),
     }))
+}
+/// The version that only needs a restart, if the publisher's note is still about exactly that one.
+fn waiting(at: &Place) -> Option<String> {
+    let journal = at.read()?;
+    stage::waiting(&journal)?;
+    // Once it's in, what's beside it is the one to go back to, and that's never newer.
+    let fits = at.may_go_in(&journal, note::chosen());
+    let [_, version] = journal.to;
+    fits.then_some(version)
 }
 fn channel(told: &Value) -> R<Channel> {
     Ok(told.get("channel").and_then(Value::as_str).and_then(Channel::read).ok_or("There’s no channel like that")?)
@@ -130,7 +142,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
         "at": now(),
     }))
 }
-fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<ferry_renewal::Build> {
+fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<Promise> {
     if let Some(why) = at.stuck() {
         return Err(why.into());
     }
@@ -152,11 +164,13 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
     let mut feed = Feed::new(&mine.feed)?;
     feed.stop = stop;
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
-    let build = promised(at, &mine, channel, &feed, &newest)?;
-    if at.waiting().as_ref() != Some(&build.version) || !whole(&at.beside()) {
+    let promise = promised(at, &mine, channel, &feed, &newest)?;
+    let build = &promise.build;
+    note::choose(channel)?;
+    if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
         at.prepare()?;
         let held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
-        take(at, &build, feed.zip(&newest)?, &held)?;
+        take(at, &promise, feed.zip(&newest)?, &held)?;
         // It was all here already, and was being checked.
         if feed.stop.load(Ordering::SeqCst) {
             at.throw_away()?;
@@ -168,7 +182,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
 }
 /// Starts the helper if an update is waiting. It does nothing until this app has closed. False, if there's none.
 fn restart(at: &Place) -> R<Value> {
-    if at.waiting().is_none() {
+    if waiting(at).is_none() {
         return Ok(json!(false));
     }
     // Both are better heard now than after closing.
@@ -184,14 +198,14 @@ fn restart(at: &Place) -> R<Value> {
 }
 /// Without this an update is only lost if the app moves, which is no reason not to open or to refuse one.
 fn remember(at: &Place) {
-    if let Some(note) = NOTE.get() {
-        drop(at.follow_app(note));
+    if let Some(own) = note::OWN.get() {
+        drop(at.follow_app(own));
     }
 }
 /// Said first thing. True if this version keeps failing and has to close, so that the old one can come back.
 fn begin(at: &Place, told: &Value) -> R<Value> {
-    if let Some(note) = told.get("note").and_then(Value::as_str) {
-        drop(NOTE.set(note.into()));
+    if let Some(own) = told.get("note").and_then(Value::as_str) {
+        note::own(own);
         remember(at);
     }
     if at.begin()? == Found::Fine {
@@ -211,7 +225,8 @@ fn keeper(at: &Place, program: &Path) -> R<()> {
     if hold.as_mut().is_some_and(|keeper| matches!(keeper.try_wait(), Ok(None))) {
         return Ok(());
     }
-    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside(at)?.into()];
+    let channel = note::chosen().map_or_else(|| "none".into(), |channel| channel.to_string());
+    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside(at)?.into(), channel.into()];
     all.extend(std::env::args_os().skip(1));
     let mut keeper = Command::new(program);
     keeper.args(all).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);

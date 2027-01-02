@@ -4,7 +4,7 @@
 mod lab;
 use ferry_renew::{Feed, Place, TARGET, about, seal, take, whole};
 use ferry_renewal::{Channel, Phase, Version, Want};
-use lab::{Lab, NEW, OLD, key, opening, promise, run, sealed};
+use lab::{Lab, NEW, OLD, key, opening, promise, run};
 use std::{
     fs,
     io::{Read, Write},
@@ -25,7 +25,7 @@ use std::{
 fn a_stand_in() {
     lab::act();
 }
-fn refused(place: &Place, build: &ferry_renewal::Build, zip: &[u8], says: &str) {
+fn refused(place: &Place, build: &ferry_renew::Promise, zip: &[u8], says: &str) {
     let before = seal(&place.app);
     place.prepare().unwrap();
     let held = place.lock(Duration::ZERO).unwrap();
@@ -218,13 +218,13 @@ fn listed(version: &str, body: &str) -> String {
 fn only_a_newer_one_signed_by_the_right_key_is_taken_from_the_page() {
     let (zip, right, wrong) = (b"a zip".to_vec(), key(1), key(3));
     let ask = |version: &str, channel: Channel, by: &ferry_core::SecretKey, mine: &str, failed: &[String]| {
-        let signed = sealed(&promise(version, &zip, by), by);
+        let signed = promise(version, &zip, by).raw;
         let (at, _) = page(vec![("list", format!("[{}]", listed(version, "x")).into()), ("json", signed)]);
         let feed = Feed::new(&format!("{at}/list")).unwrap();
         let newest = feed.newest(channel, TARGET).unwrap()?;
         let want =
             Want { key: Some(right.public()), mine: Version::read(mine).unwrap(), channel, target: TARGET, failed };
-        Some(feed.build(&newest, &want).map(|b| b.version).map_err(|e| e.to_string()))
+        Some(feed.build(&newest, &want).map(|b| b.build.version).map_err(|e| e.to_string()))
     };
     assert_eq!(ask(NEW, Channel::Edge, &right, OLD, &[]), Some(Ok(NEW.into())));
     assert!(ask(NEW, Channel::Edge, &wrong, OLD, &[]).unwrap().unwrap_err().contains("isn’t signed by Ferry"));
@@ -282,9 +282,10 @@ fn a_download_that_never_ends_is_given_up_and_one_you_stop_stops() {
     let newest = feed.newest(Channel::Edge, TARGET).unwrap().unwrap();
     place.prepare().unwrap();
     let held = place.lock(Duration::ZERO).unwrap();
+    let signed = promise(NEW, &zip, &right);
     let given_up = |feed: &Feed, says: &str| {
         let began = Instant::now();
-        let why = take(&place, &promise(NEW, &zip, &right), feed.zip(&newest).unwrap(), &held).unwrap_err();
+        let why = take(&place, &signed, feed.zip(&newest).unwrap(), &held).unwrap_err();
         assert!(why.to_string().contains(says), "{why}");
         assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
         assert!(!place.beside().exists() && !place.dir.join("arriving").exists() && place.read().is_none());
@@ -309,7 +310,7 @@ fn the_app_can_stop_what_it_is_getting() {
     let (place, zip) = lab.pair("works");
     let (right, slow) = (key(1), format!("{}/zip", trickle()));
     let files = listed(NEW, "x").replace("HERE/zip", &slow);
-    let signed = sealed(&promise(NEW, &zip, &right), &right);
+    let signed = promise(NEW, &zip, &right).raw;
     let (at, _) = page(vec![("list", format!("[{files}]").into()), ("json", signed)]);
     for (name, says) in [("Key", right.public().to_string()), ("Feed", format!("{at}/list"))] {
         let list = place.app.join("Contents/Info.plist");

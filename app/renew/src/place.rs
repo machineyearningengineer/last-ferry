@@ -2,6 +2,7 @@
 //! same disk, so nothing in your library or your settings is part of it.
 use crate::{R, stage};
 use ferry_renewal::{Channel, Journal, Phase, Step, Version};
+use ferry_running::running;
 use rustix::fs::{CWD, FlockOperation, RenameFlags, flock, renameat_with};
 use std::{
     ffi::{OsStr, OsString},
@@ -17,6 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+const JOURNAL: &str = "journal.json";
 const ROOM: &str = "room";
 const GIVEN_UP: &str = "given-up";
 /// The longest a path on a Mac can be.
@@ -65,9 +67,6 @@ impl Place {
     pub(crate) fn arriving(&self) -> PathBuf {
         self.dir.join("arriving")
     }
-    fn journal(&self) -> PathBuf {
-        self.dir.join("journal.json")
-    }
     /// Why nothing can be put here, if it can't.
     pub fn stuck(&self) -> Option<&'static str> {
         if self.app.components().any(|part| part.as_os_str() == "AppTranslocation") {
@@ -110,7 +109,7 @@ impl Place {
     /// What was written down about the last update.
     pub fn read(&self) -> Option<Journal> {
         let mut raw = vec![];
-        let file = self.ours().then(|| File::open(self.journal()).ok())??;
+        let file = self.ours().then(|| File::open(self.dir.join(JOURNAL)).ok())??;
         file.take(100_000).read_to_end(&mut raw).ok()?;
         let mut journal = Journal::read(&raw)?;
         let over = matches!(journal.phase, Phase::Good | Phase::Returned | Phase::Returning);
@@ -135,13 +134,15 @@ impl Place {
     }
     /// Writes it down so that a power cut leaves either this or what was there before.
     pub fn write(&self, journal: &Journal) -> R<()> {
+        self.put(JOURNAL, &journal.write().ok_or("the update can’t be written down")?)
+    }
+    pub(crate) fn put(&self, name: &str, raw: &[u8]) -> R<()> {
         let part = self.dir.join("journal.part");
-        let raw = journal.write().ok_or("the update can’t be written down")?;
         let put = || -> R<()> {
             let mut file = OpenOptions::new().create(true).truncate(true).write(true).mode(0o600).open(&part)?;
-            file.write_all(&raw)?;
+            file.write_all(raw)?;
             file.sync_all()?;
-            fs::rename(&part, self.journal())?;
+            fs::rename(&part, self.dir.join(name))?;
             sync(&self.dir)
         };
         put().inspect_err(|_| drop(fs::remove_file(&part)))
@@ -162,40 +163,40 @@ impl Place {
         drop(self.app.parent().map(sync));
         Ok(())
     }
-    /// Whether this program of the app's is running, apart from in whoever asks. Everybody's are counted, not just yours.
+    /// Whether this program of the app's is running, apart from in whoever asks. Everybody's are counted, not just yours,
+    /// and so is one that was opened before the two changed places.
     pub fn open_elsewhere(&self, program: &Path) -> R<bool> {
-        let at = self.app.join(program).canonicalize()?;
-        let all = tool("/bin/ps", &["-axww", "-o", "pid=,stat=,comm="].map(OsStr::new)).ok_or("ps didn’t answer")?;
-        let me = std::process::id().to_string();
-        Ok(all.lines().any(|line| {
-            let mut words = line.trim_start().splitn(2, ' ');
-            let (who, rest) = (words.next().unwrap_or_default(), words.next().unwrap_or_default().trim_start());
-            // One that has ended but hasn't been cleared away yet is a Z.
-            let Some((state, path)) = rest.split_once(' ') else { return false };
-            who != me && !state.starts_with('Z') && Path::new(path.trim_start()).canonicalize().is_ok_and(|it| it == at)
-        }))
+        let file = |at: &Path| fs::metadata(at).ok().map(|it| (it.dev(), it.ino()));
+        let here = file(&self.app.join(program)).ok_or("This Ferry isn’t where it was")?;
+        let other = file(&self.beside().join(program));
+        let all = running().ok_or("The system didn’t say which programs are open")?;
+        let me = std::process::id();
+        Ok(all
+            .iter()
+            .filter(|(who, _)| *who != me)
+            .filter_map(|(_, at)| file(at))
+            .any(|it| it == here || Some(it) == other))
     }
     /// The new one was damaged while it waited. It goes, so that it can be fetched again. What failed before is still known.
     pub(crate) fn throw_away(&self) -> R<()> {
         let Some(mut journal) = self.read() else { return Ok(()) };
         journal.took(Step::Forget);
-        self.write(&journal)?;
+        // Giving the room back first leaves some to write this down.
         self.settle();
+        self.write(&journal)?;
+        self.drop_note();
         Ok(fs::remove_dir_all(self.beside())?)
-    }
-    /// The version that only needs a restart, if it's still the one that was checked. Once it's in, what's beside it is
-    /// the one to go back to, even if the notes couldn't say so yet.
-    pub fn waiting(&self) -> Option<String> {
-        let journal = self.read()?;
-        stage::waiting(&journal)?;
-        let [here, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
-        let fits = matches!(journal.next(here.as_deref(), beside.as_deref()), Step::Begin | Step::Exchange);
-        let [_, version] = journal.to;
-        fits.then_some(version)
     }
     /// Drops a waiting version that this channel doesn't take. You changed your mind before it went in.
     pub fn follow(&self, channel: Channel) -> R<()> {
-        let unwanted = || self.waiting().is_some_and(|it| Version::read(&it).is_none_or(|it| !channel.takes(&it)));
+        let unwanted = || {
+            let Some(journal) = self.read().filter(|it| stage::waiting(it).is_some()) else { return false };
+            let [here, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
+            // Once it's in, what's beside it is the one to go back to, even if the record couldn't say so yet.
+            let waits = matches!(journal.next(here.as_deref(), beside.as_deref()), Step::Begin | Step::Exchange);
+            let [_, version] = &journal.to;
+            waits && Version::read(version).is_none_or(|it| !channel.takes(&it))
+        };
         if !unwanted() {
             return Ok(());
         }

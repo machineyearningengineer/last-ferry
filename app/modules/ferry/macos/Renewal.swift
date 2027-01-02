@@ -77,7 +77,8 @@ private struct CantRestart: Decodable, LocalizedError {
     _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
       ferry_ask("update-quit", "{}").map { ferry_free($0) }
     }
-    // An app that was moved finds what was waiting beside it where it used to be.
+    // What you chose about updates is written down beside Ferry's own things, and so is where this app was. One that was
+    // moved finds what was waiting beside it there.
     let note = Device.home.deletingLastPathComponent().appending(path: "ferry-update").path(percentEncoded: false)
     guard let told = try? String(decoding: JSONEncoder().encode(["note": note]), as: UTF8.self),
           let answer = ferry_ask("update-begin", told) else { return }
