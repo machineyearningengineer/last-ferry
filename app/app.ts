@@ -779,16 +779,19 @@ export async function stopCarrying(): Promise<boolean> {
   return true;
 }
 // The code that gets everything back after losing a device. It's never kept, here or in the engine.
-// A phone's own storage, which goes when the phone does. This is what the system calls it on disk, and nobody has seen that name.
+// Where the Files app keeps what's only on a phone: its own storage, and the folders other apps show in it. Some of those apps
+// do carry a folder elsewhere, and the path doesn't say which.
 const OWN = "File Provider Storage";
+const near = (at: string) => at.split("/").includes(OWN) || at.includes("/Containers/Data/Application/");
 const called = (at: string | null) => {
   const name = at?.split("/").filter(Boolean).at(-1) ?? "";
-  return name === OWN ? "On this device" : name;
+  // Nobody has seen the name it has on disk.
+  return name === OWN ? "Files" : name;
 };
 export async function recoveryNow(_visit: number) {
   const notes = await carried();
   const { state, why, days, waiting, pending, asks, at } = await act("recovery", {});
-  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: (notes || at || "").split("/").includes(OWN) };
+  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: near(notes || at || "") };
 }
 // In fours, two to a line, the way you'd write it.
 export async function makeCode(stolen: boolean, old: string, lost: boolean): Promise<string[]> {

@@ -2624,7 +2624,7 @@ test "a recovery code is made, written down and typed back before it counts":
   expect tree has "recovery-open"
 
 test "a folder that would be lost with the phone is pointed out before the code is made":
-  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"On this device","near":true}
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Files","near":true}
   size 466x678
   clock data
   tap "other"

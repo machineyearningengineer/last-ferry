@@ -3,7 +3,7 @@ use many, said from "./shapes.contract"
 use Field, Go, Plain, Quiet from "../look/parts.contract"
 use Look, Small, Strong, Title from "../look/style.contract"
 
-// `state` is "none", "works", "old" or "late". `waiting` is a code you were shown and haven’t typed back. `asks` is that a new code needs the old one, or that you say it's lost. `near` is a folder in this phone's own storage.
+// `state` is "none", "works", "old" or "late". `waiting` is a code you were shown and haven’t typed back. `asks` is that a new code needs the old one, or that you say it's lost. `near` is a folder that may be only on this phone.
 type Recovery = { state: string, why: string, days: number, waiting: bool, pending: bool, asks: bool, folder: string, near: bool }
 type Typed = { works: bool, why: string, stolen: bool, left: bool, pending: bool }
 // `others` are the devices this one would leave, if nothing happened yet.
@@ -189,7 +189,7 @@ component Saving:
           else:
             text(`A locked copy goes in “${recovery.folder}”. Only the code opens it.`, color=look.ink, testId="recovery-place")
             if recovery.near:
-              text(`That folder is on this ${device}. If you lose the ${device}, you lose the copy too.`, color=look.ink, testId="recovery-near")
+              text(`That folder may be only on this ${device}. If it is, you lose the copy with the ${device}.`, color=look.ink, testId="recovery-near")
               Plain(says="Choose another folder", press=chooseRecoveryFolder, id="recovery-folder")
             if needs_old:
               Field(value=recovery_typed, typed=typeRecovery, send=makeRecovery, hint="Your code now", says="Your code now", id="recovery-old")

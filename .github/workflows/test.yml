@@ -103,7 +103,7 @@ jobs:
         with: { node-version: 26 }
       - name: Check your places in what you read from a server
         if: runner.os == 'macOS'
-        run: sh app/tests/online.sh && node app/tests/online.mjs
+        run: sh app/tests/online.sh && node app/tests/online.mjs && node app/tests/recovery.mjs
       - name: Check highlights on the words of a PDF
         if: runner.os == 'macOS'
         run: sh app/tests/words.sh
