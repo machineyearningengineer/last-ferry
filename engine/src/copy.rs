@@ -26,7 +26,7 @@ use ferry_core::{
     verdict::fits,
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -63,6 +63,8 @@ pub(crate) struct Done {
     /// Left out, because you removed them from all your devices.
     pub(crate) gone: usize,
     pub(crate) unreadable: Vec<Odd>,
+    /// The folders only you can see that something new went in.
+    pub(crate) private: BTreeSet<String>,
     pub(crate) fetched: u64,
     pub(crate) reused: u64,
 }

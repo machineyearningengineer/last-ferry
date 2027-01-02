@@ -166,6 +166,10 @@ try {
   renameSync(books("publisher"), books("publisher-off"))
   renameSync(data("publisher"), data("publisher-off"))
   await offline("reader", publisher, 2)
+  // Only the reader can see a copy, until they choose to share it.
+  const { private: kept } = run("reader", "shown")
+  assert.equal(kept.length, source.size)
+  for (const { id } of kept) run("reader", "private", id, "--off")
   const relay = await handOn("reader", "friend")
   assert.notEqual(relay, publisher)
   renameSync(books("reader"), books("reader-off"))

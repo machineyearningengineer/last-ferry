@@ -210,7 +210,8 @@ fn space(root: &Path, files: &[(PathBuf, Stamp)], about: &Value) -> R<u64> {
 fn write(a: &Asked, shelf: &Shelf, files: &[(PathBuf, Stamp)], dir: &Path, out: &File) -> R<Made> {
     let mut facts = shelf.facts()?;
     let remembered = crate::shelf::entries_in(&facts).iter().filter(|e| !e.off).count();
-    facts.retain(|f| goes(&f.what));
+    let elsewhere = shelf.only_elsewhere()?;
+    facts.retain(|f| goes(&f.what) && !(f.what == "private" && elsewhere.contains(&f.spot)));
     let marks = facts.iter().filter(|f| f.what == "place" && !f.value.is_empty()).count() as u64;
     let mut about = json!({
         "ferry": LAYOUT,

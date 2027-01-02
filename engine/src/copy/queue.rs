@@ -7,7 +7,7 @@ use crate::{
     scan::{self, Look},
     shelf::same,
     size,
-    theirs::{Odd, chapter, newest},
+    theirs::{Odd, chapter, kept, newest},
 };
 use ferry_core::{
     Print,
@@ -50,7 +50,15 @@ impl Copier<'_> {
         let key = place.by;
         scan::scan(self.shelf, Look::New, None)?;
         let mut line = Line::new(place.clone());
-        let reached = line.wait_for_a_place(self.say, fallback)?;
+        let reached = match line.wait_for_a_place(self.say, fallback) {
+            // What they published may still be on the shelf of somebody who copied it.
+            Err(e) if line.dial_failed && kept(self.home, key).join("latest").exists() => {
+                return Err(
+                    format!("{e}. If you know somebody who kept a copy, ask for an invitation to theirs").into()
+                );
+            }
+            reached => reached?,
+        };
         done.fallback_used = place.host != reached.host;
         let place = reached;
         let (now, name, items) = newest(&mut line, self.home, key)?;
@@ -105,7 +113,7 @@ impl Copier<'_> {
         }
         done.queued = new.len() + woken.len();
         woken.iter().try_for_each(|note| note.wake(self.shelf))?;
-        self.save(&new)?;
+        self.save(&mut new, done)?;
         self.shelf.lists(&key.to_string(), &scope, &theirs)?;
         done.any()
     }

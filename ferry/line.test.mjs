@@ -30,7 +30,7 @@ let saying = () => {}
 const copy = (link, knows = [], to = `${tmp}/copy${homes++}`, ...options) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
   const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data", ...options]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; saying(said) }); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
+  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; saying(said) }); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to, { recursive: true }).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
 

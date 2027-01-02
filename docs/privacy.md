@@ -80,7 +80,8 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 
 ## Before you share
 
-- **A whole-shelf invitation includes later additions.** A normal copy from another Ferry can be shared immediately with existing guests or anyone allowed by your public setting. Copy into a separate closed shelf if you need to review it first. Files kept from a connected server with `keep` start private.
+- **A whole-shelf invitation includes later additions.** So do later chapters of a series you share.
+- **What you copy from somebody else starts private.** Only you and your own devices see it until you turn on **Include on shared shelf**, or run `ferry private ID --off`. Then your guests can copy it even when its publisher is gone. Each page still has to match what the publisher signed. Files kept from a connected server with `keep` start private too. Anything you copied with an older Ferry keeps the setting it had.
 - **Sharing** next to a connected server lets you review all series kept from it on this shelf. Preview the change and check who can see them before confirming. New series still start private. Later chapters in a shared series are shared too. Making a series private again cannot recall copies. If Ferry can’t trace every chapter to that server, review the series individually.
 - **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
 - **Keep private** turns **Include on shared shelf** off. On a public shelf, the switch says **Include on public shelf**. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.

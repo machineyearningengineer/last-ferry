@@ -13,6 +13,7 @@ use ferry_core::Print;
 use rusqlite::{Row, params};
 use std::collections::BTreeMap;
 
+mod copied;
 mod server;
 #[cfg(test)]
 pub(super) mod tests;
@@ -125,20 +126,6 @@ impl Shelf {
         self.says(CHOICE, id, if yes { HOLDS } else { "" }, at)?;
         self.says(&about, 0, &id.to_string(), at)?;
         Ok(())
-    }
-    /// Keeps a folder private before anything from a server is put in it, and remembers which server. If you chose that
-    /// for it yourself, there's nothing to add.
-    pub(crate) fn keep_from(&self, place: &[u8], server: &str) -> R<()> {
-        let change = self.begin()?;
-        let by = self.goes_by(place)?.map_or(Ok(None), |id| self.said(CHOICE, id))?;
-        if by.is_some_and(|(value, _)| value == HOLDS) {
-            return Ok(());
-        }
-        let (at, (about, id)) = (self.tick()?, self.folder_of(place));
-        self.keep(&Fact { about: CHOICE.into(), what: SERVER.into(), spot: id, value: server.into(), at })?;
-        self.says(CHOICE, id, HOLDS, at)?;
-        self.says(&about, 0, &id.to_string(), at)?;
-        change.commit()
     }
     /// The server a folder's comics came from, whether or not you've shared it since, moved it or gave it another name.
     pub(crate) fn server_of(&self, place: &[u8]) -> R<Option<String>> {

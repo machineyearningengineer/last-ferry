@@ -127,7 +127,7 @@ impl Copier<'_> {
                 turn: waiting.last().map_or(1, |n| n.turn.saturating_add(1)),
                 asleep: false,
             };
-            self.save(&[(note, raw)])?;
+            self.save(&mut [(note, raw)], done)?;
         }
         done.queued = 1;
         Ok(())

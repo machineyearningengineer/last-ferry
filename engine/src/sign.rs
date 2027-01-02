@@ -13,6 +13,8 @@ use std::{collections::HashSet, path::Path, thread, time::SystemTime};
 
 /// How many are signed before they're written down.
 const SOME: usize = 64;
+/// What a shelf is called until you name it.
+pub(crate) const UNNAMED: &str = "My shelf";
 
 /// Signs each of these, on every core. It's the slowest part of adding a big folder. They come back in the same order.
 fn seal_all(all: Vec<&Release>, key: &SecretKey) -> R<Vec<Option<Vec<u8>>>> {
@@ -30,7 +32,7 @@ pub(crate) fn refresh(shelf: &Shelf, home: &Path) -> R<()> {
 }
 /// The same. If it signs a fix, `note` says what was fixed.
 pub(crate) fn noted(shelf: &Shelf, home: &Path, note: Option<&str>) -> R<u64> {
-    signed(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or("My shelf".into()), note)
+    signed(shelf, &disk::key(home)?, &shelf.own("name")?.unwrap_or(UNNAMED.into()), note)
 }
 /// Signs what's new, and one shelf that points at everything. A publisher's own seal is passed on untouched. If nothing
 /// changed since last time, this does nothing.

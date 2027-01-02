@@ -67,7 +67,7 @@ async function tell(n) {
     if (kill && here.length && !roll(2)) { const f = here[roll(here.length)], b = readFileSync(`${kept}/${f}`); b[HALF] ^= 1; writeFileSync(`${kept}/${f}`, b); steps.push({ saw: "rotted", page: prints.indexOf(f) + 1 }) }
   }
   for (const s of all) s.off()
-  const cbz = `${folder}/Story.cbz`, whole = code === 0 && existsSync(cbz) ? await fromCbz(readFileSync(cbz)) : {}
+  const cbz = `${folder}/Story/Story.cbz`, whole = code === 0 && existsSync(cbz) ? await fromCbz(readFileSync(cbz)) : {}
   if (whole.release?.print !== release || whole.missing) throw Error(`story ${n} didn't end well`)
   return { passer, steps: [...steps, { saw: "finished" }] }
 }

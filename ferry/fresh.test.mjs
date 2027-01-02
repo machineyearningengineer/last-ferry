@@ -39,7 +39,7 @@ await Promise.all([
     writeFileSync(`${tmp}/ann/Paper Fox.cbz`, chapter()); const at = Date.now()
     T("a new comic is on the shelf without starting again", await until(() => titles("ann") === "Low Tide,Paper Fox"), `${((Date.now() - at) / 1000).toFixed(1)} s`)
     await run("copy", link, `${tmp}/ben`, "--keep-free", "0", "--data", `${tmp}/ben-data`)
-    T("and somebody with the same link gets it", readdirSync(`${tmp}/ben`).filter(f => f.endsWith(".cbz")).sort().join() === "Low Tide.cbz,Paper Fox.cbz")
+    T("and somebody with the same link gets it", readdirSync(`${tmp}/ben`, { recursive: true }).filter(f => f.endsWith(".cbz")).sort().join() === "Low Tide/Low Tide.cbz,Paper Fox/Paper Fox.cbz")
   })(),
   (async () => {
     await home("amy", "Low Tide", "Paper Fox")

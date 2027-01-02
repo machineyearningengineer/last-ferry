@@ -31,7 +31,7 @@ impl Sealed {
 
 impl Shelf {
     /// The key you sign with, once you've signed something.
-    fn signer(&self) -> R<Option<String>> {
+    pub(crate) fn signer(&self) -> R<Option<String>> {
         Ok(self.own("signer")?.and_then(|both| both.split(' ').next().map(String::from)))
     }
     fn seal_of(&self, pages: &[Found]) -> R<Option<Sealed>> {

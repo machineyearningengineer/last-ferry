@@ -19,7 +19,7 @@ use ferry_core::{
     http::{Caller, Request, Thing},
 };
 use serde_json::json;
-use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
+use std::{collections::HashSet, fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
 
 pub(crate) const DAY: u64 = 24 * 60 * 60;
 /// What a device says if it knows when it shares its folder with another one, with the day it last said so.
@@ -170,14 +170,21 @@ pub(crate) fn hear_first(shelf: &Shelf, home: &Path, link: &str) -> R<()> {
 }
 /// Whether the ferry at this link is one of your devices.
 fn is_ours(shelf: &Shelf, at: &str) -> R<bool> {
-    let by = link(at)?.by;
+    Ok(theirs(shelf)?.contains(&link(at)?.by))
+}
+/// The key each of your other devices signs with.
+fn theirs(shelf: &Shelf) -> R<HashSet<PublicKey>> {
+    let mut all = HashSet::new();
     for (key, _) in shelf.devices()? {
-        let theirs = shelf.said_of(key.as_bytes(), "ferry")?;
-        if theirs.and_then(|at| link(&at).ok()).is_some_and(|at| at.by == by) {
-            return Ok(true);
-        }
+        all.extend(shelf.said_of(key.as_bytes(), "ferry")?.and_then(|at| link(&at).ok()).map(|at| at.by));
     }
-    Ok(false)
+    Ok(all)
+}
+/// The same, and this one's. A shelf we have no invitation from isn't here until it's paired, though it could be yours.
+pub(crate) fn yours(shelf: &Shelf) -> R<HashSet<PublicKey>> {
+    let mut all = theirs(shelf)?;
+    all.extend(shelf.signer()?.as_deref().and_then(PublicKey::read));
+    Ok(all)
 }
 /// Does what your other devices said. If one of them hid something, the shelf is signed again now, because until then the
 /// people you invited are told there isn't one. If one of them brought something back, whoever said so asks for it next.

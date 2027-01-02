@@ -22,6 +22,8 @@ const about = n => ["ComicInfo.xml", Buffer.from(`<?xml version="1.0"?>\n<ComicI
 const copy = (who, link) => must(who, "copy", link, `${tmp}/${who}`, "--keep-free", "0"), look = who => must(who, "look", `${tmp}/${who}`)
 /** The chapters somebody has, by their number. */
 const list = async who => { const s = (await must(who, "series", `${tmp}/${who}`)).series.find(s => s.title === "Low Tide"); return Object.fromEntries((await must(who, "shelf", `${tmp}/${who}`, "--series", s.id)).works.map(w => [w.number, w])) }
+/** Only you see a copy, until you choose to share it. */
+const open = async who => { for (const { id } of (await must(who, "shown", `${tmp}/${who}`)).private) await must(who, "private", id, `${tmp}/${who}`, "--off") }
 /** Which version of itself one is. The list only counts them once there are several here. */
 const version = async (who, w) => (await must(who, "pages", w.release, `${tmp}/${who}`)).revision
 /** Rewrites a comic the way another program would. `keep` leaves the publisher's seal in it. */
@@ -67,11 +69,11 @@ T("the old page was put back: it's Ann's again", now[8].release === first[8].rel
 index("ben"); await look("ben"); const again = await list("ben")
 T("making the index again changes none of that", N.every(n => again[n].release === now[n].release && again[n].changed === now[n].changed), N.filter(n => again[n].release !== now[n].release || again[n].changed !== now[n].changed).join())
 
-const ben = await share("ben", "Ben's comics"); await copy("cat", ben); const cats = await list("cat")
+await open("ben"); const ben = await share("ben", "Ben's comics"); await copy("cat", ben); const cats = await list("cat")
 T("whoever copies it from Ben hears it too", [1, 2, 4, 5, 7].every(n => cats[n].changed === "Changed from the publisher’s version") && [3, 6, 8, 9].every(n => cats[n].changed === null), N.map(n => cats[n].changed ? n : "").join(""))
 T("and the list says whose it was, and which", [1, 2, 4, 5, 7].every(n => { const s = signed("cat", n); return s.by === keyOf(ben) && s.was.from === key && s.was.release === first[n].release && Object.keys(s.was).length === 2 }))
 T("what wasn't changed still has Ann's own seal", [3, 8, 9].every(n => signed("cat", n).by === key && signed("cat", n).print === first[n].release))
-const cat = await share("cat", "Cat's comics"); await copy("dan", cat); const dans = await list("dan")
+await open("cat"); const cat = await share("cat", "Cat's comics"); await copy("dan", cat); const dans = await list("dan")
 T("so does whoever copies it from them", [1, 2, 4, 5, 7].every(n => dans[n].changed && dans[n].release === cats[n].release))
 
 await copy("cat", ann); const both = await list("cat")

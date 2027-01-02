@@ -2,7 +2,7 @@
 use crate::{
     R,
     actions::{Answer, Asked},
-    answers::{keep_free, many, most},
+    answers::{hex, keep_free, many, most},
     chapter,
     coming::{self, Note},
     copy::{Copier, Done, Exact},
@@ -20,7 +20,7 @@ const SOME: usize = 5;
 fn copied(done: &Done, left: usize) -> Value {
     let unreadable: Vec<_> = done.unreadable.iter().map(|o| json!({ "title": o.title, "why": o.why })).collect();
     json!({
-        "from": done.name, "fallback_used":done.fallback_used, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming, "unreadable": unreadable,
+        "from": done.name, "fallback_used":done.fallback_used, "queued": done.queued, "copied": done.copied, "already_had": done.had, "removed": done.gone, "coming": done.coming, "unreadable": unreadable, "private": done.private.len(),
         "bytes_fetched": done.fetched, "bytes_reused": done.reused, "left": left
     })
 }
@@ -35,6 +35,16 @@ fn unreadable(text: &mut String, done: &Done) -> R<()> {
         write!(text, "\n  and {more} more")?;
     }
     Ok(())
+}
+/// Nobody starts sharing somebody else's book without choosing to, so this says how.
+fn private(text: &mut String, done: &Done) -> R<()> {
+    let Some(first) = done.private.first() else { return Ok(()) };
+    let (which, one) = match done.private.len() {
+        1 => (first.clone(), "To help it last, share it with"),
+        n => (format!("{n} new series"), "To help one last, share it with"),
+    };
+    let id = hex(format!("{first}/").as_bytes());
+    Ok(write!(text, "\nOnly you can see {which}. {one} `ferry private {id} --off`")?)
 }
 fn paused(text: &mut String, left: usize) -> R<()> {
     if left > 0 {
@@ -116,6 +126,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
             done.name
         );
         unreadable(&mut text, &done)?;
+        private(&mut text, &done)?;
         return result(&done, text);
     }
     if let Some(target) = exact {
@@ -127,6 +138,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
         let mut text =
             format!("{} to copy from {}. `ferry resume` starts", many(done.queued as u64, "work"), done.name);
         unreadable(&mut text, &done)?;
+        private(&mut text, &done)?;
         return result(&done, text);
     }
     copier.carry_selected(&mut done, exact.map(|t| t.release))?;
@@ -144,6 +156,7 @@ pub(crate) fn copy(a: &Asked) -> R<Answer> {
         write!(text, ". {} left out, because you removed them", many(done.gone as u64, "work"))?;
     }
     unreadable(&mut text, &done)?;
+    private(&mut text, &done)?;
     let left = coming::all(&shelf)?.len();
     paused(&mut text, left)?;
     result(&done, text)

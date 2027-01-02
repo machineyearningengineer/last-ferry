@@ -93,6 +93,7 @@ In the app, **⋯ → Read in another app → End**. On the command line, `ferry
 | It worked yesterday | Your computer may have a new address. Ask your router to always give it the same one, then change the address in the other app |
 | There’s no CBZ button | That chapter isn’t one CBZ file. Use **Page stream** |
 | Your place doesn’t follow you | Download the chapter again from Ferry, and check **Progress sync** has Ferry’s address and is logged in |
+| A series you copied from somebody else is missing | It’s private until you share it. Share it, or end this password and make one with **Show it private series** on |
 | A new chapter is missing | Ferry may still be reading it in. Open the list again in a minute |
 
 ## Other apps

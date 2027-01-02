@@ -7,6 +7,7 @@ use crate::shelf::yours::Fact;
 use ferry_core::{Print, SecretKey};
 use std::path::{Path, PathBuf};
 
+mod copied;
 mod early;
 
 mod servers;
