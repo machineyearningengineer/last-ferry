@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import { command } from "./fixtures.mjs"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
@@ -22,13 +22,14 @@ const pages = () => Array.from({ length: 4 }, (_, n) => [`${n + 1}.png`, picture
 const run = command(FERRY, tmp)
 const share = (who, owner = who) => { const p = up[who] = spawn(FERRY, ["share", `${tmp}/${who}`, "--port", "0", "--data", `${tmp}/${owner}-data`]); return invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${owner}-data`) }
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
-const file = (who, name) => `${tmp}/${who}/${name}.cbz`, sources = `${tmp}/ben-data/sources.json`
+// A chapter you copy gets a folder of its own.
+const inside = (who, name) => existsSync(`${tmp}/${who}/${name}`) ? `${name}/${name}.cbz` : `${name}.cbz`, file = (who, name) => `${tmp}/${who}/${inside(who, name)}`, sources = `${tmp}/ben-data/sources.json`
 const whole = async name => { const c = await fromCbz(readFileSync(file("ben", name))).catch(() => null); return !!c?.release && c.missing === 0 }
 /** One bit of a page goes bad on the disk, and nobody wrote to the file. */
 const rot = (name, who = "ben") => {
   const at = file(who, name), b = readFileSync(at); b[3000] ^= 1; writeFileSync(at, b)
   const s = statSync(at, { bigint: true }), data = `${tmp}/${who}-data`, db = new DatabaseSync(`${data}/${readdirSync(data).find(f => /^[0-9a-f]+-.*\.db$/.test(f))}`)
-  db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = ?").run(s.size, s.mtimeNs, s.ctimeNs, s.ino, `${name}.cbz`); db.close()
+  db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = ?").run(s.size, s.mtimeNs, s.ctimeNs, s.ino, inside(who, name)); db.close()
 }
 
 for (const who of ["ann", "cat", "ben", "dan", "eve"]) mkdirSync(`${tmp}/${who}`)
@@ -37,7 +38,7 @@ writeFileSync(file("cat", "Night Garden"), zip(pages()))
 const [ann, cat] = await Promise.all([share("ann"), share("cat")])
 for (const link of [ann, cat]) {
   const listed = await run("eve", "copy", link, "--opened")
-  T("following adds a shelf without copying its chapters", listed.code === 0 && !readdirSync(tmp + "/eve").some(f => f.endsWith(".cbz")))
+  T("following adds a shelf without copying its chapters", listed.code === 0 && !readdirSync(tmp + "/eve", { recursive: true }).some(f => f.endsWith(".cbz")))
 }
 await run("ben", "copy", cat, "--keep-free", "0"); await stop("cat")
 
@@ -63,7 +64,7 @@ for (const [query, title] of [["tide", "Low Tide"], ["garden", "Night Garden"]])
   const found = await run("eve", "find", query, "--json")
   const hits = JSON.parse(found.said)
   T("offline search finds " + title + " on a followed shelf", found.code === 0 && !hits.guess &&
-    hits.series.length === 1 && hits.series[0].title === title && !readdirSync(tmp + "/eve").some(f => f.endsWith(".cbz")))
+    hits.series.length === 1 && hits.series[0].title === title && !readdirSync(tmp + "/eve", { recursive: true }).some(f => f.endsWith(".cbz")))
 }
 rot("Low Tide"); await run("ben", "check")
 const alone = await run("ben", "repair", "--keep-free", "0")

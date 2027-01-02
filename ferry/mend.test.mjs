@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url"
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { fromCbz } from "../prototype/cbz.mjs"
@@ -28,13 +28,14 @@ const share = (who, port = "0") => new Promise(ok => {
   invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
 })
 const stop = who => new Promise(ok => { up[who].on("exit", ok); up[who].kill("SIGKILL") })
-const file = (who, name) => `${tmp}/${who}/${name}.cbz`
+// A chapter you copy gets a folder of its own.
+const inside = (who, name) => existsSync(`${tmp}/${who}/${name}`) ? `${name}/${name}.cbz` : `${name}.cbz`, file = (who, name) => `${tmp}/${who}/${inside(who, name)}`
 const index = (who, f) => { const at = `${tmp}/${who}-data`, db = new DatabaseSync(`${at}/${readdirSync(at).find(x => /^[0-9a-f]+-.*\.db$/.test(x))}`); try { return f(db) } finally { db.close() } }
 const own = (who, name) => index(who, db => db.prepare("select value from own where name = ?").get(name)?.value)
 // Changes the bytes, and makes it look as if nobody wrote to the file. That's what a bad disk looks like, or one that drops out for a moment.
 const turns = (who, name, b) => {
   const at = file(who, name); writeFileSync(at, b); const s = statSync(at, { bigint: true })
-  index(who, db => db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = ?").run(s.size, s.mtimeNs, s.ctimeNs, s.ino, `${name}.cbz`))
+  index(who, db => db.prepare("update file set size = ?, changed = ?, touched = ?, inode = ? where cast(path as text) = ?").run(s.size, s.mtimeNs, s.ctimeNs, s.ino, inside(who, name)))
 }
 const rot = (who, name, byte) => { const b = readFileSync(file(who, name)); b[byte] ^= 1; turns(who, name, b) }
 const until = async (ok, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await nap(200)) if (await ok()) return true; return false }
@@ -113,5 +114,5 @@ await Promise.all([
     T("if a comic is missing and a mended one is beside it, mending says so", /missing, and Low Tide\.cbz\.new/.test(r.is.left?.[0]?.why) && statSync(`${low}.new`).size > 0, r.is.left?.[0]?.why); renameSync(`${low}.new`, low)
   })(),
 ])
-T("nothing half-finished is left behind", ["ben", "cat", "dan", "eve", "fay", "gus", "hal"].every(who => readdirSync(`${tmp}/${who}`).every(f => !f.includes(".part") && !f.endsWith(".new"))))
+T("nothing half-finished is left behind", ["ben", "cat", "dan", "eve", "fay", "gus", "hal"].every(who => readdirSync(`${tmp}/${who}`, { recursive: true }).every(f => !f.includes(".part") && !f.endsWith(".new"))))
 process.exit(bad ? 1 : 0)

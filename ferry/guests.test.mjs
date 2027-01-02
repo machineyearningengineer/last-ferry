@@ -86,7 +86,7 @@ await run("ann", "pause"); const paused = await scan(); same("they can't tell wh
   const back = await shut(); T("and it can't be used again", await once(back, `/line/${proof(bens, only(back))}`) === said) }
 
 // The program itself, from the other side.
-const got = who => { try { return readdirSync(`${tmp}/${who}`).filter(f => f.endsWith(".cbz")).length } catch { return 0 } }
+const got = who => { try { return readdirSync(`${tmp}/${who}`, { recursive: true }).filter(f => f.endsWith(".cbz")).length } catch { return 0 } }
 { const r = await run("ben", "copy", bens, "--keep-free", "0"); T("somebody whose invitation ended is told so", r.code === 2 && got("ben") === 0 && /invitation may have ended/.test(r.said), r.said.trim())
   const dee = await invite(FERRY, `${tmp}/ann`, `${tmp}/ann-data`, at, "Dee"), secret = /invite=([0-9a-f]+)/.exec(dee)[1], yes = await run("dee", "copy", dee, "--keep-free", "0"); T("an invitation copies the shelf", yes.code === 0 && got("dee") === 1, yes.said.trim().split("\n").at(-1))
   const bare = `http://${at}/#${key}`, again = await run("dee", "copy", bare, "--keep-free", "0"); T("and the next time they're known without it", again.code === 0, again.said.trim().split("\n").at(-1))

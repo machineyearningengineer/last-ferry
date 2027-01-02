@@ -103,7 +103,7 @@ impl Copier<'_> {
                 }
             }
             room(&shelf.root, new.iter().map(|(_, raw)| raw.len() as u64 * 2).sum(), self.keep)?;
-            self.save(&new)?;
+            self.save(&mut new, done)?;
             done.queued += new.len();
             pending.extend(new.iter().map(|(note, _)| note.release));
         }
@@ -168,8 +168,9 @@ impl Copier<'_> {
         Ok(Some((raw, name::clean(&list.title))))
     }
     /// Puts them on the shelf, with none of their pages yet.
-    pub(crate) fn save(&self, new: &[(Note, Vec<u8>)]) -> R<()> {
+    pub(crate) fn save(&self, new: &mut [(Note, Vec<u8>)], done: &mut Done) -> R<()> {
         let root = &self.shelf.root;
+        self.keep_to_you(new, done)?;
         new.iter().try_for_each(|(note, raw)| note.save(self.shelf, raw))?;
         let change = self.shelf.begin()?;
         for (note, _) in new {
@@ -177,6 +178,27 @@ impl Copier<'_> {
             self.shelf.save(&at, Stamp::of(&fs::metadata(&at)?), &coming::open(&at)?)?;
         }
         change.commit()
+    }
+    /// Somebody else's book is private here until you choose to share it. That's settled before any of it is written down,
+    /// so no guest of yours can hear of it first. What you published, or have on another device, is already yours.
+    fn keep_to_you(&self, new: &mut [(Note, Vec<u8>)], done: &mut Done) -> R<()> {
+        let Some((first, _)) = new.first() else { return Ok(()) };
+        let yours = devices::yours(self.shelf)?;
+        if yours.contains(&link(&first.from)?.by) {
+            return Ok(());
+        }
+        let wants = |note: &Note| (note.by, note.series.as_ref().unwrap_or(&note.title).clone());
+        let others = || new.iter().map(|(note, _)| note).filter(|note| !yours.contains(&note.by));
+        let spots = self.shelf.spots(&done.name, others().map(wants).collect())?;
+        for (note, _) in new.iter_mut() {
+            if let Some(spot) = spots.get(&wants(note)) {
+                note.series = Some(spot.folder.clone());
+                if spot.private {
+                    done.private.insert(spot.folder.clone());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The first page we can show of each series that has none yet.
