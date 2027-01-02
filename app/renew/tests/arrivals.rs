@@ -17,7 +17,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Not a test of its own. The apps in the others are this.
@@ -251,6 +251,56 @@ fn the_page_is_read_as_plain_words_and_never_leads_to_an_unsafe_place() {
     let (at, _) = page(vec![("list", b"nonsense".to_vec())]);
     assert!(Feed::new(&format!("{at}/list")).unwrap().newest(Channel::Edge, TARGET).is_err());
     assert!(Feed::new(&format!("{at}/none")).unwrap().newest(Channel::Edge, TARGET).is_err());
+}
+/// A page that answers at once, and then sends a byte now and then for ever.
+fn trickle() -> String {
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", door.local_addr().unwrap());
+    thread::spawn(move || {
+        for to in door.incoming() {
+            thread::spawn(move || {
+                let mut to = to.unwrap();
+                assert!(to.read(&mut [0; 4096]).unwrap() > 0);
+                let mut sent = to.write_all(b"HTTP/1.1 200 X\r\nContent-Length: 999999\r\n\r\n");
+                while sent.is_ok() {
+                    thread::sleep(Duration::from_millis(20));
+                    sent = to.write_all(b" ");
+                }
+            });
+        }
+    });
+    at
+}
+#[test]
+fn a_download_that_never_ends_is_given_up_and_one_you_stop_stops() {
+    let (lab, at) = (Lab::new(), trickle());
+    let (place, zip) = lab.pair("works");
+    let (right, files) = (key(1), listed(NEW, "x").replace("HERE", &at));
+    let (here, _) = page(vec![("list", format!("[{files}]").into())]);
+    let mut feed = Feed::new(&format!("{here}/list")).unwrap();
+    let newest = feed.newest(Channel::Edge, TARGET).unwrap().unwrap();
+    place.prepare().unwrap();
+    let held = place.lock(Duration::ZERO).unwrap();
+    let given_up = |feed: &Feed, says: &str| {
+        let began = Instant::now();
+        let why = take(&place, &promise(NEW, &zip, &right), feed.zip(&newest).unwrap(), &held).unwrap_err();
+        assert!(why.to_string().contains(says), "{why}");
+        assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+        assert!(!place.beside().exists() && !place.dir.join("arriving").exists() && place.read().is_none());
+    };
+    feed.longest = [Duration::from_millis(500); 2];
+    given_up(&feed, "too long");
+    feed.longest = [Duration::from_secs(60); 2];
+    let stop = Arc::clone(&feed.stop);
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(500));
+        stop.store(true, Ordering::SeqCst);
+    });
+    given_up(&feed, "You stopped it");
+    // A list that never ends is no different.
+    let mut feed = Feed::new(&at).unwrap();
+    feed.longest = [Duration::from_millis(500); 2];
+    assert!(feed.newest(Channel::Edge, TARGET).unwrap_err().to_string().contains("too long"));
 }
 #[test]
 fn a_link_or_a_strangers_folder_in_the_way_is_refused() {

@@ -80,7 +80,8 @@ fn fetch(build: &Build, from: impl Read, to: &Path) -> std::io::Result<()> {
     loop {
         let n = match from.read(&mut some) {
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            n => n.map_err(|_| wrong("The download stopped halfway. Nothing was changed"))?,
+            // Whoever fetches it says what went wrong.
+            n => n?,
         };
         let Some(part) = some.get(..n).filter(|part| !part.is_empty()) else { break };
         file.write_all(part)?;

@@ -102,10 +102,17 @@ Your app stays where it is while that happens. The new one waits in a folder bes
 |---|---|
 | Its window opens, and it’s still open ten seconds later | Keeps it. The old one stays in that folder until the next update |
 | It crashes, or there’s no window after two minutes | Tries once more, then puts the old one back and opens it. That version isn’t offered again |
+| You quit it before its window opens | Nothing. That says nothing about the new version, so it isn’t counted |
+| You quit it after that | Keeps it, and it stays closed |
 | The Mac stops halfway | Carries on from where it was the next time Ferry opens |
-| The disk is full | Changes nothing. A little room is set aside first, so there’s always enough to go back |
+| The disk is full, or fills up later | Changes nothing. The new one tells the helper that it works without writing a file, and a little room is set aside to go back |
+| A second Ferry is open | Nothing moves until it’s closed. Restart says so |
+| The new one was damaged while it waited | Throws it away, and you can get it again |
+| The old one was damaged while it was kept | Leaves it where it is and says to get Ferry again, if the new one doesn’t start either |
 
-Only the app changes places. Your comics, keys, notes and drafts are somewhere else, and no step opens them.
+Only the app changes places. Your comics, keys, notes and drafts are somewhere else, and no step opens them. A new version may add to the file that holds what’s yours, but it never renames or removes anything there, so the version before can still use it. [A test](../engine/src/shelf/db.rs) asks it everything an older Ferry would.
+
+A download stops when you say so, and by itself after half an hour.
 
 **What it can’t do.** If the helper is stopped and the new version can’t run at all, nothing is left to put the old one back. Move the app from `.Ferry.app.update/other` yourself. A disk that can’t swap two folders, such as one in the older Mac format, can’t update this way. An app that opens but can’t read your library isn’t taken back, because an unplugged disk looks the same.
 

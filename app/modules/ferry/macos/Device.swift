@@ -99,7 +99,7 @@ import UniformTypeIdentifiers
     Renewal.ready()
   }
   func renewed() -> AsyncStream<Bool> { Renewal.shared.stream() }
-  func renew() async -> Bool { await Renewal.shared.restart() }
+  func renew() async throws -> Bool { try await Renewal.shared.restart() }
   func fill() { Hug.shared.fill(front) }
   private var reading = false, near: Any?
   private var front: NSWindow? { NSApp.windows.first { $0.styleMask.contains(.titled) && $0.sheetParent == nil && $0.titleVisibility == .hidden } }

@@ -318,6 +318,8 @@ component App:
     toggle_just = toggleJust
     offering
     newer_reading
+    newer_wrong
+    newer_ready = renewal
     restart
     keepJust
     beside_on = pane_open
@@ -367,13 +369,20 @@ component App:
   resource renewal = renewed() as shape bool else empty()
   state newer_hidden = false
   state newer_read = false
-  derive newer = renewal && !newer_hidden
+  // Why it couldn't restart. That stays, even if what was waiting turned out to be damaged and is gone.
+  state newer_wrong = ""
+  derive newer = (renewal || newer_wrong != "") && !newer_hidden
   derive newer_reading = newer && !newer_read
+  derive newer_says = newer_wrong != "" ? newer_wrong : "New version ready"
   mutation renewing as shape bool
+    on failed(e):
+      newer_wrong = said(e.message)
   action restart:
     if !pending(renewing):
+      newer_wrong = ""
       send renewing = renew()
   action hideNewer:
+    newer_wrong = ""
     newer_hidden = true
 
   // Goes up whenever the folder may have changed, or you've read something, and everything that depends on it is asked again.
@@ -2845,7 +2854,7 @@ component App:
       elif pictures_held && !held_hidden && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, does="", press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
       elif newer && top(below).name != "read" && !greeting:
-        Notice(left=page_x, right=(window.width - page_x - page_wide), says="New version ready", wrong=false, does="Restart", press=restart, stays=true, hide=hideNewer, over=waitUndo, behind=(front == "menu"), id="newer")
+        Notice(left=page_x, right=(window.width - page_x - page_wide), says=newer_says, wrong=(newer_wrong != ""), does=(renewal ? "Restart" : ""), press=restart, stays=true, hide=hideNewer, over=waitUndo, behind=(front == "menu"), id="newer")
       elif hinting && hint_fits:
         // In a book they're over the controls, and only there with them.
         Hints(keys=hint_keys, letters=letters_here, left=(side_by && two_on ? pane_x : page_x), right=(window.width - (side_by && two_on ? pane_x + pane_wide : page_x + page_wide)), bottom=(top(nav).name == "read" ? 128 : 16))

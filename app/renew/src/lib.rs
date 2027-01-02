@@ -18,7 +18,10 @@ use std::{
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -32,6 +35,8 @@ const KEEPER: &str = "Contents/Helpers/ferry-keeper";
 /// Held for as long as the app runs. The helper waits for the other end to close, which it does however the app ends.
 /// The helper itself is kept too, because there's never a second one while the first is waiting.
 static HOLD: Mutex<Option<Child>> = Mutex::new(None);
+/// Stops whatever is being fetched now.
+static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 
 /// What an app says about itself in its own description, which its signature covers.
 struct Mine {
@@ -57,6 +62,10 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         "update-state" => state,
         "update-look" => look,
         "update-take" => fetch,
+        "update-stop" => |_, _| {
+            stop();
+            Ok(json!(true))
+        },
         "update-heard" => |at, _| keep::heard(at).map(|()| json!(true)),
         "update-restart" => |at, _| restart(at),
         "update-begin" => |at, _| begin(at),
@@ -121,16 +130,27 @@ fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newes
     let failed = at.read().map(|j| j.failed).unwrap_or_default();
     feed.build(newest, &Want { key: me.key, mine, channel, target: TARGET, failed: &failed })
 }
+fn stop() {
+    if let Some(stop) = STOP.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+        stop.store(true, Ordering::SeqCst);
+    }
+}
 /// Fetches the newest and puts it beside this one. Nothing changes until the app restarts.
 fn fetch(at: &Place, told: &Value) -> R<Value> {
     let (channel, mine) = (channel(told)?, Mine::of(&at.app));
     let feed = Feed::new(&mine.feed)?;
+    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&feed.stop));
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
     let build = promised(at, &mine, channel, &feed, &newest)?;
     if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
         at.prepare()?;
         let held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
         take(at, &build, feed.zip(&newest)?, &held)?;
+        // It was all here already, and was being checked.
+        if feed.stop.load(Ordering::SeqCst) {
+            at.throw_away()?;
+            return Err("You stopped it. Nothing was changed".into());
+        }
     }
     Ok(json!({ "waiting": build.version }))
 }
@@ -141,12 +161,12 @@ fn restart(at: &Place) -> R<Value> {
     }
     // Both are better heard now than after closing.
     if at.open_elsewhere(&inside(at)?)? {
-        return Err("Another Ferry is open. Close it first, then restart this one".into());
+        return Err("Another Ferry is open. Close it first".into());
     }
     if !whole(&at.beside()) {
         let _held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
         at.throw_away()?;
-        return Err("The new version was damaged while it waited. Get it again".into());
+        return Err("The new version was damaged. Get it again".into());
     }
     keeper(at, &at.app.join(KEEPER)).map(|()| json!(true))
 }

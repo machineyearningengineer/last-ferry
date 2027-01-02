@@ -2,7 +2,16 @@
 use crate::R;
 use ferry_renewal::{Build, Channel, Seen, Want, accept, newest};
 use serde::Deserialize;
-use std::{io::Read, sync::Arc, time::Duration};
+use std::{
+    io::{self, Read},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, sync_channel},
+    },
+    thread,
+    time::{Duration, Instant},
+};
 use ureq::{
     Agent,
     config::Config,
@@ -13,6 +22,10 @@ use ureq::{
 /// The list of versions, and one build's promise. Both are read whole.
 const MOST_LIST: u64 = 8 << 20;
 const MOST_BUILD: u64 = 64 << 10;
+/// The longest either of those may take, and then the whole download. Something that only trickles in would never end.
+const LONGEST: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(30 * 60)];
+/// How soon somebody who pressed Cancel is heard.
+const SOON: Duration = Duration::from_millis(100);
 /// How much of what somebody wrote about a version is worth showing.
 const MOST_NOTES: usize = 4000;
 
@@ -51,7 +64,48 @@ pub struct Feed {
     agent: Agent,
     at: String,
     near: bool,
+    /// The longest a list may take, and the download.
+    pub longest: [Duration; 2],
+    /// Set while something is on its way, it ends that.
+    pub stop: Arc<AtomicBool>,
 }
+/// What's on its way. It's fetched on a thread of its own, so that nobody has to wait for a server that has gone quiet.
+struct Arriving {
+    parts: Receiver<Result<Vec<u8>, &'static str>>,
+    /// What came last, and how much of that has been read.
+    part: (Vec<u8>, usize),
+    until: Instant,
+    stop: Arc<AtomicBool>,
+}
+impl Arriving {
+    /// The next part. An empty one is the end.
+    fn next(&mut self) -> Result<Vec<u8>, &'static str> {
+        loop {
+            if self.stop.load(Ordering::SeqCst) {
+                return Err("You stopped it. Nothing was changed");
+            }
+            if Instant::now() >= self.until {
+                return Err("That took too long, so Ferry stopped. Nothing was changed");
+            }
+            match self.parts.recv_timeout(SOON) {
+                Ok(part) => return part,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return Err(HALFWAY),
+            }
+        }
+    }
+}
+impl Read for Arriving {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        if self.part.1 == self.part.0.len() {
+            self.part = (self.next().map_err(io::Error::other)?, 0);
+        }
+        let n = self.part.0.get(self.part.1..).unwrap_or_default().read(to)?;
+        self.part.1 += n;
+        Ok(n)
+    }
+}
+const HALFWAY: &str = "The download stopped halfway. Nothing was changed";
 impl Feed {
     /// This address has to be one that can't be read or changed on the way. One on this computer is fine without.
     pub fn new(at: &str) -> R<Feed> {
@@ -72,23 +126,41 @@ impl Feed {
             .timeout_connect(some(10))
             .timeout_recv_response(some(30))
             .timeout_per_read(some(30));
-        Ok(Feed { agent: config.build().into(), at: at.into(), near })
+        Ok(Feed { agent: config.build().into(), at: at.into(), near, longest: LONGEST, stop: Arc::default() })
     }
-    fn get(&self, at: &str) -> R<impl Read + use<>> {
+    fn get(&self, at: &str, longest: Duration) -> R<impl Read + use<>> {
         if !at.starts_with("https://") && !(self.near && near(at)) {
             return Err("The list of versions leads somewhere Ferry doesn’t trust".into());
         }
-        let got = self.agent.get(at).call().map_err(|e| match e {
-            ureq::Error::StatusCode(403 | 429) => "Too many people asked from here. Try again in an hour",
-            ureq::Error::StatusCode(_) => "Ferry’s page of versions isn’t working right now. Try again later",
-            _ => "Ferry couldn’t reach its page of versions. Check that you’re online",
-        })?;
-        Ok(got.into_body().into_reader())
+        let (send, parts) = sync_channel(4);
+        let ask = self.agent.get(at);
+        // It ends by itself: with the last part, or with the first one nobody is waiting for.
+        thread::spawn(move || {
+            let got = ask.call().map_err(|e| match e {
+                ureq::Error::StatusCode(403 | 429) => "Too many people asked from here. Try again in an hour",
+                ureq::Error::StatusCode(_) => "Ferry’s page of versions isn’t working right now. Try again later",
+                _ => "Ferry couldn’t reach its page of versions. Check that you’re online",
+            });
+            let mut from = match got {
+                Ok(got) => got.into_body().into_reader(),
+                Err(why) => return drop(send.send(Err(why))),
+            };
+            loop {
+                let mut part = vec![0; 1 << 16];
+                let n = from.read(&mut part);
+                part.truncate(*n.as_ref().unwrap_or(&0));
+                let last = part.is_empty();
+                if send.send(n.map(|_| part).map_err(|_| HALFWAY)).is_err() || last {
+                    return;
+                }
+            }
+        });
+        Ok(Arriving { parts, part: (vec![], 0), until: Instant::now() + longest, stop: Arc::clone(&self.stop) })
     }
     fn whole(&self, at: &str, most: u64) -> R<Vec<u8>> {
         let mut raw = vec![];
-        let got = self.get(at)?.take(most + 1).read_to_end(&mut raw);
-        if got.map_err(|_| "The answer stopped halfway. Try again")? as u64 > most {
+        let [longest, _] = self.longest;
+        if self.get(at, longest)?.take(most + 1).read_to_end(&mut raw)? as u64 > most {
             return Err("The list of versions is too long to be real".into());
         }
         Ok(raw)
@@ -124,7 +196,8 @@ impl Feed {
     /// The ZIP. Nothing about it is believed until it's been checked against the promise.
     pub fn zip(&self, newest: &Newest) -> R<impl Read + use<>> {
         let [_, zip] = newest.files.as_ref().ok_or("There’s no Mac download for this version yet")?;
-        self.get(zip)
+        let [_, longest] = self.longest;
+        self.get(zip, longest)
     }
 }
 /// Whether it's on this computer.

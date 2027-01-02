@@ -2,6 +2,12 @@ import AppKit
 import FerryDoor
 import Security
 
+/// Why Ferry can't restart, in the engine's words.
+private struct CantRestart: Decodable, LocalizedError {
+  let error: String
+  var errorDescription: String? { error }
+}
+
 /// A newer Ferry was put where this one was opened from. What's open carries on as it is until you say.
 @MainActor final class Renewal {
   static let shared = Renewal()
@@ -13,7 +19,7 @@ import Security
     guard first == nil else { return out.stream }
     Task {
       // One that was fetched and never opened is offered again.
-      if await Self.ask("update-state").contains(#""waiting":""#) { out.continuation.yield(true) }
+      if await Self.waits() { out.continuation.yield(true) }
       first = await Self.build(whole: false)
       // Something with no signature has nothing to compare.
       guard first != nil else { return }
@@ -66,6 +72,11 @@ import Security
   /// A new version that doesn't start twice has to make way for the one before it. Nothing is opened, and it's over before
   /// anybody sees a window.
   static func begin() {
+    // Quitting before there's a window says nothing about a new version, so that start isn't held against it. This can't
+    // wait its turn with everything else, because there's no later.
+    _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+      ferry_ask("update-quit", "{}").map { ferry_free($0) }
+    }
     guard let answer = ferry_ask("update-begin", "{}") else { return }
     defer { ferry_free(answer) }
     if String(cString: answer) == "true" { exit(0) }
@@ -78,11 +89,19 @@ import Security
     if answer.hasPrefix(#"{"waiting""#) { shared.out.continuation.yield(true) }
     return answer
   }
+  private static func waits() async -> Bool { await ask("update-state").contains(#""waiting":""#) }
   private static func ask(_ name: String, _ told: String = "{}") async -> String { await FerryModule.say { ferry_ask(name, told) } }
   /// Quits the way ⌘Q does, and opens what's there now once this one has gone. If it doesn't quit, nothing opens.
-  func restart() async -> Bool {
+  func restart() async throws -> Bool {
     // A version Ferry fetched itself has a helper, which also puts this one back if that doesn't start.
-    if await Self.ask("update-restart") == "true" {
+    let answer = await Self.ask("update-restart")
+    if let why = try? JSONDecoder().decode(CantRestart.self, from: Data(answer.utf8)) {
+      // One that was damaged is gone by now, and there's nothing to restart into.
+      let waits = await Self.waits()
+      out.continuation.yield(told || waits)
+      throw why
+    }
+    if answer == "true" {
       NSApp.terminate(nil)
       return true
     }
