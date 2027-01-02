@@ -25,6 +25,8 @@ jobs:
       - run: cargo build --release --locked -p ferry
       # Without this, Exact closes the app when the pointer enters some views.
       - run: git -C .exact-source apply "$PWD/app/patches/exact-hover.patch"
+      # And without this it can cut off the bottom of a sheet.
+      - run: git -C .exact-source apply "$PWD/app/patches/exact-sheet.patch"
       # Exact itself, kept until its version, our patch or this file changes.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: exact
