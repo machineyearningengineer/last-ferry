@@ -743,7 +743,7 @@ export async function devices(_visit: number): Promise<{ all: Device[]; news: nu
   const notes = await carried();
   const { devices: all, news, bring } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
   // A folder is known by where it is, and shown by its name.
-  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news, bring };
+  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: called(d.id), folder: true } : { ...d, folder: false })), news, bring };
 }
 // Which of them has a chapter. `known` is what they said before, and nobody is asked.
 type Holder = { id: string; name: string; has: string; ago: number; asked: boolean };
@@ -775,11 +775,16 @@ export async function stopCarrying(): Promise<boolean> {
   return true;
 }
 // The code that gets everything back after losing a device. It's never kept, here or in the engine.
-const called = (at: string | null) => at?.split("/").filter(Boolean).at(-1) ?? "";
+// A phone's own storage, which goes when the phone does. This is what the system calls it on disk, and nobody has seen that name.
+const OWN = "File Provider Storage";
+const called = (at: string | null) => {
+  const name = at?.split("/").filter(Boolean).at(-1) ?? "";
+  return name === OWN ? "On this device" : name;
+};
 export async function recoveryNow(_visit: number) {
   const notes = await carried();
   const { state, why, days, waiting, pending, asks, at } = await act("recovery", {});
-  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at) };
+  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: (notes || at || "").split("/").includes(OWN) };
 }
 // In fours, two to a line, the way you'd write it.
 export async function makeCode(stolen: boolean, old: string, lost: boolean): Promise<string[]> {

@@ -17,7 +17,7 @@ answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes"
 answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0,"bring":"phones"}
 answer call "whoHas" with {"here":true,"all":[]}
-answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":""}
+answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"","near":false}
 answer call "makeCode" with ["AAAA BBBB","CCCC DDDD","EEEE FFFF","GGGG HHHH"]
 answer call "checkCode" with {"works":true,"why":"","stolen":false,"left":false,"pending":false}
 answer call "getEverythingBack" with {"back":true,"here":true,"left":false,"others":[]}
@@ -2589,12 +2589,13 @@ test "a recovery code is made, written down and typed back before it counts":
   tap "recovery-make"
   clock settle
   expect tree missing "recovery-go"
-  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry","near":false}
   tap "recovery-folder"
   clock data
   clock +10
   clock data
   expect text "recovery-place" == "A locked copy goes in “Ferry”. Only the code opens it."
+  expect tree missing "recovery-near"
   tap "recovery-go"
   clock data
   clock settle
@@ -2621,8 +2622,24 @@ test "a recovery code is made, written down and typed back before it counts":
   clock settle
   expect tree has "recovery-open"
 
+test "a folder that would be lost with the phone is pointed out before the code is made":
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"On this device","near":true}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  tap "recovery-make"
+  clock settle
+  expect tree has "recovery-near"
+  expect name "recovery-folder" == "Choose another folder"
+  expect name "recovery-go" == "Make a code"
+
 test "leaving the recovery screen forgets the code":
-  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry","near":false}
   size 466x678
   clock data
   tap "other"
@@ -2650,7 +2667,7 @@ test "leaving the recovery screen forgets the code":
   expect state recovery_code == none
 
 test "a code you wrote down can still be typed back after Ferry was closed":
-  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":true,"pending":false,"asks":false,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":true,"pending":false,"asks":false,"folder":"Ferry","near":false}
   size 466x678
   clock data
   tap "other"
@@ -2668,7 +2685,7 @@ test "a code you wrote down can still be typed back after Ferry was closed":
   expect text "recovery-done" == "Your code works"
 
 test "only the old code, or saying it's lost, makes another":
-  answer call "recoveryNow" with {"state":"old","why":"Your devices or your key changed since you made it","days":3,"waiting":false,"pending":false,"asks":true,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"old","why":"Your devices or your key changed since you made it","days":3,"waiting":false,"pending":false,"asks":true,"folder":"Ferry","near":false}
   size 466x678
   clock data
   tap "other"
@@ -2692,7 +2709,7 @@ test "only the old code, or saying it's lost, makes another":
   expect tree has "recovery-code"
 
 test "a stolen device is shut out, and it says what's left to do":
-  answer call "recoveryNow" with {"state":"works","why":"","days":1,"waiting":false,"pending":false,"asks":true,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"works","why":"","days":1,"waiting":false,"pending":false,"asks":true,"folder":"Ferry","near":false}
   answer call "checkCode" with {"works":true,"why":"","stolen":true,"left":true,"pending":true}
   size 466x678
   clock data
@@ -2721,7 +2738,7 @@ test "a stolen device is shut out, and it says what's left to do":
   expect tree has "recovery-pending"
 
 test "everything comes back on a new device, and nobody is left without asking":
-  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry"}
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry","near":false}
   answer call "getEverythingBack" with {"back":false,"here":false,"left":false,"others":["Desk"]}
   size 320x568
   clock data
