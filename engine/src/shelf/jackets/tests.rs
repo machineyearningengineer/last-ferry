@@ -1,15 +1,12 @@
 //! What has to be true of a cover that sits beside the chapters.
 use crate::{
-    entry::tests::Home,
+    entry::tests::{Home, page as bytes},
     shelf::{Shelf, Way},
 };
 use ferry_core::Print;
 use serde_json::{Value, json};
 use std::fs;
 
-fn bytes(n: u8) -> Vec<u8> {
-    [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat()
-}
 fn picture(home: &Home, name: &str, n: u8) -> String {
     let at = home.0.join("comics").join(name);
     fs::create_dir_all(at.parent().unwrap()).unwrap();
