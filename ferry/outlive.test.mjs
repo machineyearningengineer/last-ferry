@@ -69,8 +69,12 @@ now = await shown("ben")
 T("you choose to share one, and only that one", chose.is.private === false && now.seen.length === 2 && now.kept.length === 1, JSON.stringify(now))
 put("ann", "Moon/Moon 3.cbz")
 await until(async () => (await ferry("ann", "shelf")).is.works.length === 4)
-const more = await copy("ben", ann); now = await shown("ben")
+// What Ben signed last, as Ben's guests hear it. A running shelf signs what a copy brought the next time it looks.
+const notice = async () => { const g = await guest(new URL(first.replace("ferry:", "http:")).host, first), said = await g.ask(`/by/${keyOf(first)}.json`); g.end(); return said }
+const before = await notice(), more = await copy("ben", ann); now = await shown("ben")
 T("its next chapter is shared with it", more.is.copied === 1 && more.is.private === 0 && files("ben").filter(f => f.startsWith(beside + "/")).length === 3 && now.seen.length === 2, `${files("ben")}`)
+
+T("your guests are told of that chapter", before.startsWith("HTTP/1.1 200") && await until(async () => { const said = await notice(); return said.startsWith("HTTP/1.1 200") && said !== before }))
 
 // Cat only ever heard of it from Ann, and then Ann is gone for good.
 const queued = await copy("cat", await invite("ann", "Cat"), "--later")
