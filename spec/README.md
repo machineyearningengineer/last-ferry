@@ -425,7 +425,7 @@ It gets you back after losing every device you had. Nobody else has to understan
 - **If the notes haven’t arrived yet, wait, and write nothing in the folder.** A cloud drive could take an empty notice for a newer one.
 - **A stolen device is shut out with a new code.** There’s a new secret for your devices and the next key for your name. The notes under the old secret are taken out of the folder. Every device you still have is paired again.
 
-**What this can’t do.** Whoever kept an old copy of the folder, and has the old code, can still open that old copy. A device that had the spare code itself, before any code was made, may still have it, and then only a new name helps. Comics, invitations, your communities, the shelves you follow and your settings aren’t in it.
+**What this can’t do.** Whoever kept an old copy of the folder, and has the old code, can still open that old copy. A device that had the spare code itself, before any code was made, may still have it, and then only a new name helps. Comics, invitations, passwords for other apps, your communities, the shelves you follow and your settings aren’t in it.
 
 ## Between ferries
 

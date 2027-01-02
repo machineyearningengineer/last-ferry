@@ -64,8 +64,8 @@ pub(super) fn back(a: &Asked, shelf: &Shelf, mut state: State, code: &Code) -> R
             signs.public()
         ),
     };
-    text += ". Your comics come back from your other devices, or from wherever you kept the files. Invitations don't, so make \
-             new ones with `ferry invite`";
+    text += ". Your comics come back from your other devices, or from wherever you kept the files. Invitations and other apps' \
+             passwords don't, so make new ones";
     text += ". If the device was stolen, shut it out with `ferry recovery --make --stolen --code FOLDER`";
     if left {
         text += ". You never typed this code back on it, so it may still have your spare code";
