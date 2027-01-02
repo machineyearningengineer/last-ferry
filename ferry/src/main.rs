@@ -89,8 +89,14 @@ fn run() -> R<ExitCode> {
             }
         }
     }
+    let musts = || needs.iter().filter(|n| n.must && n.kind != Kind::Secret);
+    // A discussion folder you look after yourself still comes second. Ferry knows where the talk of a community is.
+    let shared = needs.iter().any(|n| n.name == "discussion") && !told.contains_key("discussion");
+    if shared && plain.len() == musts().count() + 2 {
+        told.insert("discussion".into(), plain.remove(1).into());
+    }
     let mut plain = plain.into_iter();
-    for need in needs.iter().filter(|n| n.must && n.kind != Kind::Secret) {
+    for need in musts() {
         let word = plain.next().ok_or_else(|| format!("{name} needs a {}\n\n{}", need.name, help::after(&name)))?;
         told.insert(need.name.into(), Value::String(word));
     }

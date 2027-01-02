@@ -66,7 +66,9 @@ import UniformTypeIdentifiers
     }
   }
 
-  func steer(_ way: String) -> Bool { Steer.shared.go(way) }
+  /// `every-stop` only asks whether this Mac is set to stop at every button with Tab.
+  func steer(_ way: String) -> Bool { way == "every-stop" ? NSApp.isFullKeyboardAccessEnabled : Steer.shared.go(way) }
+  func letters() -> String { NSEvent.letters }
   /// Where the pointer is, or what the keyboard is on if a key asked.
   func pointed() -> String {
     guard let window = front, let page = window.contentView else { return "" }

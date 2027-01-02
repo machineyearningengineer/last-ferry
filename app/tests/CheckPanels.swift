@@ -50,7 +50,7 @@ extension CheckReader {
       precondition(until(), "It never came", line: line)
     }
     func key(_ stage: Stage, _ text: String, _ flags: NSEvent.ModifierFlags = []) {
-      stage.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!)
+      stage.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 127)!)
     }
     func click(_ stage: Stage, _ x: CGFloat, _ y: CGFloat, _ count: Int) {
       for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {

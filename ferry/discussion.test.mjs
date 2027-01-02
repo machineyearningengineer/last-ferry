@@ -26,6 +26,11 @@ const talk = root + "/talk"
 const ask = (who, action, ...args) => run(who, action, group, talk, release, ...args)
 const post = ask("alice","comment","Blue","The ending", "--page", "2")
 check("a reader can sign without an account", post.id && post.by !== group)
+for (const name of ["Who?", "Con", "A/B: C"]) {
+  const odd = ask("bob", "comment", name, "Hi"), said = ask("bob", "comments").comments.find(c => c.id === odd.id)
+  check(`a name stays as it was written: ${name}`, said.name === name); ask("bob", "respond", odd.id, "retract")
+}
+{ const odd = ask("bob", "comment", "Eve\u202eevE", "Hi"); check("but never turns the words around", ask("bob", "comments").comments.find(c => c.id === odd.id).name === "EveevE"); ask("bob", "respond", odd.id, "retract") }
 const reply = ask("bob","comment","Red","Agreed", "--reply", post.id)
 check("a reader without the comic can reply", reply.by && reply.by !== post.by)
 const hidden = ask("alice","comments")

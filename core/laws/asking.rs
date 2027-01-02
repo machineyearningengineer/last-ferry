@@ -27,6 +27,8 @@ fn requests_are_read_exactly() {
         Thing::File(print),
         Thing::Have(print),
         Thing::Verified(print),
+        Thing::Talk(None),
+        Thing::Talk(Some(print)),
     ] {
         for from in [0, 7] {
             let asked = http::request(http::ask(thing, "localhost", from).as_bytes(), None, true).unwrap();
@@ -42,9 +44,16 @@ fn requests_are_read_exactly() {
     assert_eq!(get("POST / HTTP/1.1", "host: localhost\r\n"), Err(Refusal::OnlyReading));
     assert_eq!(get("GET / HTTP/1.1", "host: localhost\r\ncontent-length: 5\r\n"), Err(Refusal::OnlyReading));
     assert_eq!(get("GET /", "host: localhost\r\n"), Err(Refusal::Nonsense));
-    // Only two things can be given: a note, and where you are. `may` says who by.
-    for (path, fits) in [(Thing::Places, true), (Thing::Newest(key), true), (Thing::Works, false), (Thing::Home, false)]
-    {
+    // Only three things can be given: a note, where you are, and a community's talk. `may` says who by.
+    for (path, fits) in [
+        (Thing::Places, true),
+        (Thing::Newest(key), true),
+        (Thing::Talk(None), true),
+        (Thing::Talk(Some(print)), true),
+        (Thing::Works, false),
+        (Thing::Home, false),
+        (Thing::File(print), false),
+    ] {
         let given = get(&format!("PUT {} HTTP/1.1", path.path()), "host: localhost\r\ncontent-length: 5\r\n");
         assert_eq!(given.map(|asked| asked.gives), if fits { Ok(Some(5)) } else { Err(Refusal::OnlyReading) });
     }
@@ -85,7 +94,7 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         Thing::State | Thing::Works | Thing::Places | Thing::Work(_) => true,
         Thing::Home | Thing::Part(_) | Thing::Who | Thing::Line(_) | Thing::Newest(_) => false,
         Thing::File(_) | Thing::Have(_) | Thing::Verified(_) | Thing::Pair(_) => false,
-        Thing::Meet(_) | Thing::Met(_) => false,
+        Thing::Meet(_) | Thing::Met(_) | Thing::Talk(_) => false,
     };
     let all = [
         Thing::Home,
@@ -104,6 +113,8 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
         Thing::Pair(print),
         Thing::Meet(print),
         Thing::Met(print),
+        Thing::Talk(None),
+        Thing::Talk(Some(print)),
     ];
     for thing in all {
         for method in ["GET", "HEAD", "PUT"] {
@@ -114,6 +125,16 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
                 continue;
             };
             let may = |caller| asked.may(caller).is_some();
+            // A member has the proof of who they're talking to, and the talk. Nothing else here is ever theirs, and
+            // nobody else has the talk, whoever they are.
+            let talk = matches!(thing, Thing::Talk(_));
+            assert_eq!(may(Caller::Member), talk || matches!(thing, Thing::Line(_)), "{head}");
+            if talk {
+                for caller in [Caller::Mine, Caller::Guest, Caller::Owner, Caller::Pairing, Caller::Stranger] {
+                    assert!(!may(caller), "{head}");
+                }
+                continue;
+            }
             if matches!(thing, Thing::Meet(_) | Thing::Met(_)) {
                 for caller in [Caller::Mine, Caller::Guest, Caller::Owner, Caller::Pairing, Caller::Stranger] {
                     assert!(!may(caller), "{head}");
@@ -139,7 +160,7 @@ fn nobody_gets_anything_before_we_know_who_they_are() {
 }
 #[test]
 fn only_you_and_your_devices_see_what_you_keep_private() {
-    let all = [Caller::Stranger, Caller::Pairing, Caller::Guest, Caller::Mine, Caller::Owner];
+    let all = [Caller::Stranger, Caller::Pairing, Caller::Member, Caller::Guest, Caller::Mine, Caller::Owner];
     for (site, sees) in [("", vec![Caller::Mine, Caller::Owner]), ("origin: https://a.example\r\n", vec![Caller::Mine])]
     {
         let head = format!("GET / HTTP/1.1\r\nhost: localhost\r\n{site}\r\n");
@@ -154,7 +175,7 @@ proptest! {
     fn a_stranger_hears_the_same_whatever_they_ask(
         raw in prop_oneof![
             proptest::collection::vec(any::<u8>(), 0..200),
-            ("(GET|HEAD|PUT|POST|[A-Z]{1,8})", "/(who|line|works|state|(f|have|work|pair|line|meet|met)/[0-9a-f]{64}|[ -~]{0,40})",
+            ("(GET|HEAD|PUT|POST|[A-Z]{1,8})", "/(who|line|works|state|talk|(f|have|work|pair|line|meet|met|talk)/[0-9a-f]{64}|[ -~]{0,40})",
              "(host: (localhost|10.0.0.2:7077|evil.example)\r\n)?", "(content-length: [0-9]{1,5}\r\n)?")
                 .prop_map(|(method, path, host, long)| format!("{method} {path} HTTP/1.1\r\n{host}{long}\r\n").into_bytes()),
         ],
@@ -232,7 +253,7 @@ fn only_our_private_history_replies_advertise_compact_pushes() {
     let thing = Thing::File(Print::of(b"piece"));
     let ask = http::ask(thing, "localhost", 0);
     let request = http::request(ask.as_bytes(), None, false).unwrap();
-    for caller in [Caller::Mine, Caller::Pairing, Caller::Guest, Caller::Owner] {
+    for caller in [Caller::Mine, Caller::Pairing, Caller::Member, Caller::Guest, Caller::Owner] {
         let (head, _) = http::device_reply(&request, thing, caller, 12);
         assert_eq!(http::compact_push(head.as_bytes()), caller == Caller::Mine);
         assert_eq!(http::answer(head.as_bytes(), 0, 12).unwrap(), Heard::Here(0, 12));

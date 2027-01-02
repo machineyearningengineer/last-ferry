@@ -31,24 +31,19 @@ cases! {
         Pair(Print) => "The way in for one more device of yours. It works once.",
         Meet(Print) => "The first word from somebody typing a code that's on the screen here. Nobody may have it by these rules.",
         Met(Print) => "Their proof that they had the code. The same goes for this.",
+        Talk(Option<Print>) => "What's said in the community a member was invited to, or one message of it. They give theirs the same way.",
     }
 }
 impl Thing {
     /// From the path in a request. Anything that isn't exactly one of ours is nothing.
     pub fn read(path: &str) -> Option<Thing> {
-        let plain = [Thing::Home, Thing::Who, Thing::Line(None), Thing::State, Thing::Works, Thing::Places];
-        let mut whole = plain.into_iter().chain(PARTS.map(Thing::Part));
-        if let Some(thing) = whole.find(|thing| thing.path() == path) {
-            return Some(thing);
-        }
-        let (kind, name) = path.strip_prefix('/')?.split_once('/')?;
-        if kind == "by" {
-            return PublicKey::read(name.strip_suffix(".json")?).map(Thing::Newest);
-        }
-        let (print, line) = (Print::read(name)?, |proof| Thing::Line(Some(proof)));
-        let named =
-            [Thing::File, Thing::Verified, Thing::Have, Thing::Work, Thing::Pair, Thing::Meet, Thing::Met, line];
-        named.map(|thing: fn(Print) -> Thing| thing(print)).into_iter().find(|thing| thing.path() == path)
+        use Thing::*;
+        let plain = [Home, Who, Line(None), State, Works, Places, Talk(None)].into_iter().chain(PARTS.map(Part));
+        let print = path.rsplit_once('/').and_then(|(_, name)| Print::read(name));
+        let named = [File, Verified, Have, Work, Pair, Meet, Met, |p| Line(Some(p)), |p| Talk(Some(p))];
+        let named = print.into_iter().flat_map(|p| named.map(|thing: fn(Print) -> Thing| thing(p)));
+        let key = path.strip_prefix("/by/").and_then(|name| PublicKey::read(name.strip_suffix(".json")?)).map(Newest);
+        plain.chain(named).chain(key).find(|thing| thing.path() == path)
     }
     /// The path to ask for it.
     pub fn path(self) -> String {
@@ -69,6 +64,8 @@ impl Thing {
             Thing::Pair(print) => format!("/pair/{print}"),
             Thing::Meet(says) => format!("/meet/{says}"),
             Thing::Met(proof) => format!("/met/{proof}"),
+            Thing::Talk(None) => "/talk".into(),
+            Thing::Talk(Some(id)) => format!("/talk/{id}"),
         }
     }
     /// Named after its own bytes, so it can be kept for ever.
@@ -83,6 +80,7 @@ cases! {
     pub enum Caller {
         Stranger => "Nobody we know. They hear the same no to everything, so they can't tell what's here or whose it is.",
         Pairing => "Somebody with a pairing link. It's good for one thing.",
+        Member => "Somebody in one of your communities. They reach what's said there, and nothing on the shelf.",
         Guest => "Somebody who was invited, or anybody at all if the shelf is public.",
         Mine => "One of your own devices.",
         Owner => "You, on this computer, with the secret that shows it.",
@@ -95,7 +93,7 @@ pub struct Request {
     pub thing: Option<Thing>,
     /// Where to carry on from, in a long list.
     pub after: String,
-    /// They're giving us something this long: a note for one of your other devices, or where you are.
+    /// They're giving us something this long: a note for one of your other devices, where you are, or something said.
     pub gives: Option<u64>,
     /// Skip this many bytes, because they already have them.
     pub from: u64,
@@ -116,8 +114,9 @@ impl Request {
             Thing::Pair(_) => caller == Caller::Pairing,
             Thing::Meet(_) | Thing::Met(_) => false, // engine/src/typed.rs hears these first
             Thing::Line(_) => caller != Caller::Stranger,
+            Thing::Talk(_) => caller == Caller::Member,
             Thing::Newest(_) if self.gives.is_some() => caller == Caller::Mine,
-            _ => !matches!(caller, Caller::Stranger | Caller::Pairing),
+            _ => matches!(caller, Caller::Guest | Caller::Mine | Caller::Owner),
         })
     }
     /// Whether they see what's kept private too: only you, and your own devices.
@@ -200,7 +199,7 @@ pub fn request(head: &[u8], pass: Option<&str>, owner: bool) -> Result<Request, 
     let after = query.split('&').find_map(|pair| pair.strip_prefix("after=")).unwrap_or("");
     let from = field(head, "range").and_then(|r| r.strip_prefix("bytes=")?.strip_suffix('-')?.parse().ok());
     let close = field(head, "connection").is_some_and(|c| c.eq_ignore_ascii_case("close"));
-    if gives.is_some() && !matches!(thing, Some(Thing::Newest(_) | Thing::Places)) {
+    if gives.is_some() && !matches!(thing, Some(Thing::Newest(_) | Thing::Places | Thing::Talk(_))) {
         return Err(Refusal::OnlyReading);
     }
     Ok(Request {

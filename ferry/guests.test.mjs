@@ -47,7 +47,7 @@ const once = (s, path) => new Promise(ok => {
 const code = said => +said.slice(9, 12)
 const mine = path => fetch(ann.page + path), chapter = (await (await mine("/works")).json()).works[0].release
 const page = (await (await mine(`/f/${chapter}`)).text()).match(/[0-9a-f]{64}/g).find(p => p !== chapter)
-const paths = ["/", "/who", "/line", `/line/${"ab".repeat(32)}`, "/state", "/works", "/works?after=x", "/places", `/work/${chapter}`, `/by/${key}.json`, `/have/${chapter}`, `/f/${chapter}`, `/f/${page}`, `/f/${"0".repeat(64)}`, `/pair/${"ab".repeat(32)}`, "/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js", "/words.woff2", "/nothing", "/%2e%2e/key"]
+const paths = ["/", "/who", "/line", `/line/${"ab".repeat(32)}`, "/state", "/works", "/works?after=x", "/places", `/work/${chapter}`, `/by/${key}.json`, `/have/${chapter}`, `/f/${chapter}`, `/f/${page}`, `/f/${"0".repeat(64)}`, `/pair/${"ab".repeat(32)}`, "/shelf.js", "/ferry.js", "/keys.js", "/mldsa.js", "/words.woff2", "/talk", `/talk/${"ab".repeat(32)}`, "/nothing", "/%2e%2e/key"]
 const asks = [
   ...["GET", "HEAD", "PUT", "POST", "OPTIONS"].flatMap(how => paths.map(path => `${how} ${path} HTTP/1.1\r\nhost: ${at}\r\n${how === "PUT" ? "content-length: 0\r\n" : ""}\r\n`)),
   ...[2, 5000].map(n => `PUT /by/${key}.json HTTP/1.1\r\nhost: ${at}\r\ncontent-length: ${n}\r\n\r\n${"{}".repeat(n / 2)}`), `PUT /places HTTP/1.1\r\nhost: ${at}\r\ncontent-length: 2\r\n\r\n{}`,

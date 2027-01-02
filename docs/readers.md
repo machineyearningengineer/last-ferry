@@ -34,6 +34,17 @@ One big comic site kept a public list of what its readers wanted. We read throug
 
 **Fitting the width** isn’t a setting. Pressing a page twice fills the width with it, and choosing Down scrolls a whole comic that way, with a gap between its pages. A comic that’s drawn as a strip never gets the gap.
 
+## Keys for either hand
+
+| Left hand | Right hand | In pages | In a strip |
+|---|---|---|---|
+| A, D | ←, → | The page on that side | A whole page back or on |
+| W, S | ↑, ↓ | Back or on | Scrolls |
+| Q, E | ⇧←, ⇧→ | The chapter on that side | The chapter before or after |
+| Space, ⇧Space | Space, ⇧Space | On, or back | Scrolls |
+
+In a comic that reads right to left, left is on, in pages and in a strip. N and P are always the next chapter and the one before. Outside a book, both hands move around the shelf. Tab goes to the next part of the window, such as the bar, the sidebar or the page, and ⇧Tab to the one before. Press `?` for all of them, as they’re printed on your keyboard. Press one of them there, then the key you’d rather have. If that’s already something else, the two swap. Arrows, Return, Space, Tab, Esc, numbers and anything with ⌘ stay where they are, and “Put them all back” undoes the rest.
+
 ## Looking closer, and further away
 
 100% is the page as it fits. Pinch, hold ⌘ and turn the wheel, tap the middle twice, or press ⌘+ and ⌘−. What’s under your fingers or the pointer stays there. With a key it’s the middle. A small sign says how close you are while it changes, goes two seconds later, and fits the page again if you press it. So does ⌘0.
