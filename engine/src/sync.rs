@@ -3,7 +3,6 @@
 use crate::{
     R,
     apps::App,
-    hear,
     share::Site,
     shelf::{Shelf, Work},
     wire::Wire,
@@ -15,7 +14,6 @@ use serde_json::{Value, json};
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},
-    time::Duration,
 };
 
 /// What this ferry calls itself. An app leaves out what it said itself, so this can't be the name of one.
@@ -27,7 +25,9 @@ pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &
         Ask::Known => Ok(json!({ "authorized": "OK" })),
         Ask::Get { book } => site.with(|shelf| now(shelf, book, app)),
         Ask::Put { size } => {
-            let raw = hear::short(s, kept, *size, PATIENCE).map_err(io::Error::other)?;
+            let Some(raw) = app.rest(site, s, kept, *size).map_err(io::Error::other)? else {
+                return s.write_all(Refusal::NotHere.reply().as_bytes());
+            };
             site.with(|shelf| moved(shelf, &raw, app))
         }
     };
@@ -42,8 +42,6 @@ pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &
     );
     s.write_all(&[head.as_bytes(), said.as_bytes()].concat())
 }
-/// An app waits 5 seconds for an answer, so there's no use in waiting longer for the question.
-const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What KOReader will call this file.
 fn called(file: &mut File) -> io::Result<String> {

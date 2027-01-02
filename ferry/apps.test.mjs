@@ -133,6 +133,14 @@ T("the password opens nothing but the catalogue", same(await ask("/")) && same(a
 
 { const at = `${data}/apps.json`, was = readFileSync(at); writeFileSync(at, "{"); const r = run("passwords", shelf); writeFileSync(at, was)
   T("a damaged list isn't an empty one", r.code !== 0 && /is damaged/.test(r.said), r.said) }
+// The password is looked up when the question begins, so it can end while the rest is still on its way.
+const halfway = (path, password, said, then) => new Promise((ok, no) => {
+  const body = JSON.stringify(said), q = request({ host: lan, port: door, path, method: "PUT", agent: false, headers: { "x-auth-user": "ferry", "x-auth-key": md5(password), "x-api-key": password, "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, s => { s.resume(); s.on("end", () => ok(s.statusCode)) })
+  q.on("error", no); q.write(body.slice(0, 5)); setTimeout(() => { then(); q.end(body.slice(5)) }, 1000)
+})
+{ const slow = J("password", "Slow").password, was = JSON.stringify(works()), at = "/opds/syncs/progress", there = { progress: "1", percentage: 0.25, device: "Kobo", device_id: "K1" }
+  const fine = await halfway(at, slow, { document: "0".repeat(32), ...there }, () => {}), code = await halfway(at, slow, { document: two, ...there }, () => run("revoke", "Slow", shelf))
+  T("a place that's still coming when its password ends isn't kept", fine === 200 && code === 404 && JSON.stringify(works()) === was, `${fine} ${code} ${works()[1].page}`) }
 const ended = run("revoke", "Kobo", shelf)
 T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")

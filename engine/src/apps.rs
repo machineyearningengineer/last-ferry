@@ -6,7 +6,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{hex, many, now},
-    devices, disk, opds,
+    devices, disk, hear, opds,
     share::Site,
     shelf::Shelf,
     sync,
@@ -17,7 +17,7 @@ use ferry_core::{Print, name};
 use ferry_integrations::{apps, sync as place};
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
-use std::{io, path::Path};
+use std::{io, path::Path, time::Duration};
 
 /// Every password, for any shelf. What's kept can't be typed in, but it's as private as the rest.
 const FILE: &str = "apps.json";
@@ -32,7 +32,24 @@ const USER: &str = "ferry";
 pub(crate) struct App {
     /// It may see what you keep private.
     pub(crate) private: bool,
+    /// What's kept of its password.
+    key: String,
 }
+impl App {
+    /// The app with this password, if it still works.
+    fn with(site: &Site, key: String) -> Option<App> {
+        let all = site.with(|shelf| mine(shelf, &site.home)).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
+        let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
+        Some(App { private: row["private"] == true, key })
+    }
+    /// The rest of what it's sending. Nothing, if its password ended before all of that was here.
+    pub(crate) fn rest(&self, site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Option<Vec<u8>>> {
+        let raw = hear::short(s, kept, size, PATIENCE)?;
+        Ok(App::with(site, self.key.clone()).map(|_| raw))
+    }
+}
+/// An app waits 5 seconds for an answer, so there's no use in waiting longer for the question.
+const PATIENCE: Duration = Duration::from_secs(10);
 /// What an app asked.
 enum Wants {
     Catalogue(apps::Asked),
@@ -122,10 +139,7 @@ pub(crate) fn asked(site: &Site, head: &[u8]) -> Option<Heard> {
         Some(asked) => (kept(&typed(&asked.basic)?), Wants::Catalogue(asked)),
         None => place::asked(head).map(|asked| (synced(&asked.key), Wants::Place(asked)))?,
     };
-    let key = key.to_string();
-    let all = site.with(|shelf| mine(shelf, &site.home)).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
-    let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
-    Some(Heard { wants, app: App { private: row["private"] == true } })
+    Some(Heard { wants, app: App::with(site, key.to_string())? })
 }
 
 const NAME: Need =
