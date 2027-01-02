@@ -807,8 +807,8 @@ const called = (at: string | null) => {
 };
 export async function recoveryNow(_visit: number) {
   const notes = await carried();
-  const { state, why, days, waiting, pending, asks, at } = await act("recovery", {});
-  return { state, why: why ?? "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: near(notes || at || "") };
+  const { state, why, days, waiting, pending, asks, at, older, others, invited, hosts } = await act("recovery", {});
+  return { state, why: why ? why[0].toUpperCase() + why.slice(1) : "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: near(notes || at || ""), older: older.length > 0, paired: others.length > 0, invited, hosts };
 }
 // In fours, two to a line, the way you'd write it.
 export async function makeCode(stolen: boolean, old: string, lost: boolean): Promise<string[]> {
@@ -819,13 +819,17 @@ export async function makeCode(stolen: boolean, old: string, lost: boolean): Pro
   return groups.flatMap((g, i) => (i % 2 ? [] : [[g, groups[i + 1]].join(" ")]));
 }
 export async function checkCode(code: string) {
-  const { state, why, stolen, left, pending } = await act("recovery", { code });
-  return { works: state === "works", why: why ?? "", stolen: stolen ?? false, left: left ?? false, pending };
+  const { state, why, stolen, key, left, pending, older, others } = await act("recovery", { code });
+  return { works: state === "works", why: why ?? "", stolen: stolen ?? false, key: key ?? false, left: left ?? false, pending, older: older.length > 0, paired: others.length > 0 };
 }
 export async function getEverythingBack(code: string, again: boolean) {
   const at = (await carried()) || (await act("recovery", {})).at;
-  const { back, why, left, others } = await act("recovery", { back: true, at, code, again });
-  return { back, here: back && !why, left: left ?? false, others };
+  const { back, why, left, others, replaces, shut } = await act("recovery", { back: true, at, code, again });
+  return { back, here: back && !why, left: left ?? false, others, replaces, shut: shut ?? false };
+}
+// Goes on without what you'd read, when it never arrives.
+export async function withoutReading(): Promise<boolean> {
+  return (await act("recovery", { lost: true })).back;
 }
 // A link and its drawing, for one more device of yours or for somebody you invite.
 export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {

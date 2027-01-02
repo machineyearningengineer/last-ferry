@@ -79,7 +79,7 @@ for (const [what, how] of Object.entries(plant)) {
   reset(start); const other = `${tmp}/second`; mkdirSync(other); await ferry("phone", "sync", "--folder", other)
   const made = await recovery("phone", ["--make"], P); renameSync(cloud, `${cloud}-away`)
   const sure = await recovery("phone", [], made.is.code), is = await name("phone"), says = await told("phone"); renameSync(`${cloud}-away`, cloud)
-  T("an old copy that's out of reach is said to still work", made.code === 0 && sure.code === 0 && sure.is.older === true && is.older.length === 1 && /may still work/.test(says), says.trim().slice(0, 300))
+  T("an old copy that's out of reach is said to still work", made.code === 0 && sure.code === 0 && sure.is.older.length === 1 && is.older.length === 1 && /may still work/.test(says), says.trim().slice(0, 300))
   await ferry("phone", "sync"); await fresh("new"); const old = await back("new", P); T("and it's taken away once it can be", old.code === 2 && /old code/.test(old.said) && !(await name("phone")).older.length)
 }
 
@@ -105,7 +105,7 @@ for (const invited of [false, true]) {
 for (const first of ["the Mac's name first", "the shut-out first"]) {
   reset(start); await thief(); let Q = P
   if (first === "the shut-out first") Q = (await code("phone", P, "--stolen")).code
-  const ours = read("phone", "ours"), r = await back("phone", M, "--again"); if (first === "the shut-out first") T("the code of a device you shut out brings its name back, and not the device", r.code === 0 && read("phone", "ours").equals(ours), r.said.trim().slice(0, 90))
+  const ours = read("phone", "ours"), r = await back("phone", M, "--again"); if (first === "the shut-out first") T("the code of a device you shut out brings its name back, and not the device", r.code === 0 && r.is.shut === true && read("phone", "ours").equals(ours), r.said.trim().slice(0, 90))
   const done = await code("phone", M, "--stolen"), link = await share("phone"); await ferry("friend", "copy", link); await stop("phone")
   const fake = await share("thief"), fooled = await ferry("friend", "copy", fake); await stop("thief")
   T(`${first}: a friend refuses the thief under the Mac's name`, done.sure.code === 0 && done.sure.is.key === true && link.split("#")[1] === mac && fake.split("#")[1] === mac && fooled.code !== 0 && /replaced/.test(fooled.said), fooled.said.trim().slice(0, 80))

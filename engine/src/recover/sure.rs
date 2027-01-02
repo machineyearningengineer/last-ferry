@@ -1,7 +1,7 @@
 //! From the moment a code is typed back: it counts, and everything that follows from it is done, however often we're stopped.
 use super::{
     Answer, Code, FILE, Folder, OWN_NAME, Ours, Path, R, Shelf, State, back, community, devices, disk, fs, group, hex,
-    invite, json, notes, older, others, ours, secret_now, sign, spare, status, unhex,
+    invite, json, notes, older, olds, others, ours, secret_now, sign, spare, status, unhex,
 };
 
 /// Typing it back is what makes it count.
@@ -59,7 +59,7 @@ pub(super) fn check(shelf: &Shelf, home: &Path, state: &mut State, code: &Code) 
         if let Err(why) = &done {
             text += &format!(". The folder isn't up to date yet: {why}. It's finished the next time you sync");
         }
-        let data = json!({ "state": "works", "stolen": stolen, "key": moved, "left": stolen && left, "pending": state.next.is_some(), "older": !state.older.is_empty(), "others": others });
+        let data = json!({ "state": "works", "stolen": stolen, "key": moved, "left": stolen && left, "pending": state.next.is_some(), "older": olds(state), "others": others });
         let answer = Answer { well: done.is_ok(), ..Answer::new(data, text) };
         return Ok(if moved { spare::warn(answer, disk::key(home)?.lock()) } else { answer });
     }

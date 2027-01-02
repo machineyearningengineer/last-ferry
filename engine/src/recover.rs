@@ -109,12 +109,16 @@ fn status(state: &State, shelf: &Shelf, home: &Path) -> R<Answer> {
     let data = json!({
         "state": is, "why": why, "days": state.live().map(|made| now().saturating_sub(made.made) / 86400),
         "waiting": state.waiting().is_some(), "pending": state.next.as_ref().is_some_and(|next| next.sure),
-        "asks": asks(state, home)?, "at": notes(shelf)?, "older": state.older.iter().map(|(at, _)| at).collect::<Vec<_>>(),
+        "asks": asks(state, home)?, "at": notes(shelf)?, "older": olds(state),
         "others": others(shelf, home)?, "invited": invite::anybody(home)?, "hosts": community::hosting(home)?,
     });
     Ok(Answer { well: why.is_none(), ..Answer::new(data, text) })
 }
-/// Says so while a copy an older code opens may still be somewhere.
+/// Where a copy an older code opens may still be.
+fn olds(state: &State) -> Vec<&Path> {
+    state.older.iter().map(|(at, _)| at.as_path()).collect()
+}
+/// Says so while there is one.
 fn older(state: &State) -> String {
     state.older.first().map_or(String::new(), |(at, _)| {
         format!(

@@ -308,6 +308,9 @@ component App:
     recovery_wrong
     recovery_busy
     leaving_for_code
+    replaces_name
+    code_asks
+    goOnWithout
     recoveryStep
     openRecovery
     closeRecovery
@@ -2321,7 +2324,6 @@ component App:
       leave()
   // What you typed for one place isn't kept for the next.
   action forgetTyped:
-    closeRecovery()
     if showing == "servers":
       address = ""
       user = ""

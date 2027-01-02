@@ -128,7 +128,7 @@ pub(super) fn back(a: &Asked, shelf: &Shelf, mut state: State, code: &Code) -> R
     };
     let data = json!({
         "back": true, "name": signs.public().to_string(), "heard": heard, "why": why, "left": left,
-        "invited": invite::any(shelf, home)?, "others": [], "replaces": false,
+        "invited": invite::any(shelf, home)?, "others": [], "replaces": false, "shut": shut,
     });
     Ok(Answer { well: why.is_none(), ..Answer::new(data, text) })
 }

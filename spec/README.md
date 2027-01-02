@@ -422,10 +422,13 @@ It gets you back after losing every device you had. Nobody else has to understan
 
 **The file holds what your devices share, your key, and your spare code if it was on that device.** Then the spare code is taken off the device. What you’ve read isn’t in it, because the notes beside it have that.
 
-- **A code counts once it’s typed back.** Until then the one before it works. After that, the older file only says `replaced`.
+- **A code counts once it’s typed back.** Until then the one before it works. After that, the older file only says `replaced`, and that’s done before anything else. If its folder can’t be reached, Ferry says the older code may still work, and tries again on each sync.
 - **A wrong code changes nothing.** Everything is opened and checked before anything is written. A file with an older key than this device has for the same name is refused.
-- **If the notes haven’t arrived yet, wait, and write nothing in the folder.** A cloud drive could take an empty notice for a newer one.
-- **A stolen device is shut out with a new code.** There’s a new secret for your devices and the next key for your name. The notes under the old secret are taken out of the folder. A password you typed into another app on it works until you end that one. Every device you still have is paired again.
+- **If the notes haven’t arrived yet, wait, and write nothing in the folder.** A cloud drive could take an empty notice for a newer one. They’ve arrived once the notice opens and is signed by what your devices share. One that’s cut short, empty or somebody else’s hasn’t. If it never arrives, you can say so, and then what’s there is renamed, not deleted.
+- **A device that’s already somebody asks first.** It is if it has a code of its own, has invited somebody, has a public shelf, or is paired with the devices the code is for. Two devices that use one key look like one to everybody else.
+- **A stolen device is shut out with a new code.** There’s a new secret for your devices and the next key for your name. The notes under the old secret are taken out of the folder, and whatever was put in their place doesn’t stop the rest. A password you typed into another app on it works until you end that one. Every device you still have is paired again.
+- **Each device has a name of its own, and only its own code can take that name back.** Shutting out a Mac from a phone replaces the phone’s key and what they share. The Mac can still share under the Mac’s name. So get that name back with the Mac’s code first or after, on a device you have, and shut it out again. That code only brings the name then, not the devices you left.
+- **Invitations still work, and so does a place in a community.** End an invitation that was on that device. Whoever keeps the community removes the device there, because it joined with a key of its own. A community the stolen device keeps stays with it.
 
 **What this can’t do.** Whoever kept an old copy of the folder, and has the old code, can still open that old copy. A device that had the spare code itself, before any code was made, may still have it, and then only a new name helps. Comics, invitations, passwords for other apps, your communities, the shelves you follow and your settings aren’t in it.
 
