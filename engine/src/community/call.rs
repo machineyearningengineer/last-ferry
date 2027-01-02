@@ -4,7 +4,7 @@ use crate::{
     copy::link as led,
     hear,
     invite::SCHEME,
-    line::{Place, dial},
+    line::{Place, dial, quiet},
     tls,
     way::Way,
     wire::{Timed, Wire},
@@ -52,7 +52,11 @@ impl Call {
     /// Rings them, proves we were invited, and hears who they are.
     pub(super) fn open(to: &Place, most: Duration) -> R<Call> {
         let until = Instant::now() + most;
-        let away = |e| format!("Couldn't reach the Ferry that keeps this community: {e}");
+        let away = |e: Box<dyn std::error::Error + Send + Sync>| {
+            let why: String =
+                if e.downcast_ref().is_some_and(quiet) { "it didn't answer".into() } else { e.to_string() };
+            format!("Couldn't reach the Ferry that keeps this community: {why}")
+        };
         let (s, line) = dial(&to.host).and_then(|s| tls::call(Timed::new(s, QUIET.min(most))?)).map_err(away)?;
         let mut call = Call { s: Box::new(s), line, host: to.host.clone(), until };
         let proof = to.way.as_ref().ok_or("You need an invitation")?.prove(to.by, line)?;

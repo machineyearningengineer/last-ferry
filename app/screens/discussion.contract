@@ -9,6 +9,8 @@ type SignedPost = { group: string, release: string, by: string, retracted: bool 
 type ThreadView = { ready: bool, messages: Message[4096], covered: number, mine: string }
 
 members App:
+  // In a folder you look after yourself, and not in a community.
+  state talk_folder = false
   state talk_release = ""
   state talk_label = ""
   state talk_page = 0
@@ -21,8 +23,8 @@ members App:
   state talk_writers: Community[16] = []
   derive talking = showing == "discussion" && talk_release != ""
   derive talk_scope = all_talk ? "all:" + communities.map(g => g.key).join(",") : community
-  resource talk_data = readTalk(talk_scope, talk_release, talk_visit) as shape Conversation else empty() when talking && community != ""
-  derive talk_ready = talking && community != "" && talk_data.group == talk_scope && talk_data.release == talk_release && !pending(talk_data) && !failed(talk_data)
+  resource talk_data = readTalk(talk_scope, talk_release, talk_visit) as shape Conversation else empty() when talking && talk_folder && community != ""
+  derive talk_ready = talking && talk_folder && community != "" && talk_data.group == talk_scope && talk_data.release == talk_release && !pending(talk_data) && !failed(talk_data)
   derive talk_posts = ThreadView(ready=talk_ready, messages=(talk_ready ? talk_data.messages : []), covered=(talk_ready ? talk_data.covered : 0), mine=(first(talk_writers.filter(w => w.key == community).map(w => w.title)) ?? ""))
   mutation talk_setup as shape Community then connectedTalk
     on failed(e):
@@ -39,6 +41,12 @@ members App:
       talk_note = ""
       talk_warning = ""
       talk_visit = talk_visit + 1
+      talk_folder = false
+      club_beat = 0
+      club_pin = ""
+      club_fell = ""
+      club_go = ""
+      club_wrong = ""
       openSheet("discussion", path("discussion"), "")
   action discussHere:
     if ready:

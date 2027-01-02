@@ -228,3 +228,29 @@ fn only_a_whole_link_to_a_community_is_one() -> R<()> {
     assert!(crate::copy::link(&format!("ferry://a:1/?member={secret}#{key}")).is_err(), "it never leads to a shelf");
     Ok(())
 }
+#[test]
+fn whoever_starts_it_has_a_name_and_comments_come_in_the_order_they_got_here() -> R<()> {
+    let home = Home::new("name")?;
+    let books = Home::new("name-books")?;
+    let ask = |action: &crate::action::Action, told: Value| {
+        let told = told.as_object().cloned().unwrap_or_default();
+        (action.run)(&Asked { folder: &books.0, home: &home.0, told: &told, say: &|_| {} }).map(|answer| answer.data)
+    };
+    assert!(ask(&actions::COMMUNITY, json!({ "name": "One", "as": "x".repeat(41) })).is_err());
+    ask(&actions::COMMUNITY, json!({ "name": "One", "as": "Dawn" }))?;
+    assert_eq!(ask(&actions::COMMUNITIES, json!({}))?["communities"][0]["as"], "Dawn");
+    let about = Print::of(b"chapter").to_string();
+    for (n, say) in ["first", "second", "third", "fourth"].iter().enumerate() {
+        let said = ask(&crate::discussion::COMMENT, json!({ "group": "One", "release": about, "say": say }))?;
+        let key = key(&rows(&home.0)?[0], "community").ok_or("it has a key")?;
+        let file =
+            dir(&home.0, key).join("talk").join(format!("{about}-{}.comment", said["id"].as_str().unwrap_or("")));
+        let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000 + n as u64);
+        std::fs::File::options().append(true).open(file)?.set_modified(when)?;
+    }
+    let all = ask(&crate::discussion::COMMENTS, json!({ "group": "One", "release": about }))?;
+    let said: Vec<_> =
+        all["comments"].as_array().into_iter().flatten().map(|c| (c["name"].as_str(), c["say"].as_str())).collect();
+    assert_eq!(said, ["first", "second", "third", "fourth"].map(|say| (Some("Dawn"), Some(say))));
+    Ok(())
+}

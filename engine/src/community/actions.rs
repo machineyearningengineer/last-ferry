@@ -22,7 +22,11 @@ const WHICH: Need = must("community", "Its key from communities, or its name if 
 pub(crate) const COMMUNITY: Action = Action {
     name: "community",
     says: "Start a community on this computer. Only people you invite can find it",
-    needs: &[must("name", "What to call it"), may("about", Kind::Text, "The series it's about")],
+    needs: &[
+        must("name", "What to call it"),
+        may("about", Kind::Text, "The series it's about"),
+        may("as", Kind::Text, "The name others see beside what you say, up to 40 characters"),
+    ],
     does: Does::Keys,
     run: community,
 };
@@ -95,9 +99,13 @@ pub(crate) const SYNC: Action = Action {
     run: sync,
 };
 
+const SHORT: &str = "Choose a name up to 40 characters";
 fn community(a: &Asked) -> R<Answer> {
     let clean = |of| a.text(of).and_then(super::called);
-    let (called, about) = (clean("name").ok_or("Give it a name")?, clean("about"));
+    let (called, about, who) = (clean("name").ok_or("Give it a name")?, clean("about"), clean("as"));
+    if who.as_ref().is_some_and(|who| who.chars().count() > 40) {
+        return Err(SHORT.into());
+    }
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;
     let community = change(&home, |all| {
@@ -109,7 +117,7 @@ fn community(a: &Asked) -> R<Answer> {
             return Err(format!("You're in {MOST} communities already. Leave one first").into());
         }
         let key = Folder::start(&home)?.to_string();
-        all.push(json!({ "community": key, "name": called, "about": about, "mine": true }));
+        all.push(json!({ "community": key, "name": called, "about": about, "mine": true, "as": who }));
         Ok(key)
     })?;
     let text = format!(
@@ -144,7 +152,7 @@ fn communities(a: &Asked) -> R<Answer> {
         let left = if waiting > 0 { format!(", {waiting} waiting to be sent") } else { String::new() };
         text.push(format!("{} · {how} · {}{left}\n{community}", word(&row, "name"), many(n, "member")));
         out.push(json!({
-            "community": row["community"], "name": row["name"], "about": row["about"], "mine": own, "members": n,
+            "community": row["community"], "name": row["name"], "about": row["about"], "as": row["as"], "mine": own, "members": n,
             "waiting": waiting, "reached": row["reached"], "state": state(&row),
         }));
     }
@@ -194,7 +202,7 @@ fn look(a: &Asked) -> R<Answer> {
 fn join(a: &Asked) -> R<Answer> {
     disk::sharing(a.home)?;
     let who = a.text("name").and_then(super::called).filter(|who| who.chars().count() <= 40);
-    let who = who.ok_or("Choose a name up to 40 characters")?;
+    let who = who.ok_or(SHORT)?;
     let to = call::link(a.text("link").unwrap_or(""))?;
     disk::make(a.home)?;
     let home = a.home.canonicalize()?;

@@ -17,6 +17,7 @@ answer call "coming" with {"all":[],"jobs":[],"landed":[]}
 answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
 answer call "pauseSharing" with true
 answer call "devices" with {"all":[],"news":0}
+answer call "clubs" with []
 answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?pair=ab#key","code":"M3 3.5h7","typed":null}
 answer call "invited" with []
 answer call "uninvite" with true
@@ -1585,6 +1586,8 @@ test "what somebody said about a chapter is at its end once you’ve had its dis
   tap "end-discussion"
   clock settle
   expect state talk_release == "s1"
+  clock data
+  tap "club-folder"
   answer call "chooseTalk" with {"key":"red","title":"Red"}
   answer call "readTalk" with {"group":"red","release":"s1","messages":[{"id":"1","by":"B","name":"Jay","say":"What a last page","page":1,"votes":2,"release":"s1","state":"shown"},{"id":"2","by":"C","name":"Wren","say":"Yes","page":1,"votes":0,"release":"s1","state":"shown"}],"covered":1}
   type "talk-key" "red"
@@ -4970,6 +4973,9 @@ test "Online chapters use the shelf reader":
   clock data
   expect tree has "book"
   expect tree missing "stream-warning"
+  // Nobody else's copy carries this chapter's number, so there is nobody to talk with.
+  expect tree missing "reader-links"
+  expect tree missing "reader-discuss"
   tap "contents"
   clock settle
   expect tree has "stream-b1"
@@ -5488,6 +5494,8 @@ test "the reader opens a local chapter discussion only after a choice":
   clock settle
   expect state talk_release == "r2"
   expect state talk_page == 5
+  clock data
+  tap "club-folder"
   expect state community == ""
   expect disabled "talk-choose"
   answer call "chooseTalk" with {"key":"red","title":"Red"}
@@ -5556,6 +5564,8 @@ test "an unverified folder and cancelled drafts cannot post to another community
   tap "reader-links"
   tap "reader-discuss"
   clock settle
+  clock data
+  tap "club-folder"
   fail call "chooseTalk" as unavailable times 1
   type "talk-key" "not-a-community"
   tap "talk-choose"
@@ -5709,6 +5719,8 @@ test "the series discussion picker preserves the selected chapter":
   clock settle
   expect state talk_release == "r2"
   expect state talk_page == 0
+  clock data
+  tap "club-folder"
   expect tree has "talk-choose"
 
 test "Kavita asks only for the private link before explicit origin review":
@@ -6798,3 +6810,277 @@ test "over a page a newer Ferry is offered with the controls, once":
   clock settle
   expect state newer_reading == false
   expect state newer == true
+
+test "with no community, a chapter offers to start one or join one":
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  expect tree has "no-clubs"
+  tap "club-start"
+  clock settle
+  expect tree has "club-name"
+  expect disabled "club-make"
+  type "club-name" "Night readers"
+  type "club-as" "Wren"
+  answer call "startClub" with "k1"
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": true, "as": "Wren", "members": 0, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "clubMembers" with []
+  tap "club-make"
+  clock data
+  clock settle
+  clock data
+  expect text "club-state" == "Started by you, nobody has joined yet"
+  expect disabled "club-invite"
+  type "club-guest" "Jay"
+  answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?member=ab#key","code":"M3 3.5h7","typed":null}
+  tap "club-invite"
+  clock data
+  expect tree has "ticket"
+  // Back goes from the link to the community, then to the list, then to the chapter.
+  tap "step-back"
+  clock settle
+  expect tree has "club-guest"
+
+test "what’s said about a chapter is in the order it came, and you add to it at the bottom":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":2,"last":"b","said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "b", "name": "Ines", "who": "", "say": "I know", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": true}]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  expect tree has "said-a"
+  expect tree has "said-b"
+  expect layout "said-a" top <= layout "said-b" top - 8
+  expect tree has "club-covered"
+  expect text "club-where" == "About page 5. People see it once they’ve read that far."
+  expect disabled "club-send"
+  tap "club-whole"
+  expect text "club-where" == "About the whole chapter. Everybody sees it, however far they’ve read."
+  tap "said-reply-a"
+  expect text "club-replying" == "Replying to Jay"
+  type "club-say" "Hello"
+  fail call "sayClub" as unavailable times 1
+  tap "club-send"
+  clock data
+  // It went wrong, so what you typed is still there.
+  expect tree has "club-wrong"
+  expect state club_draft.say == "Hello"
+  answer call "sayClub" with "c"
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"c","said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "c", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": true}]}
+  tap "club-send"
+  clock data
+  clock +100
+  clock data
+  expect state club_draft.say == ""
+  expect tree missing "club-replying"
+  expect tree has "said-c"
+  // Taking it back is asked twice.
+  answer call "answerClub" with "c"
+  tap "said-take-c"
+  expect name "said-take-c" == "Press again to take it back. Copies people already have may keep the words"
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  tap "said-take-c"
+  clock data
+  clock +100
+  clock data
+  expect tree has "club-quiet"
+
+test "a comment waits when the Ferry that keeps the community is closed":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": false, "as": "Wren", "members": 0, "waiting": 1, "refused": 0, "state": "away"},{"key": "k2", "name": "Low tide", "about": "Blue Hour", "mine": false, "as": "Wren", "members": 0, "waiting": 0, "refused": 0, "state": "ended"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","said":[{"id": "a", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "away"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  expect tree has "club-away"
+  expect text "said-waiting-a" == "Sends when the Ferry that keeps Night readers is open"
+  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","said":[]}
+  tap "club-pick-k2"
+  clock data
+  clock settle
+  expect tree has "club-ended"
+  expect tree missing "club-say"
+
+test "what you type stays with the community you typed it in, whatever else changes":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k2", "name": "Low tide", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  type "club-say" "For the first"
+  // The list comes back the other way round, and with one more in it.
+  answer call "clubs" with [{"key": "k3", "name": "New", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k2", "name": "Low tide", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  clock +15000
+  clock data
+  clock settle
+  expect state club_key == "k1"
+  expect state club_draft.say == "For the first"
+  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","said":[]}
+  tap "club-pick-k2"
+  clock data
+  clock settle
+  expect state club_draft.say == ""
+  expect disabled "club-send"
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  tap "club-pick-k1"
+  clock data
+  clock settle
+  expect state club_draft.say == "For the first"
+
+test "what you type while the last thing is being sent isn’t lost":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  type "club-say" "Hello"
+  answer call "sayClub" with "c"
+  tap "club-send"
+  type "club-say" "Hello again"
+  clock data
+  clock +100
+  clock data
+  expect state club_draft.say == "Hello again"
+
+test "one that wasn’t kept says why":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","said":[{"id": "a", "name": "Jay", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": false, "sent": false, "refused": "Comments are off in this community just now", "later": true, "under": false}]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  expect text "said-refused-a" == "Comments are off in this community just now. Ferry tries again later."
+  expect tree missing "said-waiting-a"
+
+test "two people with one name can be told apart, and the link says who it’s for":
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "clubMembers" with [{"id": "abcdef01", "name": "Jay", "joined": true, "twice": true},{"id": "12345678", "name": "Jay", "joined": true, "twice": true}]
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock settle
+  clock data
+  expect tree has "member-twice-abcdef01"
+  expect tree has "member-twice-12345678"
+  answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?member=ab#key","code":"M3 3.5h7","typed":null}
+  type "club-guest" "Ann"
+  tap "club-invite"
+  clock data
+  expect state club_for == "Ann"
+  // Closing it forgets the way in.
+  tap "close"
+  clock settle
+  expect state code == ""
+
+test "an invitation says what it’s for before you join, and is never joined by itself":
+  size 390x844
+  clock data
+  answer call "lookClub" with {"link":"ferry://192.168.1.4:7077/?member=ab#key","name":"Night readers","about":"Blue Hour","host":"192.168.1.4"}
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  expect tree has "no-clubs"
+  tap "club-join"
+  type "club-link" "ferry://192.168.1.4:7077/?member=ab#key"
+  tap "club-find"
+  clock data
+  expect tree has "club-invitation"
+  expect tree has "club-told"
+  expect disabled "club-enter"
+  type "club-as" "Wren"
+  answer call "joinClub" with "k1"
+  answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": false, "as": "Wren", "members": 3, "waiting": 0, "refused": 0, "state": "ok"}]
+  tap "club-enter"
+  clock data
+  clock settle
+  clock data
+  expect text "club-state" == "Joined, you and 3 others"
+  // Leaving is asked twice.
+  tap "club-part"
+  expect tree has "club-sure"
+  answer call "partClub" with "leave"
+  answer call "clubs" with []
+  tap "club-part"
+  clock data
+  clock settle
+  clock data
+  expect tree has "no-clubs"
+
+test "an invitation to a community that you open asks nobody anything until you press":
+  size 390x844
+  clock data
+  tap "new"
+  clock settle
+  tap "copy"
+  clock settle
+  type "link" "ferry://192.168.1.4:7077/?member=ab#key"
+  expect tree has "link-club"
+  answer call "lookClub" with {"link":"ferry://192.168.1.4:7077/?member=ab#key","name":"Night readers","about":"Blue Hour","host":"192.168.1.4"}
+  tap "copy-go"
+  clock settle
+  clock data
+  expect tree has "club-invitation"
+  expect state link == ""

@@ -167,15 +167,25 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
                 continue;
             }
             let about = about.clone().unwrap_or_else(|| folder.hint(release, *id));
-            rows.push((totals.get(id).copied().unwrap_or(0), *id, p.clone(), state, about));
+            rows.push((
+                totals.get(id).copied().unwrap_or(0),
+                *id,
+                p.clone(),
+                state,
+                about,
+                folder.came(release, *id),
+                me.is_some_and(|me| t.votes.contains(&(*id, me))),
+            ));
         }
     }
+    // Nobody signs a time, so a community's are in the order they got here.
+    rows.sort_by_key(|row| row.5);
     if a.yes("top") {
         rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     }
     let mut text = String::new();
     let mut out = vec![];
-    for (votes, id, p, state, about) in rows {
+    for (votes, id, p, state, about, _, voted) in rows {
         if review {
             writeln!(text, "{state}")?;
         }
@@ -188,7 +198,7 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         }
         let called = folder.shown(&p.name);
         writeln!(text, "{called} · {} · {votes} votes\n{}\n{id}", p.by, p.say)?;
-        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"voted":voted,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
     }
     if out.is_empty() {
         text.push_str("No visible comments yet\n");

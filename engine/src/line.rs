@@ -88,7 +88,7 @@ impl fmt::Display for Stop {
 impl std::error::Error for Stop {}
 
 /// The read timed out. Only a batch gets another try, in case the peer expects one question at a time.
-fn quiet(e: &io::Error) -> bool {
+pub(crate) fn quiet(e: &io::Error) -> bool {
     matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
 }
 
