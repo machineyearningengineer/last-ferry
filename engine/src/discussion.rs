@@ -22,7 +22,7 @@ use ferry_discussion::Visibility;
 use ferry_discussion::{Comment, Response};
 pub(crate) use govern::GROUP_ACTION;
 use govern::History;
-pub(crate) use inbox::REPLIES;
+pub(crate) use inbox::{REPLIES, location};
 pub(crate) use refused::Refused;
 pub(crate) use say::COMMENT;
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ const DIR: Need = may(
     "An existing discussion folder, separate from your books and private data. Leave it out for a community from communities",
 );
 const RELEASE: Need = required("release", "The release from shelf");
+pub(crate) const REVEAL: Need = may("reveal", Kind::Yes, "Show spoilers too");
 pub(crate) const COMMENTS: Action = Action {
     name: "comments",
     says: "Read a chapter discussion. Comments beyond your page stay covered",
@@ -54,7 +55,7 @@ pub(crate) const COMMENTS: Action = Action {
         may("series", Kind::Yes, "Read discussions for all releases in this local series"),
         may("review", Kind::Yes, "Include waiting and hidden comments as a moderator"),
         may("top", Kind::Yes, "Most votes first"),
-        may("reveal", Kind::Yes, "Show spoilers too"),
+        REVEAL,
     ],
     does: Does::Keys,
     run: inbox::comments,

@@ -54,8 +54,8 @@ pub(super) fn undone(all: &[(Print, Decision)]) -> BTreeSet<Print> {
     undo.filter_map(|(_, d)| Print::read(d.target.as_deref()?)).collect()
 }
 
-/// Keeps a report or an appeal from a member. Everything in it is somebody else's word.
-pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, raw: &[u8]) -> R<()> {
+/// Keeps a report or an appeal. Everything in it is somebody else's word. Somebody whose way in ended can only appeal.
+pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, raw: &[u8], member: bool) -> R<()> {
     let note = list::open_claimed::<Note>(raw).map_err(|_| Refused("wrong"))?;
     if note.by != by || note.to != community || Print::of(&serde_json::to_vec(&note)?) != id {
         return Err(Refused("wrong").into());
@@ -69,7 +69,7 @@ pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, 
             return Err(Refused("gone").into());
         }
         None
-    } else if policy.banned(by) {
+    } else if !member || policy.banned(by) {
         return Err(Refused("removed").into());
     } else {
         Some(talk.kept_by(policy)?)
@@ -115,16 +115,20 @@ pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, 
         Ok(())
     })
 }
-/// What the host dismissed of what somebody sent, so their Ferry can say so.
-pub(super) fn settled(home: &Path, community: PublicKey, by: PublicKey, appeals: bool) -> R<Vec<Print>> {
-    let all = rows(home, community)?;
+/// What the host dismissed of what somebody sent, so their Ferry can say so. A list that can't be read says nothing, and
+/// everything else goes on. The host hears about it in their own reports.
+pub(super) fn settled(home: &Path, community: PublicKey, by: PublicKey, appeals: bool) -> Vec<Print> {
+    let all = rows(home, community).unwrap_or_default();
     let theirs = all.iter().filter(|row| key(row, "by") == Some(by) && !open(row));
-    Ok(theirs.filter(|row| !appeals || row["action"] == "appeal").filter_map(|row| print(row, "id")).collect())
+    theirs.filter(|row| !appeals || row["action"] == "appeal").filter_map(|row| print(row, "id")).collect()
 }
 
-/// Writes down something for the host. It's sent at the next sync. One of each is enough.
+/// Writes down something for the host. It's sent at the next sync. One of each is enough, unless the last one
+/// missed what it was about. A comment that was hidden just then can be back by now.
 pub(super) fn queue(home: &Path, talk: &Folder, action: &str, of: Print, say: &str) -> R<Print> {
+    let lost = |row: &Value| row["no"].as_str().is_some_and(|no| no != "twice" && !Refused::read(no).passes());
     change(home, talk.community(), |rows| {
+        rows.retain(|row| row["action"] != action || print(row, "of") != Some(of) || !lost(row));
         if rows.iter().any(|row| row["action"] == action && print(row, "of") == Some(of)) {
             return Err(if action == "report" {
                 "You've reported that already"

@@ -72,6 +72,18 @@ fn id(d: &Decision) -> R<Print> {
 fn prefix(group: PublicKey) -> String {
     format!("{}-", Print::of(group.to_string().as_bytes()))
 }
+/// Ferrys from before these can't read a group with one of them in it any more, and nobody can tell who still has one.
+fn plain(d: &Decision) -> R<()> {
+    let (what, instead) = match d.action.as_str() {
+        "undo" => ("take a decision back", ". Decide it again the other way instead"),
+        "trust" => ("let somebody speak", ". Approve one of their comments instead"),
+        _ if d.slow.is_some() => ("slow people down", ""),
+        _ if d.why.is_some() => ("give a reason", ""),
+        _ => return Ok(()),
+    };
+    let but = "in a discussion you share yourself, because older Ferrys couldn't read it any more";
+    Err(format!("You can't {what} {but}{instead}").into())
+}
 /// Where it says when something was decided and why.
 pub(super) fn beside(f: &Folder, id: Print) -> PathBuf {
     f.dir.join(format!("{}{id}.about", prefix(f.group)))
@@ -175,6 +187,9 @@ impl History {
         }
         let key = existing(&f.identity)?;
         d.by = key.public();
+        if f.row.is_none() {
+            plain(&d)?;
+        }
         // Everybody in a community gets these beside the decision. In a folder of your own there's nothing beside it.
         let beside = f.row.is_some().then(|| json!({ "when": now(), "why": d.why.take() }));
         self.policy.apply(&d)?;

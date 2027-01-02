@@ -90,7 +90,7 @@ fn false_reports_never_bury_a_true_one_or_hide_anything() -> R<()> {
     }
     let report = |who: &SecretKey, n: u64, of: Print| -> R<Option<&'static str>> {
         let (id, raw) = asks(here, who, n, "report", of)?;
-        Ok(no(notes::hear(&home.0, here, who.public(), id, &raw)))
+        Ok(no(notes::hear(&home.0, here, who.public(), id, &raw, true)))
     };
     for n in 0..20 {
         assert_eq!(report(&liar, n + 1, said[n as usize])?, None);
@@ -101,7 +101,7 @@ fn false_reports_never_bury_a_true_one_or_hide_anything() -> R<()> {
     assert_eq!(report(&writer, 1, said[0])?, Some("gone"), "nobody reports themselves");
     assert_eq!(report(&fair, 9, Print::of(b"nothing"))?, Some("gone"));
     let (id, raw) = asks(here, &liar, 99, "report", said[22])?;
-    assert_eq!(no(notes::hear(&home.0, here, fair.public(), id, &raw)), Some("wrong"), "nor for somebody else");
+    assert_eq!(no(notes::hear(&home.0, here, fair.public(), id, &raw, true)), Some("wrong"), "nor for somebody else");
     let which = || json!({ "community": here.to_string() });
     let list = || told(&home.0, &REPORTS, which());
     let dismiss = |what: String| told(&home.0, &DISMISS, json!({ "community": here.to_string(), "what": what }));
@@ -155,7 +155,7 @@ fn a_mistake_can_be_taken_back_and_an_appeal_is_heard_once() -> R<()> {
     let ban = notes::print(&gone, "decision").ok_or("it has an id")?;
     let appeal = |who: &SecretKey, n: u64| -> R<Option<&'static str>> {
         let (id, raw) = asks(here, who, n, "appeal", ban)?;
-        Ok(no(notes::hear(&home.0, here, who.public(), id, &raw)))
+        Ok(no(notes::hear(&home.0, here, who.public(), id, &raw, true)))
     };
     assert_eq!((appeal(&cat, 1)?, appeal(&ben, 1)?, appeal(&ben, 2)?), (Some("gone"), None, Some("twice")));
     let list = told(&home.0, &REPORTS, json!({ "community": here.to_string() }))?;
@@ -196,7 +196,7 @@ fn nothing_hidden_gets_into_a_report_or_a_reason() -> R<()> {
     talk.store(&said, &raw)?;
     let note = Note { by: cat.public(), to: here, number: 1, action: "report".into(), of: said.id, say: odd.into() };
     let id = Print::of(&serde_json::to_vec(&note)?);
-    notes::hear(&home.0, here, cat.public(), id, &list::seal(&note, &cat)?)?;
+    notes::hear(&home.0, here, cat.public(), id, &list::seal(&note, &cat)?, true)?;
     let all = told(&home.0, &REPORTS, json!({ "community": here.to_string() }))?;
     assert_eq!(all["reports"][0]["reports"][0]["say"], "Look", "somebody else's program can send anything");
     let pace = json!({ "community": here.to_string(), "pace": "slow", "why": odd });

@@ -159,7 +159,7 @@ fn what_ended_already_cannot_be_appealed() -> R<()> {
     let of = |v: &Value| v.as_str().and_then(Print::read).ok_or("it has an id");
     let appeal = |n: u64, of: Print| -> R<Option<&'static str>> {
         let (id, raw) = asks(here, &ben, n, "appeal", of)?;
-        Ok(no(notes::hear(&home.0, here, ben.public(), id, &raw)))
+        Ok(no(notes::hear(&home.0, here, ben.public(), id, &raw, true)))
     };
     let ask = |of: Print| {
         told(&other.0, &APPEAL, json!({ "community": here.to_string(), "decision": of.to_string(), "say": "Please" }))
@@ -221,11 +221,90 @@ fn what_the_host_left_alone_is_remembered_longest() -> R<()> {
     };
     let report = |n: u64, of: Print| -> R<()> {
         let (id, raw) = asks(here, &cat, n, "report", of)?;
-        notes::hear(&home.0, here, cat.public(), id, &raw)
+        notes::hear(&home.0, here, cat.public(), id, &raw, true)
     };
     report(1, ids[3])?;
     assert!(!kept(4999)? && kept(0)? && kept(1)? && kept(2)?, "what's gone goes first");
     report(2, ids[2])?;
     assert!(!kept(2)? && kept(0)? && kept(1)?, "then the oldest that was closed for another reason");
     Ok(())
+}
+#[test]
+fn taking_something_back_says_who_is_still_kept_out() -> R<()> {
+    let home = Home::new("kept-out")?;
+    let here = home.community("One")?;
+    let ben = joined(&home.0, here, 1, json!(5))?.public().to_string();
+    let does = |action: &str, target: &Value| {
+        run(&home.0, &MODERATE, json!({ "group": here.to_string(), "action": action, "target": target }))
+    };
+    let free = does("unban", &json!(ben))?.data["latest"].clone();
+    let back = does("undo", &free)?;
+    assert!(back.data["banned"] == false && back.text.contains("still aren't banned"), "{}", back.text);
+    let ban = does("ban", &json!(ben))?.data["latest"].clone();
+    let free = does("unban", &json!(ben))?.data["latest"].clone();
+    let back = does("undo", &free)?;
+    assert!(back.data["banned"] == true && back.text.contains("banned again"), "{}", back.text);
+    // Whoever was removed before Ferry wrote down which links to open again needs another one.
+    members::with(&home.0, way(1).key(), |row| {
+        row["ended"] = json!(true);
+        Ok(())
+    })?;
+    let back = does("undo", &ban)?;
+    assert!(back.data["back"] == false && back.data["banned"] == false && back.data["still"] == false);
+    assert!(back.text.contains("send them a new one"), "{}", back.text);
+    Ok(())
+}
+#[test]
+fn the_host_gets_no_spoilers_from_a_report_or_the_record() -> R<()> {
+    let home = Home::new("spoiler")?;
+    let here = home.community("One")?;
+    let (talk, cat) = (Folder::managed(&home.0, here)?, joined(&home.0, here, 2, Value::Null)?);
+    let ben = joined(&home.0, here, 1, Value::Null)?;
+    let place = ferry_core::format::Place::read(r#"{"file":1,"seconds":45}"#).ok_or("it's a place")?;
+    for (n, page, place) in [(1, None, None), (2, Some(3), None), (3, None, Some(place))] {
+        let (by, about, name, say) = (ben.public(), Print::of(b"one"), "Ben".into(), "They win".into());
+        let said = Comment { by, to: here, number: n, about, name, say, page, place, reply: None, pass: None };
+        let raw = list::seal(&said, &ben)?;
+        let m = Message::read(&raw, here).ok_or("it's a good message")?;
+        talk.store(&m, &raw)?;
+        let (id, raw) = asks(here, &cat, n, "report", m.id)?;
+        notes::hear(&home.0, here, cat.public(), id, &raw, true)?;
+    }
+    let (covered, spoils) = (|row: &Value| row["page"] == 3 || row["place"]["seconds"] == 45, "They win");
+    let check = |action: &crate::action::Action, list: &str| -> R<()> {
+        for reveal in [false, true] {
+            let all = run(&home.0, action, json!({ "community": here.to_string(), "reveal": reveal }))?;
+            let rows: Vec<_> =
+                all.data[list].as_array().into_iter().flatten().filter(|r| r["release"] != Value::Null).collect();
+            assert!(rows.len() == 3 && rows.iter().filter(|row| covered(row)).count() == 2, "{rows:?}");
+            for row in rows {
+                let hides = covered(row) && !reveal;
+                assert!(
+                    row["covered"] == hides && row["say"] == if hides { Value::Null } else { json!(spoils) },
+                    "{row}"
+                );
+            }
+            if list == "reports" {
+                assert_eq!(all.text.matches(spoils).count(), if reveal { 3 } else { 1 }, "{}", all.text);
+                assert!(all.text.contains("Page 3") && all.text.contains("Covered until you read further") != reveal);
+            }
+        }
+        Ok(())
+    };
+    check(&REPORTS, "reports")?;
+    // The comics are on a drive that isn't connected, so nobody knows how far the host has read.
+    let (away, told_here) = (home.0.join("away"), json!({ "community": here.to_string() }));
+    let asked = Asked { folder: &away, home: &home.0, told: told_here.as_object().ok_or("it's a list")?, say: &|_| {} };
+    let all = REPORTS.run(&asked)?.data;
+    let shown = |row: &&Value| row["covered"] == false;
+    assert!(
+        all["reports"].as_array().is_some_and(|all| all.len() == 3 && all.iter().filter(shown).count() == 1),
+        "{all}"
+    );
+    assert!(LOG.run(&asked).is_ok());
+    for id in talk.kept()?.open().keys() {
+        let hide = json!({ "group": here.to_string(), "action": "hide", "target": id, "release": Print::of(b"one") });
+        told(&home.0, &MODERATE, hide)?;
+    }
+    check(&LOG, "log")
 }

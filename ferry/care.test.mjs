@@ -123,7 +123,28 @@ const nasty = await says("cat", "Something nasty"), fine = await says("ben", "So
   T("one appeal is heard, and nothing more from her", one.kept && two.no === "twice" && !other.kept && !vote.kept, [one, two, other, vote])
   const appeal = (await reports("ann")).appeals[0], closed = await run("ann", "community-dismiss", key, appeal.id); T("the host can leave it at that", closed.dismissed === 1 && (await reports("ann")).appeals.length === 0)
   T("and she hears that", JSON.parse(await prove(l, eve)).settled?.[0] === appeal.id)
-  const thief = newKey(), m = await sit(link, thief); T("somebody else with her link only hears it's over", m.seat === '{"ended":true}' && (await tell(m, note(thief, key, "appeal", ban))).kept !== true, m.seat); m.end(); l.end() }
+  const thief = newKey(), m = await sit(link, thief); T("somebody else with her link only hears it's over", m.seat === '{"ended":true}' && (await tell(m, note(thief, key, "appeal", ban))).kept !== true, m.seat); m.end()
+  await moderate("unban", eve.id); const late = await tell(l, note(eve, key, "report", nasty)); T("once she's only unbanned, she still can't report anything", late.no === "removed" && !(await reports("ann")).reports.some(r => r.reports.some(one => one.by === eve.id)), late); l.end() }
+
+// A report that crosses with a hide can be made again.
+{ const rude = await says("cat", "Rude"); await sync("cat"); await sync("ben"); await run("ben", "community-report", key, rude, "First"); const hid = (await moderate("hide", rude, "--release", release)).latest
+  await sync("ben"); await moderate("undo", hid); await sync("ben"); const lost = (await reports("ben")).mine.find(r => r.of === rude), again = await run("ben", "community-report", key, rude, "Second"); await sync("ben")
+  const heard = (await reports("ann")).reports.find(r => r.comment === rude); T("a report that missed can be made again", lost.state === "refused" && Boolean(again.id) && heard?.reports[0].say === "Second" && (await reports("ben")).mine.filter(r => r.of === rude).length === 1, [lost, again, heard])
+  T("and one that arrived can't", /already/.test((await run("ben", "community-report", key, rude, "Third")).error)); await run("ann", "community-dismiss", key, rude) }
+
+// The host hasn't read that far.
+{ const end = (await run("cat", "comment", key, release, "", "They all leave", "--page", "1")).id; await sync("cat"); await sync("ben"); await run("ben", "community-report", key, end, "Spoiler"); await sync("ben")
+  const find = async (...more) => (await run("ann", "community-reports", key, ...more)).reports?.find(r => r.comment === end), shut = await find(), open = await find("--reveal")
+  T("a report covers what the host hasn't reached", shut?.covered === true && shut.say === null && shut.page === 1 && shut.place === null && open?.covered === false && open.say === "They all leave", [shut, open])
+  await run("ann", "read", release, "--page", "1"); const now = await find(); T("until they've read it", now?.covered === false && now.say === "They all leave", now); await run("ann", "community-dismiss", key, end) }
+
+// The host's list of reports is damaged.
+{ const list = `${tmp}/ann-data/communities/${sha(key)}/notes.json`, good = readFileSync(list), mode = statSync(list).mode, on = await says("cat", "Still talking"); writeFileSync(list, "[noise", { mode }); await sync("cat")
+  const some = await says("ben", "Me too"); const first = await sync("ben"), went = await sync("cat"); await run("ben", "community-report", key, on, "Hm"); await sync("ben"); const held = (await reports("ben")).mine.find(r => r.of === on)
+  T("everybody goes on talking", first.state === "ok" && went.state === "ok" && (await comments("ben")).some(c => c.id === on) && (await comments("cat")).some(c => c.id === some), [first, went])
+  T("the host hears about it, and nothing is written over", Boolean((await reports("ann")).error) && readFileSync(list, "utf8") === "[noise" && held.state === "waiting", held)
+  writeFileSync(list, good, { mode }); const at = `${tmp}/ben-data/communities/${sha(key)}/notes.json`, rows = JSON.parse(readFileSync(at)), ours = statSync(at).mode; for (const row of rows) if (row.tried) row.tried -= 86400; writeFileSync(at, JSON.stringify(rows), { mode: ours })
+  await sync("ben"); T("once it's mended, a report that waited arrives", (await reports("ann")).reports.some(r => r.comment === on)) }
 // Everybody has the numbers of everybody's comments, so a report never takes one.
 { const numbers = who => { const at = `${tmp}/${who}-data/communities/${sha(key)}/talk`, all = readdirSync(at).filter(name => name.endsWith(".comment")).map(name => JSON.parse(JSON.parse(readFileSync(`${at}/${name}`)).body)); return Object.values(Object.groupBy(all, c => c.by)).map(some => some.map(c => c.number).sort((a, b) => a - b)) }
   const own = ["ben", "cat"].map(numbers); T("nobody can tell who reported something", (await reports("ben")).mine.length > 0 && (await reports("cat")).mine.length > 2 && own.every(all => all.filter(some => some.length > 1 && some.every((n, i) => n === i + 1)).length >= 2), own) }

@@ -86,7 +86,7 @@ pub(crate) fn answer(
             let mut said = json!({ "in": no.is_none(), "no": no });
             if let Some(by) = seat.gone {
                 said["removed"] = notes::removed(home, community, by)?;
-                said["settled"] = json!(notes::settled(home, community, by, true)?);
+                said["settled"] = json!(notes::settled(home, community, by, true));
             }
             said.to_string().into()
         }
@@ -141,7 +141,7 @@ fn ended(
     if removed.is_object() {
         *seat = Seat { way: seat.way, gone: Some(by), ..Seat::default() };
         said["removed"] = removed;
-        said["settled"] = json!(notes::settled(home, community, by, true)?);
+        said["settled"] = json!(notes::settled(home, community, by, true));
     } else if row["out"].as_u64().is_some_and(|out| now().abs_diff(out) < SOON) && !over(home, community)? {
         // It's being written down just now, so they hear it next time.
         return Ok(None);
@@ -152,7 +152,7 @@ fn ended(
 /// Keeps an appeal from somebody who was removed. Nothing else they send is kept, because a report needs a member.
 fn beg(home: &Path, community: PublicKey, by: PublicKey, id: Print, sent: &[u8]) -> R<()> {
     let (_, raw) = managed::open(sent).ok_or(Refused("wrong"))?;
-    notes::hear(home, community, by, id, raw)
+    notes::hear(home, community, by, id, raw, false)
 }
 /// The first writer to use an invitation is the only one it's for. They sign this line, so nobody can use a proof again.
 fn claim(
@@ -232,7 +232,7 @@ pub(super) fn about(
         if !alone {
             said["members"] = json!(joined(home, community)?);
         }
-        said["settled"] = json!(by.map(|by| notes::settled(home, community, by, false)).transpose()?);
+        said["settled"] = json!(by.map(|by| notes::settled(home, community, by, false)));
         let out = by.filter(|by| kept.policy().banned(*by));
         said["removed"] = json!(out.map(|by| notes::removed(home, community, by)).transpose()?);
         seat.files = decisions.into_iter().chain(messages.into_iter().map(|(_, id, path)| (id, path))).collect();
@@ -245,7 +245,7 @@ pub(super) fn joined(home: &Path, community: PublicKey) -> R<usize> {
 /// Keeps one message, if it's theirs, for this community, and called what it says.
 fn take(home: &Path, community: PublicKey, way: &Way, by: PublicKey, id: Print, sent: &[u8]) -> R<()> {
     let (hint, raw) = managed::open(sent).ok_or(Refused("wrong"))?;
-    let Some(message) = Message::read(raw, community) else { return notes::hear(home, community, by, id, raw) };
+    let Some(message) = Message::read(raw, community) else { return notes::hear(home, community, by, id, raw, true) };
     if message.by != by || message.id != id {
         return Err(Refused("wrong").into());
     }

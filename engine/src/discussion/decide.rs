@@ -29,7 +29,10 @@ pub(crate) const MODERATE: Action = Action {
     needs: &[
         GROUP,
         DIR,
-        required("action", "grant, revoke, ban, unban, trust, approve, hide or undo"),
+        required(
+            "action",
+            "grant, revoke, ban, unban, approve or hide. In a community Ferry looks after, trust or undo too",
+        ),
         required("target", "Writer key, comment ID, or the ID of the decision to undo"),
         may("release", Kind::Text, "The release for approve and hide"),
         WHY,
@@ -37,8 +40,11 @@ pub(crate) const MODERATE: Action = Action {
     does: Does::Keys,
     run: moderate,
 };
-pub(crate) const WHY: Need =
-    may("why", Kind::Text, "The reason, up to 200 characters. Everybody in the group can read it");
+pub(crate) const WHY: Need = may(
+    "why",
+    Kind::Text,
+    "The reason, up to 200 characters. Only in a community Ferry looks after, and everybody there can read it",
+);
 /// A decision made anywhere but at the host would never reach anybody.
 fn keeps(f: &Folder) -> R<()> {
     if f.joined() { Err("Only whoever started this community can decide that".into()) } else { f.open_still() }
@@ -152,7 +158,9 @@ fn undo(a: &Asked, f: &Folder, mut h: History, target: &str) -> R<Answer> {
         h.decide(f, "undo", target.to_owned(), reason(a)?)?;
     }
     // Somebody who was removed gets their own way in back, unless something else still keeps them out.
-    let who = d.target.as_deref().filter(|_| action == "ban" && f.row.is_some()).and_then(PublicKey::read);
+    let about = |is: &str| d.target.as_deref().filter(|_| action == is && f.row.is_some()).and_then(PublicKey::read);
+    let who = about("ban");
+    let banned = who.or_else(|| about("unban")).map(|who| h.policy.banned(who));
     let back = who.map(|who| Ok(!h.policy.banned(who) && community::let_back(a.home, f.group, who)?)).transpose();
     let back: Option<bool> = back.map_err(|e: Box<dyn std::error::Error + Send + Sync>| e)?;
     let still = still(&h.policy, &d);
@@ -161,9 +169,13 @@ fn undo(a: &Asked, f: &Folder, mut h: History, target: &str) -> R<Answer> {
         write!(text, ". {still}")?;
     } else if back == Some(true) {
         text.push_str(". They can come in again with the same link");
+    } else if back == Some(false) {
+        text.push_str(". Their old link doesn't work any more, so send them a new one");
+    } else if banned == Some(true) {
+        text.push_str(". They're banned again");
     }
     Ok(Answer::new(
-        json!({"action":"undo","target":target,"latest":h.tip,"undid":action,"back":back,"still":still.is_some()}),
+        json!({"action":"undo","target":target,"latest":h.tip,"undid":action,"back":back,"banned":banned,"still":still.is_some()}),
         text,
     ))
 }

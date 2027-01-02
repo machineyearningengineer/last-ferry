@@ -240,6 +240,10 @@ impl Series {
 }
 pub(super) const WORK: &str = "select id, title, series, pages, bytes, spot, release, (select page.print from file join page on page.file = file.id where file.work = work.id and page.kind in ('image/avif', 'image/webp', 'image/png', 'image/jpeg') order by file.spot, file.id, page.spot limit 1), leftward, page, done, coalesce(retitle,name), date, label, front, volume, number, revision, maker, lang, chapter, same, seen, away, \"by\", was, renumber from work";
 impl Work {
+    /// How far you've read, so what people say about later pages stays covered.
+    pub(crate) fn through(&self) -> u64 {
+        if self.at.done { self.pages } else { u64::from(self.at.page.unwrap_or(0)) }
+    }
     pub(crate) fn here(&self) -> bool {
         self.away == 0
     }

@@ -1,13 +1,15 @@
 //! Keeping a community a good place: reports, appeals, how fast people can talk, and the record of what was decided.
 use super::{
     actions::{WHICH, must},
-    find, key, members, mine, named, notes, word,
+    find, key,
+    log::Seen,
+    members, mine, named, notes, word,
 };
 use crate::{
     R,
     action::{Action, Answer, Asked, Does},
     answers::many,
-    discussion::{Folder, Refused, WHY, reason, straight, tidy},
+    discussion::{Folder, REVEAL, Refused, WHY, location, reason, straight, tidy},
 };
 use ferry_core::{Print, PublicKey};
 use ferry_discussion::{Decision, Policy};
@@ -42,7 +44,7 @@ pub(crate) const APPEAL: Action = Action {
 pub(crate) const REPORTS: Action = Action {
     name: "community-reports",
     says: "What members reported or appealed in a community you started, or what you sent in one you joined",
-    needs: &[WHICH],
+    needs: &[WHICH, REVEAL],
     does: Does::Keys,
     run: reports,
 };
@@ -192,23 +194,30 @@ fn received(a: &Asked, talk: &Folder, all: &[Value], (decided, policy): &Record)
         (Reverse(weight(from)), Reverse(from.len()), from.first().map(|one| one["when"].as_u64()))
     });
     let more = order.len().saturating_sub(SHOWN);
-    let (mut out, mut text) = (vec![], vec![]);
+    let (mut out, mut text, mut seen) = (vec![], vec![], Seen::new(a));
     for (of, from) in order.into_iter().take(SHOWN) {
         let Some((m, path)) = kept.at(of) else { continue };
         let (said, writer) = (Folder::words(path), name(m.by));
-        let say = said.as_ref().map(|said| tidy::words(&said.say));
+        let covered = said.as_ref().map(|said| seen.covers(said)).transpose()?.unwrap_or(false);
+        let say = said.as_ref().filter(|_| !covered).map(|said| tidy::words(&said.say));
+        let mut at = String::new();
+        if let Some(said) = &said {
+            location(&mut at, said)?;
+        }
         let called = said.as_ref().and_then(|said| super::called(&said.name));
         text.push(format!(
-            "{} · {}\n{}\n{of}",
+            "{} · {}\n{at}{}\n{of}",
             many(from.len() as u64, "report"),
             writer.as_deref().or(called.as_deref()).unwrap_or("somebody"),
-            say.as_deref().unwrap_or("")
+            if covered { "Covered until you read further" } else { say.as_deref().unwrap_or("") }
         ));
         text.extend(
             from.iter().map(|one| format!("  {}: {}", one["name"].as_str().unwrap_or("somebody"), word(one, "say"))),
         );
         out.push(json!({
-            "comment": of, "release": m.release, "say": say, "called": called, "by": m.by.to_string(),
+            "comment": of, "release": m.release, "say": say, "covered": covered,
+            "page": said.as_ref().and_then(|said| said.page), "place": said.as_ref().and_then(|said| said.place.as_ref()),
+            "called": called, "by": m.by.to_string(),
             "name": writer, "reports": from,
         }));
     }
