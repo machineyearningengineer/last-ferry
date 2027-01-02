@@ -127,14 +127,15 @@ T("nor what somebody else said", await send(l, respond(annsPost.id, "retract")) 
 { const slip = write(evil, { say: "A slip" }); await send(l, slip)
   T("taking back a comment works right after it", await send(l, respond(slip[0], "retract")) === true)
   T("once is enough", await send(l, respond(slip[0], "retract")) === false) }
-const talk = `${tmp}/ann-data/communities/${sha(key)}/talk`, count = () => readdirSync(talk).filter(n => n.endsWith(".comment")).length, before = count()
+const talk = `${tmp}/ann-data/communities/${sha(key)}/talk`, count = () => readdirSync(talk).filter(n => n.endsWith(".comment")).length, before = count(), made_up = ["ab".repeat(32), "cd".repeat(32)]
 T("but not as somebody else", await send(l, write(other)) === false)
 T("nor for another community", await send(l, write(evil, {}, other.id)) === false)
-T("nor under another name", await send(l, ["ab".repeat(32), write(evil)[1]]) === false)
+T("nor under another name", await send(l, [made_up[0], write(evil)[1]]) === false)
 { const [id, raw] = write(evil, { say: "Before" }); T("nor with words changed after signing", await send(l, [id, Buffer.from(raw.toString().replace("Before", "Afterr"))]) === false) }
 { const rule = { by: evil.id, to: key, number: 2, action: "ban", target: annsPost.by }; T("nor a decision", await send(l, [sha(JSON.stringify(rule)), Buffer.from(`{}\n${seal(evil, { kind: "decision", ...rule })}`)]) === false) }
-T("nor noise", await send(l, ["cd".repeat(32), Buffer.from("noise")]) === false)
-T("none of it was kept", count() === before && !readdirSync(talk).some(n => n.includes("abab") || n.includes("cdcd")))
+T("nor noise", await send(l, [made_up[1], Buffer.from("noise")]) === false)
+// The whole id, because a real one can have "abab" in it by chance.
+{ const after = count(), found = readdirSync(talk).filter(n => made_up.some(id => n.includes(id))); T("none of it was kept", after === before && found.length === 0, { before, after, found }) }
 { const big = await sit(eve, evil), said = await big.ask(`/talk/${"ab".repeat(32)}`, "PUT", undefined, 60_000)
   T("something too big is refused before it's read", no(said), said.slice(0, 40)); T("and that line is over", /^(closed)?$/.test(await big.ask("/talk"))); big.end() }
 T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "Eve" && c.series === "Night Garden" && !c.mine })())
