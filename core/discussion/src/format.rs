@@ -64,7 +64,6 @@ shape! {
     pause: Option<u64> [default] => "1 pauses newcomers and 0 allows them.",
     off: Option<u64> [default] => "1 stops new comments and 0 allows them.",
     slow: Option<u64> [default] => "1 makes members wait between comments. Leave out otherwise.",
-    when: Option<u64> [default] => "Seconds since 1970, as the signer’s clock had it. It never decides the order.",
     why: Option<String> [default] => "The reason in plain text, up to 200 characters. Everybody can read it.",
 }
 

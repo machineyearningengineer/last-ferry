@@ -108,9 +108,8 @@ fn appeal(a: &Asked) -> R<Answer> {
     let say = words(a, 500)?;
     if notes::print(&row["removed"], "decision") != Some(of) {
         talk.open_still()?;
-        let (all, me) = (talk.record()?.0, talk.key()?.public());
-        let back = notes::undone(&all);
-        if !all.iter().any(|(id, d)| *id == of && !back.contains(id) && notes::against(d, me)) {
+        let ((all, policy), me) = (talk.record()?, talk.key()?.public());
+        if !policy.stands(of) || !all.iter().any(|(id, d)| *id == of && notes::against(d, me)) {
             return Err("That decision isn't about you, or it was taken back already".into());
         }
     }
@@ -142,13 +141,14 @@ fn reports(a: &Asked) -> R<Answer> {
 }
 type Record = (Vec<(Print, Decision)>, Policy);
 fn sent(talk: &Folder, all: &[Value], (decided, policy): &Record) -> R<Answer> {
-    let (kept, back) = (talk.kept_by(policy.clone())?, notes::undone(decided));
+    let kept = talk.kept_by(policy.clone())?;
     let (mut out, mut text) = (vec![], vec![]);
     for row in all {
         let Some(of) = notes::print(row, "of") else { continue };
         // What was decided is known here already, so the host never has to say which report did it.
         let over = if row["action"] == "appeal" {
-            back.contains(&of).then_some("undone")
+            // Somebody who was removed can't read what was decided since.
+            (!policy.stands(of) && decided.iter().any(|(id, _)| *id == of)).then_some("undone")
         } else {
             let hid = |(_, d): &(Print, Decision)| d.action == "hide" && d.target == Some(of.to_string());
             let hidden = kept.at(of).map_or_else(|| decided.iter().any(hid), |(m, _)| policy.hidden(of, m.by));
@@ -212,14 +212,14 @@ fn received(a: &Asked, talk: &Folder, all: &[Value], (decided, policy): &Record)
             "name": writer, "reports": from,
         }));
     }
-    let (back, mut appeals) = (notes::undone(decided), vec![]);
+    let mut appeals = vec![];
     for row in all.iter().filter(|row| row["action"] == "appeal" && notes::open(row)) {
         let (Some(of), Some(by)) = (notes::print(row, "of"), key(row, "by")) else { continue };
-        let Some((_, d)) = decided.iter().find(|(id, _)| *id == of && !back.contains(id)) else { continue };
+        let Some((_, d)) = decided.iter().find(|(id, _)| *id == of && policy.stands(of)) else { continue };
         let (who, say) = (name(by), straight(word(row, "say")));
         text.push(format!("{} appeals {} {of}\n{say}", who.as_deref().unwrap_or("Somebody"), d.action));
         appeals.push(json!({
-            "id": row["id"], "decision": of, "action": d.action, "why": d.why, "target": d.target,
+            "id": row["id"], "decision": of, "action": d.action, "why": talk.reasons(of, d)["why"], "target": d.target,
             "by": by.to_string(), "name": who, "say": say, "when": row["when"],
         }));
     }
@@ -250,7 +250,7 @@ fn dismiss(a: &Asked) -> R<Answer> {
     })?;
     Ok(Answer::new(json!({ "dismissed": n }), format!("Dismissed {n}")))
 }
-pub(super) fn pace_of(policy: &Policy) -> &'static str {
+pub(crate) fn pace_of(policy: &Policy) -> &'static str {
     let on = |of: fn(&Decision) -> Option<u64>| policy.settings().is_some_and(|d| of(d) == Some(1));
     match () {
         () if on(|d| d.off) => "off",
@@ -259,14 +259,20 @@ pub(super) fn pace_of(policy: &Policy) -> &'static str {
         () => "open",
     }
 }
+pub(crate) fn in_words(pace: &str) -> &'static str {
+    match pace {
+        "off" => "Comments are off",
+        "trusted" => "Only people you've let speak can comment. To let somebody, use moderate with trust",
+        "slow" => "Everybody waits five minutes between comments",
+        _ => "People can talk as they like. New members still have a limit for each hour",
+    }
+}
 fn pace(a: &Asked) -> R<Answer> {
     let (community, _) = mine(a)?;
-    let (slow, trusted, text) = match a.text("pace").unwrap_or("") {
-        "open" => (false, false, "People can talk as they like. New members still have a limit for each hour"),
-        "slow" => (true, false, "Everybody waits five minutes between comments"),
-        "trusted" => {
-            (false, true, "Only people you've let speak can comment. To let somebody, use moderate with trust")
-        }
+    let (slow, trusted) = match a.text("pace").unwrap_or("") {
+        "open" => (false, false),
+        "slow" => (true, false),
+        "trusted" => (false, true),
         _ => return Err("Choose open, slow or trusted".into()),
     };
     let talk = Folder::managed(a.home, community)?;
@@ -276,5 +282,7 @@ fn pace(a: &Asked) -> R<Answer> {
     if !set {
         talk.pace(slow, trusted, reason(a)?)?;
     }
-    Ok(Answer::new(json!({ "pace": pace_of(&talk.record()?.1) }), text.into()))
+    let now = pace_of(&talk.record()?.1);
+    let more = if now == "off" { ", so the pace changes nothing yet. Set new rules to turn them on" } else { "" };
+    Ok(Answer::new(json!({ "pace": now }), format!("{}{more}", in_words(now))))
 }

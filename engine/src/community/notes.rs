@@ -10,15 +10,12 @@ use crate::{
 use ferry_core::{Print, PublicKey, http::Thing, list};
 use ferry_discussion::{Decision, Note};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-};
+use std::{collections::BTreeSet, path::Path};
 
 const FILE: &str = "notes.json";
 /// How many reports of one person can wait for the host, so nobody buries the rest.
 const OPEN: usize = 20;
-/// How many reports there can be. The oldest that were dismissed make room for new ones.
+/// How many reports there can be. The oldest that don't wait for the host make room for new ones.
 const MOST: usize = 5000;
 /// How many are sent in one go, before anything else.
 const ONCE: usize = 50;
@@ -43,7 +40,7 @@ pub(super) fn print(row: &Value, of: &str) -> Option<Print> {
 pub(super) fn open(row: &Value) -> bool {
     row["closed"] != true
 }
-/// Whether this decision is against somebody, and nobody took it back.
+/// Whether this decision is against somebody. It may have ended since.
 pub(super) fn against(d: &Decision, by: PublicKey) -> bool {
     match d.action.as_str() {
         "ban" => d.target.as_deref().and_then(PublicKey::read) == Some(by),
@@ -67,19 +64,18 @@ pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, 
     let _turn = talk.turn()?;
     let (all, policy) = talk.record()?;
     let report = note.action == "report";
-    let (here, aside) = if !report {
-        let back = undone(&all);
-        let found = all.iter().any(|(id, d)| *id == note.of && !back.contains(id) && against(d, by));
-        if !found {
+    let kept = if !report {
+        if !policy.stands(note.of) || !all.iter().any(|(id, d)| *id == note.of && against(d, by)) {
             return Err(Refused("gone").into());
         }
-        (BTreeMap::new(), false)
+        None
     } else if policy.banned(by) {
         return Err(Refused("removed").into());
     } else {
-        let kept = talk.kept_by(policy)?;
-        (kept.open(), kept.has(note.of) && kept.at(note.of).is_none())
+        Some(talk.kept_by(policy)?)
     };
+    let (here, back) = kept.as_ref().map(|kept| (kept.open(), kept.taken_back())).unwrap_or_default();
+    let aside = kept.as_ref().is_some_and(|kept| kept.has(note.of) && kept.at(note.of).is_none());
     change(home, community, |rows| {
         if rows.iter().any(|row| print(row, "id") == Some(id)) {
             return Ok(());
@@ -104,7 +100,11 @@ pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, 
                 return Err(Refused("many").into());
             }
             if rows.iter().filter(reports).count() >= MOST {
-                let old = rows.iter().position(|row| reports(&row) && !waits(&row)).ok_or(Refused("many"))?;
+                // What's gone for good first. That the host looked at a comment and left it is remembered longest.
+                let gone = |of: Print| back.contains(&of) || !kept.as_ref().is_some_and(|kept| kept.has(of));
+                let last = |row: &Value| (!print(row, "of").is_some_and(gone), row["all"] == true);
+                let old = rows.iter().enumerate().filter(|(_, row)| reports(row) && !waits(row));
+                let (old, _) = old.min_by_key(|(_, row)| last(row)).ok_or(Refused("many"))?;
                 rows.remove(old);
             }
         }
@@ -179,10 +179,12 @@ pub(super) fn removed(home: &Path, community: PublicKey, by: PublicKey) -> R<Val
     if host::over(home, community)? {
         return Ok(Value::Null);
     }
-    let (all, policy) = Folder::managed(home, community)?.record()?;
-    let back = undone(&all);
-    let ban = all.iter().rev().find(|(id, d)| d.action == "ban" && against(d, by) && !back.contains(id));
-    Ok(ban
-        .filter(|_| policy.banned(by))
-        .map_or(Value::Null, |(id, d)| json!({ "decision": id, "when": d.when, "why": d.why })))
+    let talk = Folder::managed(home, community)?;
+    let (all, policy) = talk.record()?;
+    let ban = all.iter().rev().find(|(id, d)| d.action == "ban" && against(d, by) && policy.stands(*id));
+    Ok(ban.map_or(Value::Null, |(id, d)| {
+        let mut said = talk.reasons(*id, d);
+        said["decision"] = json!(id);
+        said
+    }))
 }

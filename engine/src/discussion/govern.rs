@@ -1,11 +1,12 @@
 //! Owner identity and the signed, ordered record of decisions for one discussion group.
-use super::{Action, Answer, Asked, Does, Folder, Print, PublicKey, R, disk, fs, json, required};
+use super::{Action, Answer, Asked, Does, Folder, Print, PublicKey, R, disk, fs, json, managed, required};
 use crate::answers::now;
 use ferry_core::{
     SecretKey,
     list::{self, List},
 };
 use ferry_discussion::{Decision, Policy};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -70,6 +71,10 @@ fn id(d: &Decision) -> R<Print> {
 }
 fn prefix(group: PublicKey) -> String {
     format!("{}-", Print::of(group.to_string().as_bytes()))
+}
+/// Where it says when something was decided and why.
+pub(super) fn beside(f: &Folder, id: Print) -> PathBuf {
+    f.dir.join(format!("{}{id}.about", prefix(f.group)))
 }
 impl History {
     pub(super) fn read(f: &Folder) -> R<Self> {
@@ -170,21 +175,28 @@ impl History {
         }
         let key = existing(&f.identity)?;
         d.by = key.public();
+        // Everybody in a community gets these beside the decision. In a folder of your own there's nothing beside it.
+        let beside = f.row.is_some().then(|| json!({ "when": now(), "why": d.why.take() }));
         self.policy.apply(&d)?;
         let raw = list::seal(&d, &key)?;
-        self.put(f, d, &raw)
+        self.put(f, d, &raw, beside)
     }
     /// The next decision, from whoever keeps this community. It has to follow the last one here.
-    pub(super) fn take(&mut self, f: &Folder, raw: &[u8]) -> R<()> {
+    pub(super) fn take(&mut self, f: &Folder, sent: &[u8]) -> R<()> {
+        let (beside, raw) = managed::decided(sent).ok_or("a decision is damaged")?;
         let d = list::open_claimed::<Decision>(raw)?;
         if d.to != f.group || d.number != self.next() || d.previous != self.tip || self.all.len() >= super::ADMISSION {
             return Err("Missing or conflicting group decision".into());
         }
         self.policy.apply(&d)?;
-        self.put(f, d, raw)
+        self.put(f, d, raw, Some(beside))
     }
-    fn put(&mut self, f: &Folder, d: Decision, raw: &[u8]) -> R<()> {
+    fn put(&mut self, f: &Folder, d: Decision, raw: &[u8], said: Option<Value>) -> R<()> {
         let head = id(&d)?;
+        // First, because nobody asks for a decision again once it's here.
+        if let Some(said) = said {
+            disk::secret(&beside(f, head), said.to_string().as_bytes())?;
+        }
         disk::secret(&f.dir.join(format!("{}{head}.decision", prefix(f.group))), raw)?;
         disk::secret(&f.identity.join("latest-decision"), head.to_string().as_bytes())?;
         self.tip = Some(head);
@@ -233,8 +245,6 @@ impl History {
             pause: None,
             off: None,
             slow: None,
-            // A folder of your own may be read by an older Ferry, which doesn't know this.
-            when: f.row.is_some().then(now),
             why: None,
         }
     }

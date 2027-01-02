@@ -17,7 +17,7 @@ use crate::{
     disk,
 };
 pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, SYNC};
-pub(crate) use care::{APPEAL, DISMISS, PACE, REPORT, REPORTS};
+pub(crate) use care::{APPEAL, DISMISS, PACE, REPORT, REPORTS, in_words, pace_of};
 use ferry_core::{Print, PublicKey, name};
 pub(crate) use host::{Seat, answer};
 pub(crate) use log::LOG;

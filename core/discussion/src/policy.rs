@@ -118,6 +118,19 @@ impl Policy {
     pub fn hidden(&self, id: Print, by: PublicKey) -> bool {
         self.banned(by) || matches!(self.last(Matter::Review(id, by)), Some(Says::Seen(Visibility::Hidden)))
     }
+    /// Whether this ban or hidden comment still counts: nobody undid it, and nothing after it let them back or showed it.
+    pub fn stands(&self, id: Print) -> bool {
+        self.about.get(&id).into_iter().flatten().any(|matter| {
+            let against = |says: &Says| match matter {
+                Matter::Ban(_) => matches!(says, Says::Is(true)),
+                Matter::Review(..) => matches!(says, Says::Seen(Visibility::Hidden)),
+                _ => false,
+            };
+            let from = self.decided.get(matter).into_iter().flatten().skip_while(|(one, _)| *one != id);
+            let mut from = from.peekable();
+            from.peek().is_some() && from.all(|(_, says)| against(says))
+        })
+    }
     /// Apply an authenticated decision. The caller verifies the log links and the authorship of review targets.
     pub fn apply(&mut self, d: &Decision) -> Result<(), &'static str> {
         if d.to != self.group || !d.valid() {

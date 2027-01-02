@@ -4,12 +4,12 @@ use crate::action::{Action, Answer};
 
 const HINT: &[u8] = b"{\"series\":\"Night Garden\",\"label\":\"2\"}\n";
 
-fn run(home: &Path, action: &Action, told: Value) -> R<Answer> {
+pub(super) fn run(home: &Path, action: &Action, told: Value) -> R<Answer> {
     let told = told.as_object().cloned().unwrap_or_default();
     action.run(&Asked { folder: home, home, told: &told, say: &|_| {} })
 }
 /// The same community in somebody else's Ferry.
-fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
+pub(super) fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
     let row = json!({ "community": here.to_string(), "name": name, "mine": false, "members": 3 });
     change(home, |all| {
         all.push(row);
@@ -17,9 +17,9 @@ fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
     })?;
     Folder::managed(home, here)
 }
-fn decides(host: &Folder, member: &Folder) -> R<()> {
+pub(super) fn decides(host: &Folder, member: &Folder) -> R<()> {
     let known = member.decisions()?.len();
-    let new = host.decisions()?.into_iter().skip(known).map(|(_, at)| Ok(std::fs::read(at)?)).collect::<R<Vec<_>>>()?;
+    let new = host.decisions()?.into_iter().skip(known).map(|(_, at)| Folder::wrapped(&at)).collect::<R<Vec<_>>>()?;
     member.follow(&new, std::time::Instant::now() + std::time::Duration::from_secs(60))
 }
 fn lets_back(home: &Path, here: PublicKey, who: PublicKey) -> R<()> {

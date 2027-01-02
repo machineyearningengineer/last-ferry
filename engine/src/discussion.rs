@@ -232,7 +232,7 @@ impl Thread {
         if !retract && f.joined() && writers().filter(|by| *by == key.public()).count() >= kept::SHARE {
             return Err(Refused("share").into());
         }
-        let (_lock, number) = sequence(&self.identity)?;
+        let (_lock, number) = sequence(&self.identity, "number")?;
         let message = make(key.public(), number)?;
         if !message.sound() {
             return Err("Check the page, name and words. Use one line of plain text within the limits".into());
@@ -246,9 +246,9 @@ impl Thread {
     }
 }
 /// The next number, and nobody else takes one until this is let go.
-fn sequence(identity: &Path) -> R<(fs::File, u64)> {
+fn sequence(identity: &Path, counter: &str) -> R<(fs::File, u64)> {
     let lock = disk::turn(identity, "sequence")?;
-    let counter = identity.join("number");
+    let counter = identity.join(counter);
     let last = if counter.try_exists()? { fs::read_to_string(&counter)?.parse::<u64>()? } else { 0 };
     Ok((lock, last.checked_add(1).ok_or("No more message numbers")?))
 }

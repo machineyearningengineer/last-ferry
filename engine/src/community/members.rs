@@ -157,6 +157,8 @@ pub(super) struct Gone {
     pub(super) by: Option<PublicKey>,
     /// Links with the same name that somebody else could still use.
     pub(super) unused: usize,
+    /// A way in was ended, and no decision says so yet.
+    pub(super) owes: bool,
 }
 /// Ended because somebody was removed, so letting them back opens it again.
 pub(super) fn put_out(row: &mut Value) {
@@ -169,7 +171,7 @@ pub(crate) fn back(home: &Path, community: PublicKey, by: PublicKey) -> R<bool> 
     change(home, |all| {
         let theirs = |row: &Value| is(row, community) && belongs(row, Some(by));
         for row in all.iter_mut().filter(|row| row["out"].is_u64() && theirs(row)) {
-            (row["ended"], row["out"]) = (json!(false), Value::Null);
+            (row["ended"], row["out"], row["owes"]) = (json!(false), Value::Null, Value::Null);
         }
         Ok(all.iter().any(|row| live(row) && theirs(row)))
     })
@@ -204,11 +206,16 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
         let keys: BTreeSet<_> = some.iter().filter_map(|row| print(row)).collect();
         for row in all.iter_mut().filter(|row| is(row, community)) {
             if print(row).is_some_and(|key| keys.contains(&key)) || belongs(row, by) {
+                // Written down with it, so a removal that stops here is finished when it's done again.
+                if live(row) && by.is_some() {
+                    row["owes"] = json!(true);
+                }
                 put_out(row);
             }
         }
+        let owes = all.iter().any(|row| is(row, community) && belongs(row, by) && row["owes"] == true);
         let unused = |row: &&Value| is(row, community) && live(row) && same(row, &name) && whose(row).is_none();
-        Ok(Gone { unused: all.iter().filter(unused).count(), name, by })
+        Ok(Gone { unused: all.iter().filter(unused).count(), name, by, owes })
     })
 }
 /// Whether this is a way in for this writer, used or not.
@@ -216,19 +223,22 @@ fn belongs(row: &Value, by: Option<PublicKey>) -> bool {
     by.is_some() && whose(row) == by
 }
 /// Ends what somebody uses, hides what they said, and ends it again. Until they're banned, another link they hold lets
-/// them back in. Only ever that one writer, because somebody else may have the same name.
+/// them back in. Only ever that one writer, because somebody else may have the same name. `hide` hears whether a way in was
+/// ended, because that's a decision of its own even if they were banned before.
 pub(super) fn remove(
     home: &Path,
     community: PublicKey,
     said: &str,
-    hide: impl Fn(&str, PublicKey) -> R<()>,
+    hide: impl Fn(&str, PublicKey, bool) -> R<()>,
 ) -> R<Gone> {
     let gone = end(home, community, said)?;
     if let Some(by) = gone.by {
-        hide(&gone.name, by)?;
+        hide(&gone.name, by, gone.owes)?;
         change(home, |all| {
-            let theirs = all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by)));
-            theirs.for_each(put_out);
+            for row in all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by))) {
+                put_out(row);
+                row["owes"] = Value::Null;
+            }
             Ok(())
         })?;
     }

@@ -23,7 +23,7 @@ fn a_name_only_ever_removes_one_person() -> R<()> {
         })?;
         Ok(called)
     };
-    let gone = |who: &str| members::remove(&home.0, here, who, |_, _| Ok(()));
+    let gone = |who: &str| members::remove(&home.0, here, who, |_, _, _| Ok(()));
     let left = || -> R<BTreeSet<PublicKey>> { Ok(members::writers(&members::of(&home.0, here)?)) };
     // Ben goes, comes back as Ben B, and somebody else is called Ben now.
     joins("Ben", 1, keys[0])?;
@@ -120,7 +120,7 @@ fn applying_decisions_has_an_end_and_always_gets_further() -> R<()> {
     for n in 1..=3 {
         talk.ban(SecretKey::from_bytes([[n; 32]; 2]).public(), None)?;
     }
-    let all = talk.decisions()?.into_iter().map(|(_, at)| Ok(std::fs::read(at)?)).collect::<R<Vec<_>>>()?;
+    let all = talk.decisions()?.into_iter().map(|(_, at)| Folder::wrapped(&at)).collect::<R<Vec<_>>>()?;
     change(&other.0, |rows| {
         rows.push(json!({ "community": here.to_string(), "name": "One", "mine": false }));
         Ok(())

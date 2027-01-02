@@ -69,9 +69,10 @@ fn remove(a: &Asked) -> R<Answer> {
         a.home,
         community,
         &super::called(a.text("name").unwrap_or("")).unwrap_or_default(),
-        |who, by| {
+        |who, by, ended| {
             let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
-            Ok(talk.ban(by, why.clone()).map_err(but)?)
+            let why = why.clone();
+            Ok(if ended { talk.ban_again(by, why) } else { talk.ban(by, why) }.map_err(but)?)
         },
     )?;
     let mut text = format!("{} can't come in any more, and what they said is hidden", gone.name);

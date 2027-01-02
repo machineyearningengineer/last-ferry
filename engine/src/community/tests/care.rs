@@ -5,10 +5,10 @@ use ferry_discussion::Note;
 
 const DAY: u64 = 24 * 60 * 60;
 
-fn no(went: R<()>) -> Option<&'static str> {
+pub(super) fn no(went: R<()>) -> Option<&'static str> {
     went.err().and_then(|e| e.downcast_ref::<Refused>().map(|no| no.0))
 }
-fn joined(home: &Path, community: PublicKey, n: u8, since: Value) -> R<SecretKey> {
+pub(super) fn joined(home: &Path, community: PublicKey, n: u8, since: Value) -> R<SecretKey> {
     let key = SecretKey::from_bytes([[n; 32]; 2]);
     members::add(home, community, &format!("M{n}"), way(n).key(), false)?;
     members::with(home, way(n).key(), |row| {
@@ -17,11 +17,11 @@ fn joined(home: &Path, community: PublicKey, n: u8, since: Value) -> R<SecretKey
     })?;
     Ok(key)
 }
-fn told(home: &Path, action: &crate::action::Action, told: Value) -> R<Value> {
+pub(super) fn told(home: &Path, action: &crate::action::Action, told: Value) -> R<Value> {
     let told = told.as_object().cloned().unwrap_or_default();
     Ok(action.run(&Asked { folder: home, home, told: &told, say: &|_| {} })?.data)
 }
-fn asks(to: PublicKey, who: &SecretKey, number: u64, action: &str, of: Print) -> R<(Print, Vec<u8>)> {
+pub(super) fn asks(to: PublicKey, who: &SecretKey, number: u64, action: &str, of: Print) -> R<(Print, Vec<u8>)> {
     let note = Note { by: who.public(), to, number, action: action.into(), of, say: "Look at this".into() };
     Ok((Print::of(&serde_json::to_vec(&note)?), list::seal(&note, who)?))
 }

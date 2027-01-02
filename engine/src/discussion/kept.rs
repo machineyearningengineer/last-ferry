@@ -77,9 +77,13 @@ impl Kept {
     pub(crate) fn policy(&self) -> &Policy {
         &self.policy
     }
+    /// Every comment its writer took back.
+    pub(crate) fn taken_back(&self) -> BTreeSet<Print> {
+        self.all().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect()
+    }
     /// Every comment that can be reported, and its writer: nobody hid it, and it wasn't taken back.
     pub(crate) fn open(&self) -> BTreeMap<Print, PublicKey> {
-        let back: BTreeSet<_> = self.all().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect();
+        let back = self.taken_back();
         let open = |m: &Message| m.answers.is_none() && !back.contains(&m.id) && !self.policy.hidden(m.id, m.by);
         self.all().filter(|(m, _)| open(m)).map(|(m, _)| (m.id, m.by)).collect()
     }

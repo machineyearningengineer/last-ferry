@@ -124,6 +124,13 @@ const nasty = await says("cat", "Something nasty"), fine = await says("ben", "So
   const appeal = (await reports("ann")).appeals[0], closed = await run("ann", "community-dismiss", key, appeal.id); T("the host can leave it at that", closed.dismissed === 1 && (await reports("ann")).appeals.length === 0)
   T("and she hears that", JSON.parse(await prove(l, eve)).settled?.[0] === appeal.id)
   const thief = newKey(), m = await sit(link, thief); T("somebody else with her link only hears it's over", m.seat === '{"ended":true}' && (await tell(m, note(thief, key, "appeal", ban))).kept !== true, m.seat); m.end(); l.end() }
+// Everybody has the numbers of everybody's comments, so a report never takes one.
+{ const numbers = who => { const at = `${tmp}/${who}-data/communities/${sha(key)}/talk`, all = readdirSync(at).filter(name => name.endsWith(".comment")).map(name => JSON.parse(JSON.parse(readFileSync(`${at}/${name}`)).body)); return Object.values(Object.groupBy(all, c => c.by)).map(some => some.map(c => c.number).sort((a, b) => a - b)) }
+  const own = ["ben", "cat"].map(numbers); T("nobody can tell who reported something", (await reports("ben")).mine.length > 0 && (await reports("cat")).mine.length > 2 && own.every(all => all.filter(some => some.length > 1 && some.every((n, i) => n === i + 1)).length >= 2), own) }
+// Removed twice over, and one of those is taken back.
+{ const ben = (await members()).find(m => m.name === "Ben").by, first = (await moderate("ban", ben, "--why", "Too loud")).latest; await run("ann", "community-remove", key, "Ben", "--why", "Threats")
+  const back = await moderate("undo", first); await sync("ben"); const out = await mine("ben"); T("taking back the first leaves the second", back.still === true && back.back === false && out.state === "ended" && out.removed.why === "Threats", [back, out])
+  const both = await moderate("undo", out.removed.decision); await sync("ben"); T("and taking back both lets them in", both.still === false && both.back === true && (await mine("ben")).state === "ok", both) }
 // The community itself ends, and nobody was removed.
 await run("ann", "community-end", key); await sync("ben"); T("an end isn't a removal", (await mine("ben")).state === "ended" && (await mine("ben")).removed === null, await mine("ben"))
 await ann.off()

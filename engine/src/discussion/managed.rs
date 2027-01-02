@@ -2,7 +2,7 @@
 //! else, so each file is checked first and its name is always worked out again.
 use super::{
     BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, Response, aside, disk,
-    fs, govern, json, sequence,
+    fs, govern, json, sequence, straight,
 };
 use crate::{action::Asked, answers::now, community};
 use ferry_core::{
@@ -49,11 +49,23 @@ impl Message {
         (to == group).then_some(message)
     }
 }
-/// The words beside a message and the message, from what was sent.
-pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
+fn split(sent: &[u8]) -> Option<(Value, &[u8])> {
     let end = sent.iter().take(HINT).position(|b| *b == b'\n')?;
     let (hint, raw) = (sent.get(..end)?, sent.get(end + 1..)?);
-    let hint: Value = serde_json::from_slice(hint).ok()?;
+    Some((serde_json::from_slice(hint).ok()?, raw))
+}
+/// When something was decided and why, and the decision, from what was sent.
+pub(super) fn decided(sent: &[u8]) -> Option<(Value, &[u8])> {
+    split(sent).map(|(hint, raw)| (reasons(&hint), raw))
+}
+/// When something was decided and why, as whoever keeps the community says it.
+pub(crate) fn reasons(said: &Value) -> Value {
+    let why = said["why"].as_str().map(|why| straight(why).trim().chars().take(200).collect::<String>());
+    json!({ "when": said["when"].as_u64(), "why": why.filter(|why| !why.is_empty()) })
+}
+/// The words beside a message and the message, from what was sent.
+pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
+    let (hint, raw) = split(sent)?;
     let words = |of: &str| hint[of].as_str().and_then(community::called);
     Some((json!({ "series": words("series"), "label": words("label") }), raw))
 }
@@ -145,11 +157,11 @@ impl Folder {
     /// one more than there was before.
     pub(crate) fn follow(&self, some: &[Vec<u8>], until: Instant) -> R<()> {
         let mut h = History::read(self)?;
-        for (n, raw) in some.iter().enumerate() {
+        for (n, sent) in some.iter().enumerate() {
             if n > 0 && Instant::now() >= until {
                 return Err("there was no time left for every decision".into());
             }
-            h.take(self, raw)?;
+            h.take(self, sent)?;
         }
         Ok(())
     }
@@ -183,8 +195,11 @@ impl Folder {
         Ok(History::read(self)?.policy.banned(by))
     }
     pub(crate) fn ban(&self, by: PublicKey, why: Option<String>) -> R<()> {
-        let mut h = History::read(self)?;
-        if h.policy.banned(by) { Ok(()) } else { h.decide(self, "ban", by.to_string(), why) }
+        if self.banned(by)? { Ok(()) } else { self.ban_again(by, why) }
+    }
+    /// A decision of its own, also when they're banned already. Taking back the one before leaves this one.
+    pub(crate) fn ban_again(&self, by: PublicKey, why: Option<String>) -> R<()> {
+        History::read(self)?.decide(self, "ban", by.to_string(), why)
     }
     pub(crate) fn pace(&self, slow: bool, pause: bool, why: Option<String>) -> R<()> {
         History::read(self)?.pace(self, slow, pause, why)
@@ -195,17 +210,29 @@ impl Folder {
         let policy = h.policy.clone();
         Ok((h.into_all()?, policy))
     }
+    /// When something was decided here and why. Nobody signs that in a community Ferry looks after, so a Ferry from before
+    /// there were reasons still reads the decision.
+    pub(crate) fn reasons(&self, id: Print, d: &Decision) -> Value {
+        let beside = self.row.as_ref().and_then(|_| fs::read(govern::beside(self, id)).ok());
+        let said = beside.and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let mut said = reasons(&said);
+        if d.why.is_some() {
+            said["why"] = json!(d.why);
+        }
+        said
+    }
     /// The words of a comment that's here.
     pub(crate) fn words(path: &Path) -> Option<Comment> {
         list::open_claimed(&aside::raw(path).ok()?).ok()
     }
-    /// Signs something only whoever keeps the community reads, and gives back its id.
+    /// Signs something only whoever keeps the community reads, and gives back its id. It has numbers of its own, because
+    /// everybody can read those on comments, and one that's missing would tell them who reported something.
     pub(crate) fn ask(&self, action: &str, of: Print, say: &str) -> R<(Print, Vec<u8>)> {
         let key = self.key()?;
-        let (_lock, number) = sequence(&self.identity)?;
+        let (_lock, number) = sequence(&self.identity, "note-number")?;
         let note = Note { by: key.public(), to: self.group, number, action: action.into(), of, say: say.into() };
         let raw = list::seal(&note, &key)?;
-        disk::secret(&self.identity.join("number"), number.to_string().as_bytes())?;
+        disk::secret(&self.identity.join("note-number"), number.to_string().as_bytes())?;
         Ok((Print::of(&serde_json::to_vec(&note)?), raw))
     }
 

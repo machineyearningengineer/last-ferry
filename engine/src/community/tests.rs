@@ -13,6 +13,7 @@ use serde_json::json;
 mod care;
 mod fair;
 mod many;
+mod record;
 mod said;
 
 struct Home(PathBuf);
@@ -131,7 +132,7 @@ fn somebody_who_was_removed_cannot_stay_through_another_link() -> R<()> {
     members::add(&home.0, community, "Ben's phone", way(2).key(), false)?;
     sits(1, ben)?;
     // They sit down with the other link after the first one ended, and before they're banned.
-    let who = members::remove(&home.0, community, "Ben", |_, by| {
+    let who = members::remove(&home.0, community, "Ben", |_, by, _| {
         assert!(by == ben);
         sits(2, ben).map(|_| ())
     })?;

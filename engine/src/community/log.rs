@@ -25,9 +25,10 @@ fn log(a: &Asked) -> R<Answer> {
     let (kept, back) = (talk.kept_by(policy.clone())?, notes::undone(&all));
     let sent = if own { vec![] } else { notes::rows(a.home, community)? };
     let rows = if own { members::rows(a.home)? } else { vec![] };
+    let listed: BTreeSet<_> = all.iter().map(|(id, _)| *id).collect();
     let appealed = |of: Print| {
         let found = care::appealed(&sent, &json!(of));
-        if back.contains(&of) { found.map(|_| "undone") } else { found }
+        if listed.contains(&of) && !policy.stands(of) { found.map(|_| "undone") } else { found }
     };
     let (mut out, mut text) = (vec![], vec![]);
     for (id, d) in &all {
@@ -39,7 +40,8 @@ fn log(a: &Asked) -> R<Answer> {
         let found = d.target.as_deref().and_then(Print::read).filter(|_| hides && tells).and_then(|of| kept.at(of));
         let words = found.and_then(|(_, path)| Folder::words(path));
         let undone = back.contains(id);
-        let why = d.why.as_deref().map(straight);
+        let said = talk.reasons(*id, d);
+        let why = said["why"].as_str().map(straight);
         let appeal = appealed(*id);
         text.push(format!(
             "{} · {}{}{}",
@@ -49,12 +51,12 @@ fn log(a: &Asked) -> R<Answer> {
             why.as_ref().map_or_else(String::new, |why| format!(" · {why}"))
         ));
         out.push(json!({
-            "id": id, "number": d.number, "action": d.action, "when": d.when, "why": why, "by": d.by.to_string(),
+            "id": id, "number": d.number, "action": d.action, "when": said["when"], "why": why, "by": d.by.to_string(),
             "who": who.filter(|_| tells || !hides).map(|who| who.to_string()),
             "target": if d.action == "undo" { None } else { d.target.as_ref() },
             "of": if d.action == "undo" { d.target.as_ref() } else { None },
             "mine": mine, "undone": undone, "appeal": appeal,
-            "can_appeal": mine && !undone && appeal.is_none() && notes::against(d, me),
+            "can_appeal": mine && policy.stands(*id) && appeal.is_none() && notes::against(d, me),
             "rules": (d.action == "rules").then(|| json!({
                 "preset": d.preset, "off": d.off == Some(1), "slow": d.slow == Some(1), "trusted": d.pause == Some(1),
             })),
@@ -65,7 +67,6 @@ fn log(a: &Asked) -> R<Answer> {
     }
     // Somebody who was removed can't read the record any more, and still knows about their own.
     let gone = &row["removed"];
-    let listed: BTreeSet<_> = all.iter().map(|(id, _)| *id).collect();
     if let Some(id) = notes::print(gone, "decision").filter(|id| !listed.contains(id)) {
         let appeal = appealed(id);
         text.push(format!("You were removed. {}", word(gone, "why")));

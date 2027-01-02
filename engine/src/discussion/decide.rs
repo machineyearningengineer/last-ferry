@@ -3,6 +3,7 @@ use super::{
     Action, Answer, Asked, DIR, Does, Folder, GROUP, History, Kind, Need, Print, PublicKey, R, Thread, community, json,
     may, required, tidy,
 };
+use ferry_discussion::{Decision, Policy};
 use std::fmt::Write;
 
 pub(crate) const RULES: Action = Action {
@@ -86,11 +87,18 @@ fn rules(a: &Asked) -> R<Answer> {
     if h.ignored > 0 {
         write!(text, "\nIgnored {} invalid or unauthorised decision files", h.ignored)?;
     }
+    let mut history = vec![];
     for d in &h.all {
         write!(text, "\n{} · {} · {} {}", d.number, d.by, d.action, d.target.as_deref().unwrap_or(""))?;
+        let mut one = json!(d);
+        if f.row.is_some() {
+            let said = f.reasons(d.id()?, d);
+            (one["when"], one["why"]) = (said["when"].clone(), said["why"].clone());
+        }
+        history.push(one);
     }
     Ok(Answer::new(
-        json!({"ignored":h.ignored,"preset":preset,"blocked":blocked.lines().collect::<Vec<_>>(),"pause":pause,"off":off,"slow":slow,"history":h.all,"latest":h.tip}),
+        json!({"ignored":h.ignored,"preset":preset,"blocked":blocked.lines().collect::<Vec<_>>(),"pause":pause,"off":off,"slow":slow,"history":history,"latest":h.tip}),
         text,
     ))
 }
@@ -132,10 +140,11 @@ fn undo(a: &Asked, f: &Folder, mut h: History, target: &str) -> R<Answer> {
     let mut found = None;
     for d in &h.all {
         if d.id()? == of {
-            found = Some((d.action.clone(), d.target.clone()));
+            found = Some(d.clone());
         }
     }
-    let (action, who) = found.ok_or("There's no such decision here")?;
+    let d = found.ok_or("There's no such decision here")?;
+    let action = d.action.as_str();
     if action == "undo" {
         return Err("That only took something back. Decide it again instead".into());
     }
@@ -143,12 +152,40 @@ fn undo(a: &Asked, f: &Folder, mut h: History, target: &str) -> R<Answer> {
         h.decide(f, "undo", target.to_owned(), reason(a)?)?;
     }
     // Somebody who was removed gets their own way in back, unless something else still keeps them out.
-    let who = who.filter(|_| action == "ban" && f.row.is_some()).and_then(|who| PublicKey::read(&who));
+    let who = d.target.as_deref().filter(|_| action == "ban" && f.row.is_some()).and_then(PublicKey::read);
     let back = who.map(|who| Ok(!h.policy.banned(who) && community::let_back(a.home, f.group, who)?)).transpose();
     let back: Option<bool> = back.map_err(|e: Box<dyn std::error::Error + Send + Sync>| e)?;
-    let text = format!(
-        "Took back {action}{}",
-        if back == Some(true) { ". They can come in again with the same link" } else { "" }
-    );
-    Ok(Answer::new(json!({"action":"undo","target":target,"latest":h.tip,"undid":action,"back":back}), text))
+    let still = still(&h.policy, &d);
+    let mut text = format!("Took back {action}");
+    if let Some(still) = &still {
+        write!(text, ". {still}")?;
+    } else if back == Some(true) {
+        text.push_str(". They can come in again with the same link");
+    }
+    Ok(Answer::new(
+        json!({"action":"undo","target":target,"latest":h.tip,"undid":action,"back":back,"still":still.is_some()}),
+        text,
+    ))
+}
+/// What another decision still does, though this one was taken back.
+fn still(policy: &Policy, d: &Decision) -> Option<String> {
+    let who = d.author.or_else(|| PublicKey::read(d.target.as_deref()?));
+    let is = |how: fn(&Policy, PublicKey) -> bool| who.is_some_and(|who| how(policy, who));
+    let same = |yes: bool, text: &str| yes.then(|| text.to_owned());
+    match d.action.as_str() {
+        "rules" => policy.settings().filter(|now| now.number > d.number).map(|_| {
+            let now = community::in_words(community::pace_of(policy));
+            format!("Newer rules still count, so take those back too or set new ones. For now: {now}")
+        }),
+        "ban" => same(is(Policy::banned), "Another decision still keeps them out"),
+        "hide" => {
+            let of = d.target.as_deref().and_then(Print::read);
+            same(of.zip(who).is_some_and(|(of, who)| policy.hidden(of, who)), "Another decision still hides it")
+        }
+        "trust" | "approve" => same(is(Policy::trusts), "Another decision still lets them speak"),
+        "grant" => same(is(Policy::can_review), "Another decision still makes them a moderator"),
+        "unban" => same(!is(Policy::banned), "They still aren't banned"),
+        "revoke" => same(!is(Policy::can_review), "They still aren't a moderator"),
+        _ => None,
+    }
 }

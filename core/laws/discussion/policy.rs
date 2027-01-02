@@ -34,7 +34,6 @@ fn order(by: PublicKey, action: &str) -> Decision {
         pause: None,
         off: None,
         slow: None,
-        when: None,
         why: None,
     }
 }
@@ -288,4 +287,39 @@ fn somebody_can_be_let_speak_while_newcomers_wait() {
     assert!(p.check_post(writer).is_err());
     p.apply(&rules("lively")).unwrap();
     assert!(!p.slow() && p.check_post(writer).is_ok());
+}
+
+#[test]
+fn a_ban_or_a_hidden_comment_stands_until_somebody_changes_it() {
+    let (owner, writer) = (key(1), key(2));
+    let mut p = Policy::new(owner);
+    let all: Vec<_> = [(1, "ban"), (2, "unban"), (3, "ban"), (4, "ban")]
+        .map(|(number, action)| Decision { number, ..person(owner, action, writer) })
+        .into();
+    let ids: Vec<_> = all.iter().map(|d| d.id().unwrap()).collect();
+    let stand = |p: &Policy| ids.iter().map(|id| p.stands(*id)).collect::<Vec<_>>();
+    assert_eq!(stand(&p), [false; 4], "nothing was decided yet");
+    p.apply(&all[0]).unwrap();
+    assert_eq!(stand(&p), [true, false, false, false]);
+    p.apply(&all[1]).unwrap();
+    assert_eq!(stand(&p), [false; 4], "they were let back in, and that isn't a ban");
+    p.apply(&all[2]).unwrap();
+    p.apply(&all[3]).unwrap();
+    assert_eq!(stand(&p), [false, false, true, true], "the first one was over before these");
+    p.apply(&undo(owner, &all[2])).unwrap();
+    assert_eq!(stand(&p), [false, false, false, true]);
+    // Without the unban, the first one was never over.
+    p.apply(&undo(owner, &all[1])).unwrap();
+    assert_eq!(stand(&p), [true, false, false, true]);
+
+    let text = post(writer);
+    let hide = review(owner, "hide", &text);
+    p.apply(&hide).unwrap();
+    assert!(p.stands(hide.id().unwrap()));
+    let approve = Decision { number: 9, ..review(owner, "approve", &text) };
+    p.apply(&approve).unwrap();
+    assert!(!p.stands(hide.id().unwrap()) && !p.stands(approve.id().unwrap()));
+    let quiet = rules("quiet");
+    p.apply(&quiet).unwrap();
+    assert!(!p.stands(quiet.id().unwrap()), "rules are about nobody");
 }

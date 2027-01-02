@@ -10,7 +10,6 @@ use crate::{
     discussion::{
         Folder, Refused,
         managed::{self, ALL, MOST},
-        straight,
     },
     disk,
     line::Place,
@@ -116,8 +115,9 @@ fn one(home: &Path, community: PublicKey) -> R<Went> {
 }
 /// What they say about removing us. An older Ferry only says that it did.
 fn removal(said: &Value) -> Value {
-    let why = said["why"].as_str().map(|why| straight(why).chars().take(200).collect::<String>());
-    json!({ "decision": notes::print(said, "decision"), "when": said["when"].as_u64(), "why": why })
+    let mut all = managed::reasons(said);
+    all["decision"] = json!(notes::print(said, "decision"));
+    all
 }
 /// Says whether everything went both ways.
 fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &mut Went) -> R<bool> {
@@ -224,7 +224,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
         let mut new = vec![];
         let came = each(None, ring, some, |call, id| {
             let sent = call.get(Thing::Talk(Some(*id)), MOST)?.ok_or("a decision is missing")?;
-            new.push(managed::open(&sent).ok_or("a decision is damaged")?.1.to_vec());
+            new.push(sent);
             Ok(())
         });
         decided = worst([came, talk.follow(&new, until.max(Instant::now() + LAST))]);
