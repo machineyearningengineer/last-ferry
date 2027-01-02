@@ -67,7 +67,12 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | A list never decides what’s on your shelf | Two comics can have one name. Ferry asks “Is it this one?”, and only you can say |
 | Imported scores stay separate from your own ratings | Lists use points out of 100. Mihon backups can omit the scale, so keep the original number. Notes stay at the source |
 | `miniz_oxide` unpacks those lists | It’s Rust all the way down, `flate2` is built on it, and it stops at a size we choose, so a small file can’t fill the memory |
-| Every ferry will serve OPDS | Almost every comic app reads it. It’s a way in and out, not what we’re built on, because it carries no proof. **Not built yet:** today it’s a file our prototype makes |
+| Every ferry can serve [OPDS](other-apps.md) | Almost every comic app reads it, so nobody needs a plugin from us. It’s a way in and out, not what we’re built on, because it carries no proof. It’s off until you make a password for an app |
+| Another app gets a password of its own, and never an invitation | It can’t prove anything over a private line, so what it sends can be read on the way. A password that only opens the catalogue limits what a listener gets, and ending one leaves the rest alone. It can’t copy by fingerprint, see your notes or open your page. Ferry makes it, 16 letters that can’t be guessed, and keeps only a fingerprint of it |
+| A wrong password gets the same refusal as a stranger, not a request for one | Asking for a password says that a ferry is here. So an app that waits to be asked before it sends one won’t work. KOReader sends it every time |
+| Another app doesn’t see private series unless you say so when you make its password | The network may not be private even if the app is yours |
+| `md-5` is used in one place | KOReader can only send the MD5 of a password when it syncs. Ferry keeps the SHA-256 of that. It protects nothing by itself |
+| A chapter is offered for download only if it’s one CBZ | That file is already what the app wants. Anything else is shown a page at a time, and packing it each time would make a file nobody has checked |
 | Docs are printed from the code’s own description, and every example runs in the build | Docs that can’t go out of date |
 | Apache 2.0 | Free for anyone to use, change and build on |
 | A file over 4 GB is refused, and so is one that unpacks to more than 8 GB | No comic is that big. Bigger files use a second way of writing down where things are (ZIP64), and everything here that reads, mends or writes a comic would have to learn it |

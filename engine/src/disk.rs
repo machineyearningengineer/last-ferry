@@ -144,6 +144,23 @@ pub(crate) fn turn(home: &Path, name: &str) -> R<File> {
 pub(crate) fn secret(at: &Path, what: &[u8]) -> R<()> {
     durable::replace(at, what, sync)
 }
+/// Empties a list of ways in, and says whether there were any. After theft they must all stop working, so a damaged list is
+/// moved aside under another name.
+pub(crate) fn end_all(home: &Path, name: &str, rows: impl Fn(&Path) -> R<Vec<serde_json::Value>>) -> R<bool> {
+    let _turn = turn(home, name)?;
+    let at = home.join(name);
+    match rows(home) {
+        Ok(all) if all.is_empty() => Ok(false),
+        Ok(_) => secret(&at, b"[]").map(|()| true),
+        Err(e) => {
+            if !fs::symlink_metadata(&at)?.is_file() {
+                return Err(e);
+            }
+            fs::rename(&at, free_name(home, &name.replace(".json", "-damaged.json")))?;
+            Ok(true)
+        }
+    }
+}
 mod durable;
 pub(crate) use durable::{sync, unsupported};
 pub(crate) fn free(dir: &Path) -> R<u64> {

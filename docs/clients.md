@@ -81,9 +81,9 @@ Sharing shows your internet address, and what you share, to the people you invit
 | reMarkable | [Its list](https://support.remarkable.com/s/article/Which-file-types-are-supported-on-reMarkable) has PDF and EPUB, not CBZ |
 | Any of them with KOReader | [KOReader](https://github.com/koreader/koreader#main-features) opens CBZ, and runs on all three. It’s a separate reader you install yourself |
 
-We haven’t tried Ferry’s files on any of them.
+We haven’t tried one of these devices. [KOReader itself](other-apps.md) is tested, on Android.
 
-**OPDS with KOReader is planned.** KOReader can [browse an OPDS list and download from it](https://koreader.rocks/user_guide/), so chapters could come over Wi-Fi. No ferry serves one yet. To Ferry, an e-reader on your Wi-Fi is another computer, so it’s a stranger. An invitation is proved by another ferry, and KOReader isn’t one. How it gets in isn’t decided.
+**With KOReader, your shelf comes over Wi-Fi.** You give it a password of its own, and it can browse, show a page at a time, or download a chapter. [How to set it up](other-apps.md).
 
 ## Seeing it on your shelf
 
