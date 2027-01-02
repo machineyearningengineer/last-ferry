@@ -1,6 +1,8 @@
 //! Reads a folder. Several hands read and fingerprint at once, and one hand writes down what they found.
 use crate::{
-    R, about, coming, disk, order,
+    R, about, coming, disk,
+    memory::{self, Memory},
+    order,
     shelf::{Found, Opened, Sealed, Shelf, Stamp, told},
 };
 use ferry_core::{
@@ -34,6 +36,9 @@ pub(crate) use walk::walk;
 
 const PICTURES: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 const LATER: [&str; 6] = ["cbr", "cb7", "cbt", "rar", "pdf", "epub"];
+
+/// However many hands are reading. It's as much as the biggest page there can be takes, packed and unpacked.
+static PAGES: Memory = Memory::new(2 * archive::PAGE);
 
 fn is(p: &Path, any: &[&str]) -> bool {
     p.extension().is_some_and(|e| any.iter().any(|a| e.eq_ignore_ascii_case(a)))
@@ -75,6 +80,7 @@ fn inside(path: &Path, from: &Tried, len: u64) -> R<Opened> {
         if len > archive::PAGE {
             return Err("too big for a page".into());
         }
+        let _held = PAGES.hold(len);
         let b = archive::Source::read(from, 0, len).ok_or(Fault::Damaged)?;
         o.pages.push(page(&b, Print::of(&b), "", 0, len, false)?);
         return Ok(o);
@@ -85,10 +91,12 @@ fn inside(path: &Path, from: &Tried, len: u64) -> R<Opened> {
 fn comic(from: &Tried) -> R<Opened> {
     let mut o = Opened::default();
     let mut inside = archive::list(from)?;
+    memory::ends(&inside)?;
     // The seal comes first, because it says what the files are that we can't open ourselves.
     inside.sort_by_cached_key(|e| (e.name != archive::SEAL, order::key(&e.name)));
     let (mut seal, mut strange) = (None, HashMap::new());
     for e in &inside {
+        let _held = PAGES.hold(memory::holds(e));
         let b = match e.bytes(from) {
             Ok(b) => b,
             Err(x) => {

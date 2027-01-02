@@ -88,14 +88,14 @@ component OtherApps:
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         match made:
           some(m):
-            text(`In ${m.name}, add an OPDS catalog and type these in.`, color=look.sub)
+            text("In KOReader, add an OPDS catalog and type these in. In Mihon’s Komga extension, type the address, and the password as the API key.", color=look.sub)
             ToType(says="Address", is=m.address, id="app-address")
             ToType(says="Username", is=m.user, id="app-user")
             ToType(says="Password", is=m.password, id="app-password")
             text("You won’t see this password again. It works while Ferry is open here and you’re on the same network.", class=Small, color=look.sub)
             Plain(says="Done", press=done, id="app-done")
           none:
-            text("Read your shelf in KOReader, or another app that opens OPDS catalogs.", color=look.sub)
+            text("Read your shelf in KOReader, Mihon, or another app that opens OPDS catalogs.", color=look.sub)
             if lost:
               Problem(message="Ferry couldn’t load these passwords.", code=code, retry=true, press=retry)
             else:

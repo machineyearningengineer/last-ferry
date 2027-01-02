@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},
+    path::Path,
 };
 
 /// What this ferry calls itself. An app leaves out what it said itself, so this can't be the name of one.
@@ -28,7 +29,7 @@ pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &
             let Some(raw) = app.rest(site, s, kept, *size).map_err(io::Error::other)? else {
                 return s.write_all(Refusal::NotHere.reply().as_bytes());
             };
-            site.with(|shelf| moved(shelf, &raw, app))
+            site.with(|shelf| moved(shelf, &raw, app, &site.home))
         }
     };
     let Ok(said) = said.inspect_err(|e| eprintln!("ferry: {e}")) else {
@@ -114,7 +115,7 @@ fn now(shelf: &Shelf, book: &str, app: &App) -> R<Value> {
 /// Writes down where an app says you are. A book that isn't from here gets the same answer, because an app that's told no keeps
 /// asking, and sends nothing else until it's heard. So it's only told no while a series waits to be looked at again, which ends
 /// by itself, and then it sends the same place once more.
-fn moved(shelf: &Shelf, raw: &[u8], app: &App) -> R<Value> {
+fn moved(shelf: &Shelf, raw: &[u8], app: &App, home: &Path) -> R<Value> {
     let Ok(mut said) = serde_json::from_slice::<Value>(raw) else { return Ok(json!({})) };
     let Some(book) = said["document"].as_str().and_then(sync::book) else { return Ok(json!({})) };
     let done = json!({ "document": book });
@@ -131,7 +132,9 @@ fn moved(shelf: &Shelf, raw: &[u8], app: &App) -> R<Value> {
     let Some(part) = said["percentage"].as_f64().filter(|part| (0.0..=1.0).contains(part)) else { return Ok(done) };
     let Some(progress) = said["progress"].as_str().filter(|text| text.len() <= 20) else { return Ok(done) };
     let (page, end) = place(&shown(shelf, &work)?, progress.parse().ok(), part, work.pages);
-    let at = shelf.read_to(&work, page, !end)?;
+    let change = shelf.begin_for(&work)?;
+    app.still(shelf, home)?;
+    let at = shelf.reads(&work, page, !end)?;
     for name in ["device", "device_id"] {
         let text = name::clean(said[name].as_str().unwrap_or(""));
         said[name] = text.into();
@@ -141,6 +144,7 @@ fn moved(shelf: &Shelf, raw: &[u8], app: &App) -> R<Value> {
     }
     row["page"] = at.page.into();
     shelf.set(&key(&book), &row.to_string())?;
+    change.finish()?;
     Ok(done)
 }
 /// Ferry's page for the app's, and whether it's the end. When KOReader scrolls, the page is the one at the top and the part is

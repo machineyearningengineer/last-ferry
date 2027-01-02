@@ -7,11 +7,16 @@ use crate::{
     R, about,
     answers::{hex, unhex},
     copy::link,
+    disk,
     part::Part,
     room, scan,
     shelf::{Away, Found, Opened, Sealed, Shelf, Stamp, same, told},
 };
-use ferry_core::{Fault, Have, Picture, Print, PublicKey, format::Release, list};
+use ferry_core::{
+    Fault, Have, Picture, Print, PublicKey, archive,
+    format::Release,
+    list::{self, List},
+};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -73,7 +78,7 @@ impl Note {
     }
     /// The signed list, checked again, because it's been lying on a disk.
     pub(crate) fn list(&self, root: &Path) -> R<(Vec<u8>, Release)> {
-        let raw = fs::read(self.at(root))?;
+        let raw = disk::short(&self.at(root), Release::MOST)?;
         if Print::of(&raw) != self.release {
             return Err(Fault::Changed.into());
         }
@@ -132,7 +137,7 @@ impl Note {
     }
     pub(crate) fn open(root: &Path, release: Print) -> Option<Note> {
         let dir = place(root).join(release.to_string());
-        let raw = fs::read(dir.join("about.json")).ok()?;
+        let raw = disk::short(&dir.join("about.json"), 64 << 10).ok()?;
         let v: Value = serde_json::from_slice(&raw).ok()?;
         let text = |name: &str| v[name].as_str().map(String::from);
         let by = PublicKey::read(v["by"].as_str()?)?;
@@ -243,9 +248,10 @@ pub(crate) fn keep(root: &Path, print: &Print, b: &[u8]) -> R<()> {
 /// A page that's waiting, read back and checked. One that went bad is forgotten, so it's fetched again.
 pub(crate) fn take(root: &Path, print: &Print) -> R<Option<Vec<u8>>> {
     let at = waits(root, print);
-    let Ok(b) = fs::read(&at) else { return Ok(None) };
-    if Print::of(&b) == *print {
-        return Ok(Some(b));
+    match disk::short(&at, archive::PAGE) {
+        Ok(b) if Print::of(&b) == *print => return Ok(Some(b)),
+        Err(e) if e.kind() != ErrorKind::FileTooLarge => return Ok(None),
+        _ => {}
     }
     gone(fs::remove_file(at))?;
     Ok(None)
@@ -260,7 +266,8 @@ pub(crate) fn drop(shelf: &Shelf, note: &Note) -> R<()> {
 }
 /// The pages that wait for the list in this folder aren't needed any more.
 pub(crate) fn toss(root: &Path, dir: &Path) -> R<()> {
-    let list = fs::read(dir.join(LIST)).ok().and_then(|raw| list::open_claimed::<Release>(&raw).ok());
+    let list =
+        disk::short(&dir.join(LIST), Release::MOST).ok().and_then(|raw| list::open_claimed::<Release>(&raw).ok());
     for p in list.map(|list| list.files).unwrap_or_default() {
         gone(fs::remove_file(waits(root, &p.print)))?;
         gone(fs::remove_file(Part::at(root, &p.print)))?;

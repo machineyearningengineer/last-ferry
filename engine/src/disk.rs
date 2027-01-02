@@ -26,6 +26,13 @@ pub(crate) fn saved(at: &Path, what: &str, valid: impl Fn(&serde_json::Value) ->
         .ok_or_else(|| format!("The {what} is damaged. Check {}", at.display()).into())
 }
 
+/// A small file that Ferry wrote itself. The folder may be on a drive that isn't only ours, so it can be anything by now.
+pub(crate) fn short(at: &Path, most: u64) -> std::io::Result<Vec<u8>> {
+    let (file, mut raw) = (File::open(at)?, vec![]);
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, most + 1), &mut raw)?;
+    if raw.len() as u64 > most { Err(std::io::ErrorKind::FileTooLarge.into()) } else { Ok(raw) }
+}
+
 /// An open file that the core can read from.
 pub(crate) struct Bytes<'a>(pub(crate) &'a File, pub(crate) u64);
 impl Source for Bytes<'_> {
@@ -33,6 +40,8 @@ impl Source for Bytes<'_> {
         self.1
     }
     fn read(&self, start: u64, count: u64) -> Option<Vec<u8>> {
+        // Asked before there's room made for it, because a file can claim to hold anything.
+        start.checked_add(count).filter(|end| *end <= self.1)?;
         let mut b = vec![0; usize::try_from(count).ok()?];
         self.0.read_exact_at(&mut b, start).ok()?;
         Some(b)

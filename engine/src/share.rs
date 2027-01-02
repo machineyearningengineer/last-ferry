@@ -3,7 +3,7 @@ use crate::{
     R, apps, community, devices,
     door::{Door, Seat},
     everywhere,
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
     hear::{given, listen},
@@ -136,7 +136,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                     }
                     at.known();
                     let _busy = guest.take().unwrap_or_else(|| site.desk.start());
-                    asked.answer(site, s, &mut kept)?;
+                    asked.answer(site, s, who, &mut kept)?;
                     if !asked.stay() || site.desk.leaving() {
                         return Ok(());
                     }
@@ -223,12 +223,18 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
                 _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => {
-                    crate::given::limited(site, thing, scope, asked.only_head)
+                    crate::given::limited(site, who, thing, scope, asked.only_head)
                 }
-                _ => answer(site, thing, &asked.after, asked.sees_all(caller), asked.only_head),
+                _ => {
+                    let reader = if asked.sees_all(caller) { Reader::You } else { Reader::Guest(who) };
+                    answer(site, reader, thing, &asked.after, asked.only_head)
+                }
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });
+        if matches!(found, Some((_, (Body::Busy, _)))) {
+            return s.write_all(Refusal::Busy.reply().as_bytes());
+        }
         if let Some((thing, (body, kind))) = found {
             // Pages are most of what's sent, so your other devices get the lists now and those once it costs nothing again.
             if caller == Caller::Mine && everywhere::metered() && matches!(thing, Thing::File(_)) && kind != JSON {

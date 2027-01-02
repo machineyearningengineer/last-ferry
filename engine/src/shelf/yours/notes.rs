@@ -6,6 +6,7 @@
 use super::{Fact, R, Row, Shelf, WORK, Work, params};
 use crate::answers::{hex, unhex};
 use ferry_core::Print;
+use std::collections::{HashMap, hash_map::Entry};
 
 pub(crate) const JOT: &str = "jot";
 pub(crate) const JOTTED: &str = "jotted";
@@ -15,6 +16,8 @@ pub(in crate::shelf) const INDEX: &str = "create index if not exists yours.fact_
 const PARTS: i64 = 1 << 8;
 /// A fact holds 500 bytes.
 const PART: usize = 480;
+/// How many are read at a time. Most of them may not be what you're looking for.
+const BATCH: usize = 256;
 
 /// One thing you kept on a page, as it was written.
 pub(crate) struct Note {
@@ -26,6 +29,8 @@ pub(crate) struct Note {
 /// The same, and where to open it.
 pub(crate) struct Found {
     pub(crate) work: Work,
+    /// What you call the series, if you gave it a name of your own.
+    pub(crate) nickname: Option<String>,
     pub(crate) print: Print,
     pub(crate) note: Note,
     pub(crate) cursor: String,
@@ -117,8 +122,15 @@ impl Shelf {
         out.sort_unstable_by_key(|note| (note.page, note.at, note.id));
         Ok(out)
     }
-    /// Everything you kept that's on this shelf, the latest first. `cursor` is where to carry on from.
-    pub(crate) fn jots(&self, before: &str, most: usize) -> R<Vec<Found>> {
+    /// Everything you kept that's on this shelf, or in one series, the latest first. Only what `fits` counts towards `most`.
+    /// It's told the name you gave the series too. `cursor` is where to carry on from.
+    pub(crate) fn jots(
+        &self,
+        before: &str,
+        most: usize,
+        series: Option<i64>,
+        fits: impl Fn(&Work, Option<&str>, &Note) -> bool,
+    ) -> R<Vec<Found>> {
         let (mut at, mut same, mut id) = (i64::MAX, vec![], 0);
         if !before.is_empty() {
             let wrong = "Use the `next` from the previous list of notes";
@@ -128,49 +140,56 @@ impl Shelf {
             same = unhex(next()?).ok_or(wrong)?;
             id = next()?.parse().map_err(|_| wrong)?;
         }
-        let sql = "select about, spot, value, at from yours.fact where what = 'jot' and value <> '' and (at, about, spot) < (?, ?, ?)
-            order by at desc, about desc, spot desc limit ?";
+        let sql = "select about, spot, value, at from yours.fact where what = 'jot' and value <> '' and (at, about, spot) < (?1, ?2, ?3)
+            and (?5 is null or about in (select same from work where part = ?5 and same is not null))
+            order by at desc, about desc, spot desc limit ?4";
         let read = |r: &Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?));
-        let mut out = vec![];
+        let (mut out, mut chapters, batch) = (vec![], HashMap::new(), most.max(BATCH));
         while out.len() < most {
-            let some = self.db.all(sql, params![at, same, id, most as i64], read)?;
+            let some = self.db.all(sql, params![at, same, id, batch as i64, series], read)?;
             for (about, spot, value, seen) in &some {
                 (at, id) = (*seen, *spot);
                 same.clone_from(about);
-                if out.len() < most
-                    && let Some((work, print)) = self.jot_opens(about, *spot, value)?
+                let chapter = match chapters.entry(about.clone()) {
+                    Entry::Occupied(known) => known.into_mut(),
+                    Entry::Vacant(new) => new.insert(self.jot_from(about)?),
+                };
+                // Finding its page takes longest, so that waits until it's one you're looking for.
+                if let Some((work, nickname)) = chapter
                     && let Some(note) = self.jotted(about, *spot, value, *seen)?
+                    && fits(work, nickname.as_deref(), &note)
+                    && let Some(print) = self.jot_opens(work, *spot, note.page)?
                 {
-                    out.push(Found { work, print, note, cursor: format!("{seen}:{}:{spot}", hex(about)) });
+                    let (work, nickname) = (work.clone(), nickname.clone());
+                    out.push(Found { work, nickname, print, note, cursor: format!("{seen}:{}:{spot}", hex(about)) });
                 }
                 if out.len() == most {
                     return Ok(out);
                 }
             }
-            if some.len() < most {
+            if some.len() < batch {
                 break;
             }
         }
         Ok(out)
     }
-    /// The chapter to show it in, and its page. Nothing, if a newer version of the chapter has it too.
-    fn jot_opens(&self, same: &[u8], id: i64, value: &str) -> R<Option<(Work, Print)>> {
+    /// The chapter it's in, and what you call the series.
+    fn jot_from(&self, same: &[u8]) -> R<Option<(Work, Option<String>)>> {
         let Some(work) = self.db.one(&format!("{WORK} where same = ? limit 1"), [same], Work::read)? else {
             return Ok(None);
         };
-        let (own, page) = (work.id, head(value).map_or(1, |(page, ..)| page));
-        let newer = self.latest(work)?;
+        let sql = "select nullif(nickname, '') from series where id = (select part from work where id = ?)";
+        let nickname = self.db.one(sql, [work.id], |r| r.get(0))?.flatten();
+        Ok(Some((work, nickname)))
+    }
+    /// Its page in that chapter. Nothing, if a newer version of the chapter has it too.
+    fn jot_opens(&self, work: &Work, id: i64, page: u32) -> R<Option<Print>> {
+        let newer = self.latest(work.clone())?;
         let sql = "select 1 from yours.fact where about = ? and what = 'jot' and spot = ?";
-        if newer.id != own && self.db.one(sql, params![newer.same, id], |_| Ok(()))?.is_some() {
+        if newer.id != work.id && self.db.one(sql, params![newer.same, id], |_| Ok(()))?.is_some() {
             return Ok(None);
         }
-        let work = if newer.id == own {
-            Some(newer)
-        } else {
-            self.db.one(&format!("{WORK} where id = ?"), [own], Work::read)?
-        };
-        let print = self.pages_of(own)?.get(usize::try_from(page)? - 1).map(|f| f.print);
-        Ok(work.zip(print))
+        Ok(self.pages_of(work.id)?.get(usize::try_from(page)? - 1).map(|f| f.print))
     }
     /// Brings what's new in one version to another, at the very same time. `goes` says which page each one is on there.
     pub(in crate::shelf) fn carry_jots(&self, from: &[u8], to: &[u8], goes: impl Fn(i64) -> Option<i64>) -> R<()> {
