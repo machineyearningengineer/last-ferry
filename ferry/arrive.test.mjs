@@ -228,7 +228,7 @@ for (const recovers of [true, false]) {
 { const wide = tmp + "/wide", pages = Array.from({ length: 40 }, () => picture().subarray(0, 100_000)), prints = pages.map(p => createHash("sha256").update(p).digest("hex"))
   const release = pack(wide, key, { title: "Long", number: 9, pages: pages.map(bytes => ({ bytes, type: "image/png", alt: "" })), docks: [] }); shelf(wide, key, { name: "Ann", number: 2, items: [{ from: key.id, title: "Long", release }] })
   const bits = has => { const b = Buffer.alloc(5); prints.forEach((_, n) => { if (has(n)) b[n >> 3] |= 1 << (n & 7) }); return b }, speed = ms => () => ({ slow: ms })
-  const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long.cbz`))).release?.print === release } }
+  const go = async (name, ...all) => { const h = home(name); mkdirSync(h.data); await h.run("copy", all[0].link, "--later", "--keep-free", "0"); writeFileSync(`${h.data}/sources.json`, JSON.stringify(all.map(s => ({ link: s.link })))); const from = Date.now(), r = await h.run("resume", "--keep-free", "0"); return { ms: Date.now() - from, right: r.code === 0 && (await fromCbz(readFileSync(`${h.folder}/Long/Long.cbz`))).release?.print === release } }
   const once = (...all) => { const asked = all.flatMap(s => s.asked.map(a => a.print)); return asked.length === 40 && new Set(asked).size === 40 }
   // Hold replies so that wire timing cannot reorder the decisions we observe.
   const blocked = async has => {
@@ -305,9 +305,9 @@ for (const recovers of [true, false]) {
 // The newest thing a key has signed: a shelf, or one release. Nobody can show an old one and say it's new.
 { const one = tmp + "/one", me = newKey(), page = [{ bytes: chapters[0].pages[0], type: "image/png", alt: "" }], s = await serve(() => ({}), one), h = home("one"), link = s.link.replace(key.id, me.id), notice = `${one}/by/${me.id}.json`
   pack(one, me, { title: "First", number: 1, pages: page, docks: [] }); const old = readFileSync(notice)
-  const a = await h.run("copy", link, "--keep-free", "0"); T("a dock with one release and no shelf can be copied", a.code === 0 && a.copied === 1 && existsSync(h.folder + "/First.cbz"), a.said.trim().split("\n").at(-1))
+  const a = await h.run("copy", link, "--keep-free", "0"); T("a dock with one release and no shelf can be copied", a.code === 0 && a.copied === 1 && existsSync(h.folder + "/First/First.cbz"), a.said.trim().split("\n").at(-1))
   pack(one, me, { title: "Second", number: 2, pages: page, docks: [] }); await h.run("copy", link, "--keep-free", "0"); writeFileSync(notice, old); const b = await h.run("copy", link, "--keep-free", "0")
-  T("an old copy of a shelf is refused once you've seen a newer one", existsSync(h.folder + "/Second.cbz") && b.code === 2 && /already seen a newer one/.test(b.said), b.said.trim().split("\n").at(-1))
+  T("an old copy of a shelf is refused once you've seen a newer one", existsSync(h.folder + "/Second/Second.cbz") && b.code === 2 && /already seen a newer one/.test(b.said), b.said.trim().split("\n").at(-1))
   pack(one, me, { title: "Third", number: 2, pages: page, docks: [] }); const c = await h.run("copy", link, "--keep-free", "0"); T("two different shelves with one number are refused", c.code === 2 && /key may be stolen/.test(c.said)); s.off() }
 
 // A shelf where some chapters can't be read. The rest still come, and each one left out is named.
