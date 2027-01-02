@@ -42,11 +42,11 @@ members App:
   state club_sent = Draft(at="", say="", reply="", page=0, whole=false, wrong="")
   derive club_here = `${club_key} ${talk_release}`
   derive club_draft = first(club_drafts.filter(d => d.at == club_here)) ?? Draft(at=club_here, say="", reply="", page=0, whole=false, wrong="")
-  // The page goes with the words, so it stays for as long as there are any.
+  // The page goes with the words, so it stays for as long as there are any, and it's the furthest one they were written on or
+  // answer. Nothing you do elsewhere shows them to people who haven't read that far.
   action keepDraft(say: string, reply: string, page: number, whole: bool):
-    club_drafts = club_drafts.filter(d => d.at != club_here).concat([Draft(at=club_here, say=say, reply=reply, page=(reply == "" && say.trim() == "" ? 0 : page), whole=whole, wrong="")]).slice(-40)
-  // What you're answering can be taken back while you type. Then it's a comment like any other, about the same page. Otherwise
-  // people who haven't read that far would see it.
+    club_drafts = club_drafts.filter(d => d.at != club_here).concat([Draft(at=club_here, say=say, reply=reply, page=(reply == "" && say.trim() == "" ? 0 : page > talk_page ? page : talk_page), whole=whole, wrong="")]).slice(-40)
+  // What you're answering can be taken back while you type. Then it's a comment like any other, and keeps its page.
   derive club_reply = club_talk.said.some(m => m.id == club_draft.reply) ? club_draft.reply : ""
   derive club_page = club_reply == "" && club_draft.page > 0 ? club_draft.page : talk_page
   // What went wrong with a like or taking something back, and where that was. Another community's box says nothing about it.
@@ -168,14 +168,14 @@ members App:
   state club_for = ""
   state club_sure = ""
   derive club_one = first(all_clubs.filter(c => c.key == club_at))
-  // What's being started or joined, or left, and what the sheet is on now. A slow answer only changes the step that asked.
-  state club_asked = ""
-  state club_parting = ""
-  derive club_doing = club_step == "start" ? `start ${club_name.trim()}` : `join ${club_link.trim()}`
+  // A slow answer only changes the step that asked. Each one you open has a number.
+  state club_turn = 0
+  state club_asked = 0
+  derive club_waits = showing == "communities" && club_turn == club_asked
   derive club_busy = pending(club_made) || pending(club_looked) || pending(club_parted)
   mutation club_made as shape string then clubMade
     on failed(e):
-      if club_asked.startsWith(`${club_step} `):
+      if club_waits:
         club_wrong = said(e.message)
   mutation club_looked as shape Invitation then clubLooked
     on failed(e):
@@ -183,7 +183,7 @@ members App:
         club_wrong = said(e.message)
   mutation club_parted as shape string then clubParted
     on failed(e):
-      if club_step == "one" && club_at == club_parting:
+      if club_waits:
         club_wrong = said(e.message)
   derive club_invite = match club_looked { case some(i) => i.link == club_link.trim() && club_link != "" ? some(i) : none, case none => none }
   // A link lets somebody in, so an answer that comes once you've left isn't kept.
@@ -193,6 +193,7 @@ members App:
   resource club_people = clubMembers(club_at, club_visit) as shape Member[4096] else empty() when showing == "communities" && club_step == "one" && (match club_one { case some(c) => c.mine, case none => false })
   action clubStep(step: string):
     club_step = step
+    club_turn = club_turn + 1
     club_wrong = ""
     club_sure = ""
     club_guest = ""
@@ -245,7 +246,7 @@ members App:
   action startIt:
     if club_name.trim() != "" && club_as.trim() != "" && !club_busy:
       club_wrong = ""
-      club_asked = club_doing
+      club_asked = club_turn
       send club_made = startClub(club_name.trim(), club_about, club_as.trim())
   action lookIt:
     if club_link.trim() != "" && !club_busy:
@@ -254,14 +255,14 @@ members App:
   action joinClubNow:
     if club_invite != none && club_as.trim() != "" && !club_busy:
       club_wrong = ""
-      club_asked = club_doing
+      club_asked = club_turn
       send club_made = joinClub(club_link.trim(), club_as.trim())
   action clubMade:
     match club_made:
       some(key):
         club_visit = club_visit + 1
         // It can take a while, and by then you may be talking somewhere else. What you type stays where you were.
-        if showing == "communities" && (club_step == "start" || club_step == "join") && club_doing == club_asked:
+        if club_waits:
           club_last = key
           club_pin = key
           club_link = ""
@@ -283,13 +284,13 @@ members App:
       club_sure = parting
     elif !club_busy:
       club_wrong = ""
-      club_parting = club_at
+      club_asked = club_turn
       send club_parted = partClub(how, club_at, who)
   action clubParted:
     club_visit = club_visit + 1
     match club_parted:
       some(how):
-        if club_step == "one" && club_at == club_parting:
+        if club_waits:
           club_sure = ""
           if how != "remove":
             clubStep("")

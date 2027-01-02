@@ -7463,6 +7463,75 @@ test "one that couldn’t start says nothing while you’re joining another":
   expect state club_link == "ferry://192.168.1.4:7077/?member=ab#key"
   expect tree missing "clubs-wrong"
 
+test "words you wrote on one page never move to an earlier one":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Hi", "page": 3, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  expect state club_page == 5
+  type "club-say" "It was Ines"
+  tap "said-reply-a"
+  tap "club-unreply"
+  expect text "club-where" == "About page 5. People see it once they’ve read that far."
+  tap "close"
+  clock settle
+  tap "reader-links"
+  clock settle
+  tap "editions-here"
+  clock settle
+  clock data
+  tap "edition-discuss"
+  clock settle
+  clock data
+  expect state talk_page == 0
+  expect state club_draft.say == "It was Ines"
+  expect text "club-where" == "About page 5. People see it once they’ve read that far."
+  type "club-say" "It was Ines all along"
+  expect state club_page == 5
+  answer call "sayClub" with "c"
+  tap "club-send"
+  clock data
+  expect sent sayClub.3 == 5
+
+test "correcting the name while a community starts doesn’t leave you to start it twice":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-start"
+  type "club-name" "Two"
+  type "club-as" "Wren"
+  answer call "clubMembers" with []
+  answer call "startClub" with "k2"
+  defer call "startClub"
+  tap "club-make"
+  type "club-name" "Twos"
+  release call "startClub"
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}, {"key": "k2", "name": "Two", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  clock data
+  clock settle
+  clock data
+  expect state club_step == "one"
+  expect state club_at == "k2"
+
 test "what wasn’t sent before a community ended is never promised":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 1, "refused": 0, "state": "ended"}]
   answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"b","said":[{"id": "a", "name": "Wren", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "", "later": false, "under": false},{"id": "b", "name": "Wren", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "Comments are off in this community just now", "later": true, "under": false}]}
