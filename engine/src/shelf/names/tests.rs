@@ -9,8 +9,8 @@ fn a_search_spelling_never_renames_a_book_or_displaces_its_literal_match() -> R<
         shelf.save(Path::new(&format!("/comics/{name}/Chapter 1.cbz")), stamp(1), &holds(&[n as u32]))?;
     }
     shelf.save(Path::new("/comics/海 Moon/Chapter 1.cbz"), stamp(1), &holds(&[41]))?;
-    assert_eq!(shelf.fitting("moon")?.len(), 1, "the same name matched in both indexes");
-    assert_eq!(shelf.fitting("hai moon")?.len(), 1);
+    assert_eq!(shelf.fitting("moon", Sees::You)?.len(), 1, "the same name matched in both indexes");
+    assert_eq!(shelf.fitting("hai moon", Sees::You)?.len(), 1);
     assert_eq!(shelf.db.one("select count(*) from to_spell", [], |r| r.get::<_, i64>(0))?, Some(0));
     let names = |words| -> R<Vec<_>> {
         let (hits, guess) = shelf.find(words, 8)?;

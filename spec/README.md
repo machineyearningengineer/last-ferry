@@ -214,7 +214,7 @@ A browser won’t open these lines, because it only accepts certificates from th
 
 `PROOF` is HMAC-SHA256 with the key `K`, in hex, over the text `ferry line 1 WHO KEY LINE`. `KEY` is the one in the link, and `LINE` is the SHA-256 from step 1, in hex. So a proof fits one line to one ferry. Played again, or passed on, it’s worth nothing. The secret itself is never sent, and the ferry only keeps `K`.
 
-**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. The one exception is [a typed code](#pairing-by-a-typed-code), while one is on the screen. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
+**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. There are two exceptions: [a typed code](#pairing-by-a-typed-code), while one is on the screen, and [another app’s password](../docs/other-apps.md), sent in the open with a request under `/opds`. That password opens nothing else, and a wrong one gets the same `404`. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
 
 - **It’s checked again for each question.** When an invitation ends, a line that’s already open ends too.
 - **A public shelf lets in anybody,** so its link needs no secret. The owner has to choose that.

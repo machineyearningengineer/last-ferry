@@ -795,6 +795,23 @@ export async function uninvite(name: string): Promise<boolean> {
   await act("uninvite", { name });
   return true;
 }
+// Passwords for other reading apps. A new one is handed over once, for somebody to type in.
+export async function passwords(_visit: number): Promise<{ name: string; private: boolean }[]> {
+  return (await act("passwords", {})).apps.map((a: { name: string; private: boolean }) => ({ name: a.name, private: a.private }));
+}
+export async function newPassword(name: string, all: boolean): Promise<{ name: string; address: string; user: string; password: string }> {
+  try {
+    const { name: app, address, user, password } = await act("password", { name, private: all });
+    return { name: app, address, user, password };
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("has a password already")) throw new Error(`${name} already has a password. End it first.`);
+    throw e;
+  }
+}
+export async function endPassword(name: string): Promise<boolean> {
+  await act("revoke", { name });
+  return true;
+}
 export async function join(link: string, again: boolean): Promise<{ with: string | null; heard: number; others: string[] }> {
   return await act("join", { link, again });
 }

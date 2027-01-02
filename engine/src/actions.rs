@@ -3,7 +3,7 @@ pub use crate::action::{Action, Answer, Asked, Does, Kind, Need, for_agent, offe
 use crate::{
     action::may,
     answers::{check, find as search, look, mend, news, series, share, state, works},
-    approve,
+    approve, apps,
     arriving::{coming, copy, forget, hold, resume},
     community,
     devices::{join, pair, sync},
@@ -170,6 +170,9 @@ pub const ALL: &[Action] = &[
     invite::GUESTS,
     invite::UNINVITE,
     invite::PUBLIC,
+    apps::PASSWORD,
+    apps::PASSWORDS,
+    apps::REVOKE,
     hide::PRIVATE,
     hide::SHOWN,
     entry::REMEMBER,

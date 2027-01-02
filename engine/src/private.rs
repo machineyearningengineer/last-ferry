@@ -166,7 +166,7 @@ impl Room {
         }
         // A command line says to leave `ferry share` running. An app opens the door itself, and draws the link.
         let shows = matches!(name, "invite" | "pair" | "community-invite");
-        if shows {
+        if shows || name == "password" {
             out::open(&self.out, &self.folder.canonicalize()?, &self.home, self.carrier())?;
         }
         let _turn = AFTER.contains(&name).then(|| self.looks.turn());
