@@ -1,7 +1,7 @@
 """Two people, two homes and the real Mac app. One starts a community and the other joins it from a link, they talk about a
 chapter while the first app is open and while it's closed, and then the second is taken out. Everything's thrown away.
 node app/build.mjs mac first, then: python3 app/tests/talk-mac.py [app] [folder to keep the pictures in]"""
-import json, os, re, subprocess, sys, tempfile, time
+import json, os, re, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 import look
 
@@ -60,6 +60,7 @@ try:
     until("its door", lambda: ask(wren, "community-members", key)["members"])
     # A firewall may keep a throwaway app off the network, so they meet on this computer.
     link = re.sub(r"//[^/]*:", "//127.0.0.1:", ask(wren, "community-invite", key, "Ann")["link"])
+    door = int(re.search(r"127\.0\.0\.1:(\d+)", link)[1])
     joined = told("join", start(ann, "join", menu + f"press:club-join;wait:600;type:club-link:{link};wait:300;press:club-find;wait-for:club-invitation:8000;wait:300;type:club-as:Ann;wait:300;press:club-enter;wait-for:club-state:8000;wait:900"))
     has(joined, "Night readers", "Others see you as Ann")
     print("ok  one starts it, and the other joins from a link")
@@ -75,9 +76,10 @@ try:
     print("ok  with the first app closed, it waits and says so")
     back = told("answer", start(wren, "answer", talk(wren) + f"wait-for:said-{first}:6000;press:said-like-{first};wait:900;press:said-reply-{first};wait:400;" + say("Isn’t it")))
     has(back, "What a first page", "Isn’t it")
-    host = start(wren, "open", menu + f"wait-for:club-{key}:4000;press:club-{key};wait-for:member-remove-Ann:5000;wait:20000;press:member-remove-Ann;wait:500;press:member-remove-Ann;wait:12000")
-    until("the door again", lambda: True); time.sleep(6)
-    again = told("again", start(ann, "again", talk(ann) + "wait:6000"))
+    host = start(wren, "open", menu + f"wait-for:club-{key}:4000;press:club-{key};wait-for:member-remove-Ann:5000;wait:35000;press:member-remove-Ann;wait:500;press:member-remove-Ann;wait:12000")
+    until("the door again", lambda: socket.socket().connect_ex(("127.0.0.1", door)) == 0)
+    reply = next(c["id"] for c in said(wren, key) if c["id"] != first)
+    again = told("again", start(ann, "again", talk(ann) + f"wait-for:said-{reply}:20000;wait:3000"))
     has(again, "What a first page", "Isn’t it", "Are you there?"); assert not any("Sends when" in t for t in again), again
     assert len(said(wren, key)) == 3
     print("ok  once it's open again, what waited arrives and so does the answer")
