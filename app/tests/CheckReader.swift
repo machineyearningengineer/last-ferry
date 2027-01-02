@@ -351,6 +351,8 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
     precondition(near(5000, 6400, 4..<5) == ["5", "6", "7"])
     precondition(near(10_000, 10_000, 4..<9) == ["5", "6", "7", "8", "9"])
     precondition(near(2000, 3000, 19..<20) == ["20", "18", "19"])
+    // More on the screen than are ever got ready.
+    precondition(near(2000, 3000, 2..<12) == (3...12).map(String.init) + ["1", "2"])
     print("Pages near you are got ready, as many as fit")
   }
   @MainActor static func main() async {

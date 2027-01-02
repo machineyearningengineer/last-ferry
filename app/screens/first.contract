@@ -137,4 +137,4 @@ component Ways:
       MenuRow(id="copy", says="Open a link", icon="icon.link", picked="", off=false, run=openLink)
       MenuRow(id="pile-open", says="Open a list", icon="icon.list", picked="", off=false, run=toList)
       if unread > 0:
-        MenuRow(id="unread-open", says=(unread == 1 ? "Couldn’t read a file" : `Couldn’t read ${unread} files`), icon="icon.info", picked="", off=false, run=toUnread)
+        MenuRow(id="unread-open", says=(unread == 1 ? "Problem with a file" : `Problems with ${unread} files`), icon="icon.info", picked="", off=false, run=toUnread)

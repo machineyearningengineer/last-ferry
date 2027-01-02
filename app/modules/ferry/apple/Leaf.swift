@@ -221,7 +221,7 @@ struct Leaf {
   /// What's worth having ready: what's on the screen, then what's next, then what you've just left, for as long as they all
   /// fit in `room`.
   nonisolated static func near(_ leaves: [Leaf], _ here: Range<Int>) -> [String] {
-    let last = min(leaves.count, here.lowerBound + 6), next = min(last, here.upperBound + 2)
+    let last = min(leaves.count, here.lowerBound + 6), next = max(here.upperBound, min(last, here.upperBound + 2))
     let order = [here, here.upperBound..<next, max(0, here.lowerBound - 2)..<here.lowerBound, next..<max(next, last)]
     var held = 0.0, all: [String] = []
     for i in order.joined() {

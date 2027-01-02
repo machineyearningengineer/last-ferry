@@ -4,9 +4,9 @@ import ImageIO
 
 /// How much of a picture is unpacked. A small file can hold a picture that fills a phone's memory.
 nonisolated enum Dots {
-  /// A page scanned at 600 dots an inch fits. Anything bigger is unpacked at just under half its size, which a JPEG
+  /// An A4 or Letter page scanned at 600 dots an inch fits. Anything bigger is unpacked at just under half its size, which a JPEG
   /// or PNG can do without unpacking the whole of it first.
-  static let full = 32_000_000
+  static let full = 36_000_000
   /// The engine refuses a comic's page past this, and so do we when a page comes from a server.
   static let most = 100_000_000
   /// Only the header is read. It's opened apart from the picture, because ImageIO puts off unpacking one whose header was

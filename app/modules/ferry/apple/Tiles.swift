@@ -48,7 +48,8 @@ final class StripLayer: CATiledLayer, @unchecked Sendable {
   override func draw(in ctx: CGContext) {
     let picture = page.image
     let size = CGSize(width: picture.width, height: picture.height)
-    StripTile(pixels: size, frame: bounds, clip: ctx.boundingBoxOfClipPath)?.draw(picture, in: ctx)
+    guard let tile = StripTile(pixels: size, frame: bounds, clip: ctx.boundingBoxOfClipPath) else { return }
+    page.inTurn { tile.draw(picture, in: ctx) }
   }
   /// What a page is known by, if it's on a server.
   nonisolated static func online(_ url: URL) -> String? {
@@ -72,6 +73,8 @@ final class StripPicture: Sendable {
   #endif
   let original: CGImage
   private let cache: StripCache?
+  private let enormous: Bool
+  private static let turn = NSLock()
   var image: CGImage { cache?.image(for: self) ?? original }
 
   init?(_ data: Data, cache: StripCache = .shared) {
@@ -79,6 +82,8 @@ final class StripPicture: Sendable {
     guard let source = CGImageSourceCreateWithData(bytes, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
     else { return nil }
+    guard image.width <= Dots.most / image.height else { return nil }
+    enormous = image.width * image.height > Dots.full
     original = image
     #if os(macOS)
     raster = StripRaster(source, image)
@@ -94,6 +99,13 @@ final class StripPicture: Sendable {
   }
 
   deinit { cache?.remove(self) }
+
+  /// Drawing any tile of an enormous picture unpacks the whole of it, so they all take turns. It isn't shown at half its
+  /// size as a page is, because a strip that's long but not wide would be blurred.
+  func inTurn(_ draw: () -> Void) {
+    guard enormous else { return draw() }
+    Self.turn.withLock { autoreleasepool(invoking: draw) }
+  }
 }
 
 /// Bound decoded PNG pixels across all live pages. The lock protects the

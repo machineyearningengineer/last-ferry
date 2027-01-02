@@ -44,6 +44,11 @@ private final class CoverReply: URLProtocol, @unchecked Sendable {
   static func enormous() async {
     let scan = await unpack(picture(4000, 8000)), big = await unpack(picture(5000, 10_000)), small = await unpack(picture(5000, 10_000), most: 300)
     precondition(scan?.width == 4000 && scan?.height == 8000)
+    // A4 and Letter, 600 dots to the inch.
+    for (wide, tall) in [(4961, 7016), (5100, 6600)] {
+      let page = await unpack(picture(wide, tall))
+      precondition(page?.width == wide && page?.height == tall)
+    }
     precondition(big.map { $0.width * $0.height <= Dots.full && abs($0.height - $0.width * 2) <= 2 && $0.height > 4900 } == true)
     precondition(small?.height == 300)
     let bomb = await unpack(picture(10_001, 10_000))

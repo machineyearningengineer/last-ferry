@@ -687,13 +687,15 @@ export async function undo(id: string): Promise<boolean> {
 export async function emptyBin(): Promise<boolean> {
   return (await act("empty", {})).deleted > 0;
 }
-// Comics in your folder that couldn't be read, or not all of, and why. Twenty are plenty to see what's wrong.
-export async function unread(_visit: number): Promise<{ file: string; name: string; why: string; more: number }[]> {
+// Files in your folder with something wrong, and what. Some are comics that still open, with a page or two missing. Twenty are
+// plenty to see, and `count` is how many there are.
+export async function unread(_visit: number): Promise<{ count: number; all: { file: string; name: string; why: string; more: number }[] }> {
   const { troubles } = await act("state", {});
-  return troubles.slice(0, 20).map(({ file, why }: { file: string; why: string }) => {
+  const all = troubles.slice(0, 20).map(({ file, why }: { file: string; why: string }) => {
     const [first = "", ...more] = why.split("\n");
     return { file, name: file.split("/").at(-1) ?? file, why: first.charAt(0).toUpperCase() + first.slice(1), more: more.length };
   });
+  return { count: troubles.length, all };
 }
 type Removed = { id: string; title: string; chapters: number; days: number; here: number; bytes: number };
 export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> & { size: string })[]> {

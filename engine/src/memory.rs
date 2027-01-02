@@ -2,7 +2,12 @@
 //! same time, so without this eight enormous ones would fill a phone.
 use crate::R;
 use ferry_core::archive::Entry;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::BTreeMap,
+    net::IpAddr,
+    sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -53,11 +58,135 @@ impl Drop for Held<'_> {
     }
 }
 
+/// What's set aside for guests' enormous pages. A guest can take as long as they like over one, so nobody waits long here,
+/// and one address never has much of it. There's no line: a page that fits goes past one that doesn't, and whoever's told
+/// we're busy asks again.
+pub(crate) struct Guests {
+    most: u64,
+    /// One address can have one page of any size, or several that come to this.
+    each: u64,
+    patience: Duration,
+    held: Mutex<BTreeMap<IpAddr, u64>>,
+    moved: Condvar,
+}
+/// One guest's share of it, given back when this is dropped.
+pub(crate) struct Lent<'a> {
+    from: &'a Guests,
+    who: IpAddr,
+    much: u64,
+}
+impl Guests {
+    pub(crate) const fn new(most: u64, each: u64, patience: Duration) -> Guests {
+        Guests { most, each, patience, held: Mutex::new(BTreeMap::new()), moved: Condvar::new() }
+    }
+    /// Nothing if there's still no room once we've waited.
+    pub(crate) fn lend(&self, who: IpAddr, want: u64) -> Option<Lent<'_>> {
+        let (much, until) = (want.min(self.most), Instant::now() + self.patience);
+        let mut held = lock(&self.held);
+        loop {
+            let (all, mine) = (held.values().sum::<u64>(), held.get(&who).copied().unwrap_or(0));
+            if all + much <= self.most && (mine == 0 || mine + much <= self.each) {
+                held.insert(who, mine + much);
+                return Some(Lent { from: self, who, much });
+            }
+            let left = until.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
+            held = self.moved.wait_timeout(held, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+}
+impl Lent<'_> {
+    /// Gives back all but this much.
+    pub(crate) fn keep(&mut self, much: u64) {
+        let over = self.much.saturating_sub(much);
+        self.much -= over;
+        let mut held = lock(&self.from.held);
+        if let Some(mine) = held.get_mut(&self.who) {
+            *mine -= over;
+            if *mine == 0 {
+                held.remove(&self.who);
+            }
+        }
+        drop(held);
+        self.from.moved.notify_all();
+    }
+}
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        self.keep(0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ferry_core::archive::PAGE;
-    use std::{thread, time::Duration};
+    use std::thread;
+
+    fn guest(n: u8) -> IpAddr {
+        IpAddr::from([10, 0, 0, n])
+    }
+
+    #[test]
+    fn a_guest_who_cannot_have_room_is_told_soon() {
+        let all = Guests::new(100, 30, Duration::from_millis(200));
+        let held = all.lend(guest(1), 500);
+        let began = Instant::now();
+        thread::scope(|s| {
+            for n in 2..8 {
+                let all = &all;
+                s.spawn(move || assert!(all.lend(guest(n), 10).is_none()));
+            }
+        });
+        // All of them together, and not one after another.
+        assert!((200..900).contains(&began.elapsed().as_millis()), "{:?}", began.elapsed());
+        drop(held);
+        assert!(all.lend(guest(2), 100).is_some());
+        assert!(lock(&all.held).is_empty());
+    }
+
+    #[test]
+    fn one_or_two_guests_cannot_take_it_all() {
+        let all = Guests::new(4 * PAGE, PAGE, Duration::ZERO);
+        let mut held = vec![];
+        for n in [1, 2] {
+            for _ in 0..20 {
+                // The biggest page there is, packed as badly as it can be.
+                for size in [PAGE, 30 << 20, 9 << 20] {
+                    if let Some(mut one) = all.lend(guest(n), 2 * size) {
+                        one.keep(size);
+                        held.push(one);
+                    }
+                }
+            }
+        }
+        assert_eq!(held.len(), 2, "each has one enormous page");
+        assert!(all.lend(guest(3), 2 * PAGE).is_some(), "and there's room for anybody else's");
+        // Small ones add up as well.
+        held.clear();
+        while let Some(mut one) = all.lend(guest(1), 18 << 20) {
+            one.keep(9 << 20);
+            held.push(one);
+        }
+        assert!(held.iter().map(|one| one.much).sum::<u64>() <= PAGE);
+    }
+
+    #[test]
+    fn what_is_given_back_goes_to_whoever_waits_and_nobody_holds_up_anybody_else() {
+        let all = Guests::new(100, 30, Duration::from_secs(20));
+        let mut first = all.lend(guest(1), 80).unwrap();
+        let began = Instant::now();
+        thread::scope(|s| {
+            // Too much for the same guest, and too much for what's left. Neither is in the way of one that fits.
+            let same = s.spawn(|| all.lend(guest(1), 15).is_some());
+            let big = s.spawn(|| all.lend(guest(2), 70).is_some());
+            thread::sleep(Duration::from_millis(100));
+            assert!(all.lend(guest(3), 20).is_some());
+            assert!(!same.is_finished() && !big.is_finished());
+            first.keep(10);
+            assert!(same.join().unwrap() && big.join().unwrap());
+        });
+        assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
+    }
 
     #[test]
     fn a_comic_that_unpacks_for_ever_is_refused() {
