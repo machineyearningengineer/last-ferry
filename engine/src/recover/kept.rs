@@ -130,7 +130,13 @@ impl Lock {
         self.seal
             .seal_in_place_append_tag(Nonce::assume_unique_for_key([0; NONCE_LEN]), self.about(), &mut all)
             .map_err(|_| "couldn't close the copy")?;
-        fs::create_dir_all(folder.join("recovery"))?;
+        // Only ever inside a folder that's there. Making that too would put the copy on this device, where a disk was.
+        match fs::create_dir(folder.join("recovery")) {
+            Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+                return Err(format!("I can't keep a copy in {}: {e}", folder.display()).into());
+            }
+            _ => {}
+        }
         disk::secret(&at(folder, &self.id), &all)?;
         // What counts is that it opens, not that it was written.
         if self.open(folder)? == *copy {
@@ -175,13 +181,21 @@ impl Lock {
 pub(super) fn there(folder: &Path, id: &str) -> bool {
     fs::metadata(at(folder, id)).is_ok_and(|m| m.is_file() && m.len() > REPLACED.len() as u64)
 }
-/// Takes a copy away, and leaves word that a newer one took its place.
-pub(super) fn retire(folder: &Path, id: &str) -> R<()> {
-    if there(folder, id) { disk::secret(&at(folder, id), REPLACED) } else { Ok(()) }
+/// Takes a copy away, and leaves word that a newer one took its place. Says whether it's sure to be gone: a folder that isn't
+/// there now may still have it.
+pub(super) fn retired(folder: &Path, id: &str) -> bool {
+    if there(folder, id) {
+        disk::secret(&at(folder, id), REPLACED).is_ok()
+    } else {
+        fs::read_dir(folder.join("recovery")).is_ok()
+    }
 }
-/// Takes away one that nobody ever saw the code for.
-pub(super) fn forget(folder: &Path, id: &str) {
-    let _ = fs::remove_file(at(folder, id));
+/// Takes away one that nobody typed the code of, and says whether it's gone.
+pub(super) fn forget(folder: &Path, id: &str) -> bool {
+    match fs::remove_file(at(folder, id)) {
+        Err(e) => e.kind() == ErrorKind::NotFound && folder.is_dir(),
+        Ok(()) => true,
+    }
 }
 
 #[cfg(test)]

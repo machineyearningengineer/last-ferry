@@ -108,7 +108,14 @@ fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
     let key = disk::key(a.home)?;
     let kept = match fs::read(&here) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("Your spare code isn't here".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(if recover::has_spare(a.home) {
+                "Your spare code isn't on this device. It's in the copy your recovery code opens, so that code does all it did"
+            } else {
+                "Your spare code isn't here"
+            }
+            .into());
+        }
         other => other?,
     };
     let kept: Spare = kept.try_into().map_err(|_| "The spare code is damaged")?;

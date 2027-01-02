@@ -334,7 +334,7 @@ mod folder;
 #[cfg(test)]
 mod measure;
 mod push;
-pub(crate) use folder::Folder;
+pub(crate) use folder::{Folder, Left};
 use push::PushFormat;
 
 #[cfg(test)]
