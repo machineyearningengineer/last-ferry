@@ -8,7 +8,7 @@ mod stage;
 
 pub use feed::{Feed, Newest};
 use ferry_core::PublicKey;
-use ferry_renewal::{Channel, Step, Version, Want};
+use ferry_renewal::{Channel, Version, Want};
 pub use keep::{Found, Opening, Show, help};
 pub use place::{Lock, Place, Seal, about, seal, whole};
 use serde_json::{Value, json};
@@ -94,20 +94,11 @@ fn state(at: &Place, told: &Value) -> R<Value> {
     let (journal, now) = (at.read(), now());
     Ok(json!({
         "version": Mine::of(&at.app).called,
-        "waiting": waiting(at),
+        "waiting": at.waiting(),
         "failed": journal.as_ref().and_then(|j| j.news()),
         "now": now,
         "due": due(told.get("asked").and_then(Value::as_u64).unwrap_or_default(), now),
     }))
-}
-/// The version that only needs a restart, if it's still the one that was checked.
-fn waiting(at: &Place) -> Option<String> {
-    let journal = at.read()?;
-    stage::waiting(&journal)?;
-    let [here, beside] = at.seals().map(|seal| seal.map(|seal| seal.print));
-    let fits = matches!(journal.next(here.as_deref(), beside.as_deref()), Step::Begin | Step::Exchange);
-    let [_, version] = journal.to;
-    fits.then_some(version)
 }
 fn channel(told: &Value) -> R<Channel> {
     Ok(told.get("channel").and_then(Value::as_str).and_then(Channel::read).ok_or("There’s no channel like that")?)
@@ -162,7 +153,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
     feed.stop = stop;
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
     let build = promised(at, &mine, channel, &feed, &newest)?;
-    if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
+    if at.waiting().as_ref() != Some(&build.version) || !whole(&at.beside()) {
         at.prepare()?;
         let held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
         take(at, &build, feed.zip(&newest)?, &held)?;
@@ -177,7 +168,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
 }
 /// Starts the helper if an update is waiting. It does nothing until this app has closed. False, if there's none.
 fn restart(at: &Place) -> R<Value> {
-    if waiting(at).is_none() {
+    if at.waiting().is_none() {
         return Ok(json!(false));
     }
     // Both are better heard now than after closing.

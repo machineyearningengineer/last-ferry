@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 mod lab;
 use ferry_renew::{Place, take};
-use ferry_renewal::{Channel, Phase};
+use ferry_renewal::{Channel, Phase, Step};
 use lab::{Lab, NEW, OLD, key, opening, promise, run, staged, version};
 use std::{fs, process::Command, time::Duration};
 
@@ -35,6 +35,20 @@ fn a_waiting_edge_goes_when_you_change_to_stable_and_a_waiting_stable_stays() {
         keep(&place);
         assert_eq!(self::version(&place.app), if leaves { OLD } else { version });
     }
+}
+/// The disk filled up right after they changed places, so the notes still say it's about to happen.
+#[test]
+fn the_one_kept_to_go_back_to_stays_when_you_change_to_stable() {
+    let lab = Lab::new();
+    let place = staged(&lab, "works");
+    let mut journal = place.read().unwrap();
+    journal.took(Step::Begin);
+    place.write(&journal).unwrap();
+    place.exchange().unwrap();
+    assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Swapping, NEW.into()));
+    place.follow(Channel::Stable).unwrap();
+    assert_eq!(version(&place.beside()), OLD);
+    assert_eq!(place.read().unwrap().phase, Phase::Swapping);
 }
 /// The app's folder somewhere else on the same disk.
 fn moves(lab: &Lab, place: &Place) -> Place {

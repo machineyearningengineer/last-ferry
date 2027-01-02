@@ -183,17 +183,25 @@ impl Place {
         self.settle();
         Ok(fs::remove_dir_all(self.beside())?)
     }
+    /// The version that only needs a restart, if it's still the one that was checked. Once it's in, what's beside it is
+    /// the one to go back to, even if the notes couldn't say so yet.
+    pub fn waiting(&self) -> Option<String> {
+        let journal = self.read()?;
+        stage::waiting(&journal)?;
+        let [here, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
+        let fits = matches!(journal.next(here.as_deref(), beside.as_deref()), Step::Begin | Step::Exchange);
+        let [_, version] = journal.to;
+        fits.then_some(version)
+    }
     /// Drops a waiting version that this channel doesn't take. You changed your mind before it went in.
     pub fn follow(&self, channel: Channel) -> R<()> {
-        let unwanted = |journal: &Journal| {
-            stage::waiting(journal).is_some_and(|it| Version::read(it).is_none_or(|it| !channel.takes(&it)))
-        };
-        if !self.read().is_some_and(|journal| unwanted(&journal)) {
+        let unwanted = || self.waiting().is_some_and(|it| Version::read(&it).is_none_or(|it| !channel.takes(&it)));
+        if !unwanted() {
             return Ok(());
         }
         let _held = self.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
         // Somebody else may have finished with it in the meantime.
-        if self.read().is_some_and(|journal| unwanted(&journal)) { self.throw_away() } else { Ok(()) }
+        if unwanted() { self.throw_away() } else { Ok(()) }
     }
     /// Brings the folder along when the app has been moved or renamed. `note` is where this app was last time, kept with
     /// everything else of yours, because an app that has moved can't tell where from.

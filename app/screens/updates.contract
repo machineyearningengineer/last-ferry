@@ -31,6 +31,7 @@ members App:
   mutation update_follows as shape string then channelFollowed
     on failed(e):
       update_wrong = said(e.message)
+      updateGone()
   mutation told_failed as shape bool
   derive update_busy = pending(update_found) || pending(update_got) || pending(update_follows)
   derive update_here = update_found ?? Update(channel="", newest="", published=0, notes="", how="", why="", at=0, wrong="")

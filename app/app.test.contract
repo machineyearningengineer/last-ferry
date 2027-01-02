@@ -6989,6 +6989,26 @@ test "the channel stays as it was if what's waiting couldn't be dropped":
   expect state update_channel == "edge"
   expect tree has "updates-wrong"
 
+test "a drop that stopped halfway doesn't leave a restart behind":
+  answer events "renewal" with [at 0 true, at 3000 false]
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"0.1.0-edge.202701020100.g2222222","failed":"","due":true,"asked":0}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  expect tree has "updates-restart"
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":true,"asked":0}
+  fail call "followUpdate" as unavailable times 1
+  tap "updates-channel-stable"
+  clock data
+  clock +3000
+  clock data
+  expect state update_channel == "edge"
+  expect tree has "updates-wrong"
+  expect tree missing "updates-restart"
+
 test "a version that was damaged while it waited can be got again":
   answer events "renewal" with [at 3000 false]
   answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
