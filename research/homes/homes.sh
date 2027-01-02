@@ -75,7 +75,7 @@ copies() {
 share() {
   mkdir "$1"; cp Chapter.cbz "$1/"
   at "$1" ./ferry share "$1" --port 7077 --network --data "$1.data" >"$1.log" 2>&1 &
-  for _ in $(seq 100); do if at "$1" nc -z 127.0.0.1 7077 2>/dev/null; then return; fi; sleep 0.1; done
+  for _ in $(seq 100); do if grep -q 'http://127' "$1.log"; then return; fi; sleep 0.1; done
   fail "$1 didn't start"
 }
 

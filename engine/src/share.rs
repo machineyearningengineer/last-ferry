@@ -1,7 +1,7 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
     R, apps, community, devices,
-    door::{Door, Seat},
+    door::Door,
     given::{Body, Reader, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
@@ -30,7 +30,10 @@ use std::{
     time::Duration,
 };
 
+mod guest;
 mod sent;
+use guest::Guest;
+
 pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 const EACH: usize = 32; // Per known guest. A browser uses about six connections and a copy uses five.
@@ -41,35 +44,6 @@ const SMALL: u64 = 1 << 10; // Maximum size of a reading position.
 const PATIENCE: Duration = Duration::from_secs(15);
 /// From coming in to the end of the first question. A stranger can't hold a place longer than this.
 const FIRST: Duration = Duration::from_secs(10);
-
-/// One guest's place at the door. It's given back however they leave.
-struct Guest<'a> {
-    site: &'a Site,
-    who: IpAddr,
-    seat: Seat,
-    shown: bool,
-    /// They came from outside this home, through a router or a helper.
-    far: bool,
-}
-impl Guest<'_> {
-    /// They've shown they're one of us.
-    fn known(&mut self) {
-        if !self.shown {
-            lock(self.site.door(self.far)).known(self.who, self.seat);
-            (self.seat, self.shown) = (Seat::Known, true);
-        }
-    }
-}
-impl Drop for Guest<'_> {
-    fn drop(&mut self) {
-        let mut door = lock(self.site.door(self.far));
-        door.leave(self.who, self.seat);
-        // They never showed it, so the next one from there is anybody again. Their invitation may have ended.
-        if !self.shown {
-            door.forget(self.who);
-        }
-    }
-}
 
 /// A thread that crashed can't leave anything half done in these, so carry on with what's inside.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
