@@ -798,10 +798,12 @@ export async function stopCarrying(): Promise<boolean> {
 // A link and its drawing, for one more device of yours or for somebody you invite.
 export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {
   try {
-    const { link, code, typed } = await act(kind === "pair" ? "pair" : "invite", kind === "pair" ? {} : { name });
+    // For a community, the kind says which. `again` makes another for somebody, and a link nobody has used stops working.
+    const [what, community] = kind.split(" ");
+    const { link, code, typed } = await act(what === "pair" ? "pair" : what === "invite" ? "invite" : "community-invite", what === "pair" ? {} : what === "invite" ? { name } : what === "again" ? { community, name, again: true } : { community, name });
     return { link, code, typed: typed ?? null };
   } catch (e) {
-    if (e instanceof Error && e.message.includes("has a link already")) throw new Error(`${name} is already invited. End that invitation first.`);
+    if (e instanceof Error && e.message.includes("has a link already")) throw new Error(kind === "invite" ? `${name} is already invited. End that invitation first.` : `${name} has a link already. Press New link beside their name to make another.`);
     throw e;
   }
 }
@@ -1223,6 +1225,84 @@ export async function writeTalk(group: string, release: string, name: string, sa
     : await localTalk("comment", group, page > 0 ? { release, name, say, page } : { release, name, say });
   if (!result?.by || !result?.id) throw new Error("Couldn’t confirm the change.");
   return { group, by: result.by, release, retracted: Boolean(retract) };
+}
+
+// A community you started or joined. Ferry keeps what's said in it, so there's no folder to choose.
+type Club = { key: string; name: string; about: string; mine: boolean; as: string; members: number; waiting: number; refused: number; state: string };
+type Spoken = { id: string; name: string; who: string; say: string; page: number | null; votes: number; voted: boolean; mine: boolean; sent: boolean; refused: string; later: boolean; under: boolean };
+export async function clubs(_visit: number): Promise<Club[]> {
+  const { communities } = await act("communities", {});
+  return communities.map((c: Record<string, unknown>) => ({
+    key: c.community, name: c.name, about: c.about ?? "", mine: c.mine, as: c.as ?? "", members: c.members, waiting: c.waiting, refused: c.refused, state: c.state,
+  })).filter((c: Club) => c.state !== "ended" || !c.mine);
+}
+export async function startClub(name: string, about: string, as: string): Promise<string> {
+  return (await act("community", about ? { name, about, as } : { name, as })).community;
+}
+// It says what the link is for, and joins nothing.
+export async function lookClub(link: string): Promise<{ link: string; name: string; about: string; host: string }> {
+  const it = await act("community-look", { link });
+  return { link, name: it.name, about: it.about ?? "", host: it.host };
+}
+export async function joinClub(link: string, name: string): Promise<string> {
+  return (await act("community-join", { link, name })).community;
+}
+export async function clubMembers(community: string, _visit: number): Promise<{ id: string; name: string; joined: boolean; twice: boolean }[]> {
+  const { members } = await act("community-members", { community });
+  return members.map((m: { id: string; name: string; joined: boolean; twice: boolean }) => ({ id: m.id, name: m.name, joined: m.joined, twice: m.twice }));
+}
+// `remove` takes one person out. `leave` and `end` are for all of it.
+export async function partClub(how: string, community: string, who: string): Promise<string> {
+  await act(`community-${how}`, how === "remove" ? { community, name: who } : { community });
+  return how;
+}
+// Sends what's waiting and fetches what's new. There's nobody to ask about one you started, so that answers at once.
+export async function syncClub(community: string, mine: boolean): Promise<string> {
+  if (mine) return "ok";
+  const { synced } = await act("community-sync", { community });
+  return synced[0]?.state ?? "away";
+}
+export async function readClub(group: string, release: string, _visit: number): Promise<{ group: string; release: string; covered: number; last: string; said: Spoken[] }> {
+  const { comments, covered } = await act("comments", { group, release });
+  type Row = Omit<Spoken, "who" | "under" | "refused"> & { by: string; reply: string | null; refused: string | null };
+  const all: Row[] = comments;
+  // Anybody can take a name somebody else has. Only then does part of their key go beside it.
+  const writers = new Map<string, Set<string>>();
+  for (const m of all) writers.set(m.name, (writers.get(m.name) ?? new Set()).add(m.by));
+  const row = (m: Row, under: boolean): Spoken => ({
+    id: m.id, name: m.name, who: (writers.get(m.name)?.size ?? 0) > 1 ? m.by.slice(0, 6) : "", say: m.say, page: m.page,
+    votes: m.votes, voted: m.voted, mine: m.mine, sent: m.sent, refused: m.refused ?? "", later: m.later, under,
+  });
+  // An answer goes under what it answers, one step in however deep it is. One whose start you can't see stands by itself.
+  const ids = new Set(all.map(m => m.id));
+  const answers = new Map<string, Row[]>();
+  for (const m of all) if (m.reply && ids.has(m.reply)) answers.set(m.reply, [...(answers.get(m.reply) ?? []), m]);
+  const said: Spoken[] = [];
+  const waiting = all.filter(m => !m.reply || !ids.has(m.reply)).reverse().map(m => ({ m, under: false }));
+  while (waiting.length > 0) {
+    const { m, under } = waiting.pop()!;
+    said.push(row(m, under));
+    for (const a of (answers.get(m.id) ?? []).slice().reverse()) waiting.push({ m: a, under: true });
+  }
+  // They come in the order they got here, so the newest is the last one before the answers are moved.
+  const last = all[all.length - 1]?.id ?? "";
+  return { group, release, covered, last, said };
+}
+// What's being sent, and the newest thing there when you first sent it. Together they let Ferry tell a second press, after a slow
+// answer, from saying the same thing again.
+const sending = new Map<string, string>();
+export async function sayClub(group: string, release: string, say: string, page: number, reply: string, last: string): Promise<string> {
+  // No name means the one you joined with. An answer takes its page from what it answers.
+  const it = { group, release, say, name: "", ...(reply ? { reply } : page > 0 ? { page } : {}) }, key = JSON.stringify(it);
+  const after = sending.get(key) ?? last;
+  sending.set(key, after);
+  const { id } = await act("comment", { ...it, once: `${after} ${reply || page} ${say}` });
+  sending.delete(key);
+  return id;
+}
+export async function answerClub(group: string, release: string, comment: string, action: string): Promise<string> {
+  await act("respond", { group, release, comment, action });
+  return action;
 }
 
 type BackupChoice = { id: string; title: string; state: string; upto: string };
