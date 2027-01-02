@@ -1,15 +1,11 @@
 //! Rebuild one group's moderation state from authenticated decisions in the order accepted by its log.
 use crate::{Comment, Decision, plain};
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    string::String,
-    vec::Vec,
-};
-use ferry_core::{Print, PublicKey};
+use alloc::{boxed::Box, collections::BTreeMap, string::String, vec::Vec};
+use ferry_core::{Fault, Print, PublicKey, Sure};
 
 impl Decision {
     pub(crate) fn valid(&self) -> bool {
-        if self.number == 0 {
+        if self.number == 0 || self.why.as_deref().is_some_and(|why| !plain(why, 200)) {
             return false;
         }
         if self.action == "rules" {
@@ -18,21 +14,30 @@ impl Decision {
                 && matches!(self.preset.as_deref(), Some("quiet" | "normal" | "lively"))
                 && self.pause.is_none_or(|n| n <= 1)
                 && self.off.is_none_or(|n| n <= 1)
+                && self.slow.is_none_or(|n| n <= 1)
                 && self.blocked.as_deref().is_none_or(|terms| {
                     let mut lines = terms.split('\n');
                     lines.clone().take(101).count() <= 100 && lines.all(|line| plain(line, 80))
                 });
         }
-        if self.preset.is_some() || self.blocked.is_some() || self.pause.is_some() || self.off.is_some() {
+        if self.preset.is_some() || self.blocked.is_some() {
+            return false;
+        }
+        if self.pause.is_some() || self.off.is_some() || self.slow.is_some() {
             return false;
         }
         match self.action.as_str() {
-            "grant" | "revoke" | "ban" | "unban" => {
+            "grant" | "revoke" | "ban" | "unban" | "trust" => {
                 self.author.is_none() && self.target.as_deref().and_then(PublicKey::read).is_some()
             }
             "approve" | "hide" => self.author.is_some() && self.target.as_deref().and_then(Print::read).is_some(),
+            "undo" => self.author.is_none() && self.target.as_deref().and_then(Print::read).is_some(),
             _ => false,
         }
+    }
+    /// Stable across equivalent signatures, like a comment's.
+    pub fn id(&self) -> Sure<Print> {
+        serde_json::to_vec(self).map(|bytes| Print::of(&bytes)).map_err(|_| Fault::BadList)
     }
 }
 
@@ -47,16 +52,31 @@ pub enum Visibility {
     Hidden,
 }
 
+/// What a decision can be about. Everything about one of these is kept in order, so taking one decision away leaves what
+/// the others say.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Matter {
+    Rules,
+    Moderator(PublicKey),
+    Ban(PublicKey),
+    Trust(PublicKey),
+    Review(Print, PublicKey),
+}
+#[derive(Clone, Debug)]
+enum Says {
+    Rules(Box<Decision>, Vec<String>),
+    Is(bool),
+    Seen(Visibility),
+}
+
 /// A group's current rules, delegated powers and moderation decisions.
 #[derive(Clone, Debug)]
 pub struct Policy {
     group: PublicKey,
-    moderators: BTreeSet<PublicKey>,
-    bans: BTreeSet<PublicKey>,
-    trusted: BTreeSet<PublicKey>,
-    reviews: BTreeMap<(Print, PublicKey), Visibility>,
-    settings: Option<Decision>,
-    blocked: Vec<String>,
+    /// The last one that's left about each matter is the one that counts.
+    decided: BTreeMap<Matter, Vec<(Print, Says)>>,
+    /// What each decision that can still be undone was about.
+    about: BTreeMap<Print, Vec<Matter>>,
 }
 
 fn fold(text: &str) -> String {
@@ -66,27 +86,37 @@ fn fold(text: &str) -> String {
 impl Policy {
     /// Existing discussions stay open until the owner sets rules.
     pub fn new(group: PublicKey) -> Self {
-        Self {
-            group,
-            moderators: BTreeSet::new(),
-            bans: BTreeSet::new(),
-            trusted: BTreeSet::new(),
-            reviews: BTreeMap::new(),
-            settings: None,
-            blocked: Vec::new(),
-        }
+        Self { group, decided: BTreeMap::new(), about: BTreeMap::new() }
+    }
+    fn last(&self, matter: Matter) -> Option<&Says> {
+        self.decided.get(&matter)?.last().map(|(_, says)| says)
+    }
+    fn is(&self, matter: Matter) -> bool {
+        matches!(self.last(matter), Some(Says::Is(true)))
     }
     /// The latest full settings, if the owner has chosen any.
     pub fn settings(&self) -> Option<&Decision> {
-        self.settings.as_ref()
+        if let Some(Says::Rules(settings, _)) = self.last(Matter::Rules) { Some(settings) } else { None }
     }
     /// Whether this person may see the review queue and act on it.
     pub fn can_review(&self, by: PublicKey) -> bool {
-        by == self.group || self.moderators.contains(&by) && !self.banned(by)
+        by == self.group || self.is(Matter::Moderator(by)) && !self.banned(by)
     }
     /// Bans apply to the identity across its different signing keys.
     pub fn banned(&self, by: PublicKey) -> bool {
-        self.bans.contains(&by)
+        self.is(Matter::Ban(by))
+    }
+    /// Whether somebody let this writer speak while newcomers wait.
+    pub fn trusts(&self, by: PublicKey) -> bool {
+        self.is(Matter::Trust(by))
+    }
+    /// Whether members wait between comments just now.
+    pub fn slow(&self) -> bool {
+        self.settings().is_some_and(|settings| settings.slow == Some(1))
+    }
+    /// Whether somebody hid this comment or banned its writer, and nobody took that back.
+    pub fn hidden(&self, id: Print, by: PublicKey) -> bool {
+        self.banned(by) || matches!(self.last(Matter::Review(id, by)), Some(Says::Seen(Visibility::Hidden)))
     }
     /// Apply an authenticated decision. The caller verifies the log links and the authorship of review targets.
     pub fn apply(&mut self, d: &Decision) -> Result<(), &'static str> {
@@ -97,50 +127,55 @@ impl Policy {
             return Err("Only a moderator can do that");
         }
         let owner = d.by == self.group;
-        if !owner && matches!(d.action.as_str(), "rules" | "grant" | "revoke") {
-            return Err("Only the owner can change rules or moderators");
+        if !owner && matches!(d.action.as_str(), "rules" | "grant" | "revoke" | "undo") {
+            return Err("Only the owner can change rules or moderators, or undo a decision");
         }
         if d.action == "rules" {
-            self.blocked = d.blocked.iter().flat_map(|terms| terms.split('\n')).map(fold).collect();
-            self.settings = Some(d.clone());
-            return Ok(());
+            let blocked = d.blocked.iter().flat_map(|terms| terms.split('\n')).map(fold).collect();
+            return self.decide(d, [(Matter::Rules, Says::Rules(Box::new(d.clone()), blocked))]);
         }
         let target = d.target.as_deref().ok_or("Missing target")?;
+        if d.action == "undo" {
+            return self.undo(Print::read(target).ok_or("Invalid decision ID")?);
+        }
         let who = d.author.or_else(|| PublicKey::read(target)).ok_or("Missing writer")?;
-        if !owner && (who == self.group || self.moderators.contains(&who)) {
+        if !owner && (who == self.group || self.is(Matter::Moderator(who))) {
             return Err("A moderator cannot overrule the owner or another moderator");
         }
         if who == self.group && d.author.is_none() {
             return Err("The owner cannot be banned or reassigned");
         }
         match d.action.as_str() {
-            "grant" => {
-                if self.banned(who) {
-                    return Err("Lift the ban before granting moderation");
-                }
-                self.moderators.insert(who);
-            }
-            "revoke" => {
-                self.moderators.remove(&who);
-            }
-            "ban" => {
-                self.moderators.remove(&who);
-                self.bans.insert(who);
-            }
-            "unban" => {
-                self.bans.remove(&who);
-            }
+            "grant" if self.banned(who) => Err("Lift the ban before granting moderation"),
+            "grant" => self.decide(d, [(Matter::Moderator(who), Says::Is(true))]),
+            "revoke" => self.decide(d, [(Matter::Moderator(who), Says::Is(false))]),
+            "ban" => self.decide(d, [(Matter::Moderator(who), Says::Is(false)), (Matter::Ban(who), Says::Is(true))]),
+            "unban" => self.decide(d, [(Matter::Ban(who), Says::Is(false))]),
+            "trust" => self.decide(d, [(Matter::Trust(who), Says::Is(true))]),
             "approve" | "hide" => {
-                let id = Print::read(target).ok_or("Invalid comment ID")?;
-                let state = if d.action == "approve" {
-                    self.trusted.insert(who);
-                    Visibility::Shown
-                } else {
-                    Visibility::Hidden
-                };
-                self.reviews.insert((id, who), state);
+                let post = Matter::Review(Print::read(target).ok_or("Invalid comment ID")?, who);
+                if d.action == "hide" {
+                    return self.decide(d, [(post, Says::Seen(Visibility::Hidden))]);
+                }
+                self.decide(d, [(post, Says::Seen(Visibility::Shown)), (Matter::Trust(who), Says::Is(true))])
             }
-            _ => return Err("Unknown decision"),
+            _ => Err("Unknown decision"),
+        }
+    }
+    fn decide<const N: usize>(&mut self, d: &Decision, all: [(Matter, Says); N]) -> Result<(), &'static str> {
+        let id = d.id().map_err(|_| "Invalid decision")?;
+        self.about.insert(id, all.iter().map(|(matter, _)| *matter).collect());
+        for (matter, says) in all {
+            self.decided.entry(matter).or_default().push((id, says));
+        }
+        Ok(())
+    }
+    /// Takes one decision away, whatever came after it. What a moderator decided meanwhile still stands.
+    fn undo(&mut self, id: Print) -> Result<(), &'static str> {
+        for matter in self.about.remove(&id).ok_or("There's no such decision to undo")? {
+            if let Some(all) = self.decided.get_mut(&matter) {
+                all.retain(|(one, _)| *one != id);
+            }
         }
         Ok(())
     }
@@ -153,7 +188,7 @@ impl Policy {
             if settings.off == Some(1) {
                 return Err("Comments are off");
             }
-            if settings.pause == Some(1) && !self.can_review(by) && !self.trusted.contains(&by) {
+            if settings.pause == Some(1) && !self.can_review(by) && !self.trusts(by) {
                 return Err("Newcomer comments are paused");
             }
         }
@@ -164,19 +199,21 @@ impl Policy {
         if post.to != self.group || self.banned(post.by) {
             return Visibility::Hidden;
         }
-        if let Some(state) = self.reviews.get(&(id, post.by)) {
+        if let Some(Says::Seen(state)) = self.last(Matter::Review(id, post.by)) {
             return *state;
         }
-        if !self.blocked.is_empty() {
+        if let Some(Says::Rules(_, blocked)) = self.last(Matter::Rules)
+            && !blocked.is_empty()
+        {
             let (name, say) = (fold(&post.name), fold(&post.say));
-            if self.blocked.iter().any(|term| name.contains(term) || say.contains(term)) {
+            if blocked.iter().any(|term| name.contains(term) || say.contains(term)) {
                 return Visibility::Waiting;
             }
         }
         if !self.can_review(post.by) {
             match self.settings().and_then(|d| d.preset.as_deref()) {
                 Some("quiet") => return Visibility::Waiting,
-                Some("normal") if !self.trusted.contains(&post.by) => return Visibility::Waiting,
+                Some("normal") if !self.trusts(post.by) => return Visibility::Waiting,
                 _ => {}
             }
         }

@@ -187,13 +187,16 @@
         "to": {"type": "key", "what": "The group owner"},
         "number": {"type": "count", "what": "One more than the previous decision, starting at 1"},
         "previous": {"type": "print", "optional": true, "what": "The preceding decision ID, absent only for the first entry"},
-        "action": {"type": "text", "what": "rules, grant, revoke, ban, unban, approve or hide"},
-        "target": {"type": "text", "optional": true, "what": "The writer key or comment ID affected"},
+        "action": {"type": "text", "what": "rules, grant, revoke, ban, unban, trust, approve, hide or undo"},
+        "target": {"type": "text", "optional": true, "what": "The writer key, comment ID or undone decision ID"},
         "author": {"type": "key", "optional": true, "what": "Writer of a comment being reviewed"},
         "preset": {"type": "text", "optional": true, "what": "quiet, normal or lively"},
         "blocked": {"type": "text", "optional": true, "what": "Up to 100 phrases, one per line"},
         "pause": {"type": "count", "optional": true, "what": "1 pauses newcomers and 0 allows them"},
-        "off": {"type": "count", "optional": true, "what": "1 stops new comments and 0 allows them"}
+        "off": {"type": "count", "optional": true, "what": "1 stops new comments and 0 allows them"},
+        "slow": {"type": "count", "optional": true, "what": "1 makes members wait between comments. Leave out otherwise"},
+        "when": {"type": "count", "optional": true, "what": "Seconds since 1970, as the signer’s clock had it. It never decides the order"},
+        "why": {"type": "text", "optional": true, "what": "The reason in plain text, up to 200 characters. Everybody can read it"}
       }
     },
     "response": {
@@ -210,6 +213,22 @@
         "about": { "type": "print", "what": "The release" },
         "comment": { "type": "print", "what": "The comment being answered" },
         "action": { "type": "text", "what": "vote or retract. Only the writer can retract" }
+      }
+    },
+    "note": {
+      "name": "Note",
+      "post": "/",
+      "what": "A report or an appeal, which only whoever keeps the community reads",
+      "most": 16384,
+      "fields": {
+        "v": { "type": "count", "what": "Always 1" },
+        "kind": { "type": "text", "what": "Always note" },
+        "by": { "type": "key", "what": "The member asking" },
+        "to": { "type": "key", "what": "The community" },
+        "number": { "type": "count", "what": "Goes up every time" },
+        "action": { "type": "text", "what": "report or appeal" },
+        "of": { "type": "print", "what": "The comment reported, or the decision appealed" },
+        "say": { "type": "text", "what": "Plain text, up to 200 characters in a report and 500 in an appeal" }
       }
     },
     "rate": {

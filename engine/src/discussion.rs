@@ -1,9 +1,11 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
 mod aside;
+mod decide;
 mod govern;
 mod inbox;
 mod kept;
 pub(crate) mod managed;
+mod refused;
 mod say;
 pub(crate) mod tidy;
 use crate::{
@@ -11,16 +13,17 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     community, disk,
 };
+pub(crate) use decide::{MODERATE, RULES, WHY, reason};
 use ferry_core::{
     Print, PublicKey,
     list::{self, List},
 };
 use ferry_discussion::Visibility;
 use ferry_discussion::{Comment, Response};
+pub(crate) use govern::GROUP_ACTION;
 use govern::History;
-pub(crate) use govern::{GROUP_ACTION, MODERATE, RULES};
 pub(crate) use inbox::REPLIES;
-pub(crate) use kept::Refused;
+pub(crate) use refused::Refused;
 pub(crate) use say::COMMENT;
 use serde_json::{Value, json};
 use std::{
@@ -29,6 +32,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+pub(crate) use tidy::straight;
 
 const fn required(name: &'static str, says: &'static str) -> Need {
     Need { name, kind: Kind::Text, must: true, says }
@@ -228,21 +232,25 @@ impl Thread {
         if !retract && f.joined() && writers().filter(|by| *by == key.public()).count() >= kept::SHARE {
             return Err(Refused("share").into());
         }
-        let _lock = disk::turn(&self.identity, "sequence")?;
-        let counter = self.identity.join("number");
-        let last = if counter.try_exists()? { fs::read_to_string(&counter)?.parse::<u64>()? } else { 0 };
-        let number = last.checked_add(1).ok_or("No more message numbers")?;
+        let (_lock, number) = sequence(&self.identity)?;
         let message = make(key.public(), number)?;
         if !message.sound() {
             return Err("Check the page, name and words. Use one line of plain text within the limits".into());
         }
         let raw = list::seal(&message, &key)?;
         let id = Print::of(&serde_json::to_vec(&message)?);
-        disk::secret(&counter, number.to_string().as_bytes())?;
+        disk::secret(&self.identity.join("number"), number.to_string().as_bytes())?;
         before(id)?;
         disk::secret(&self.dir.join(format!("{}-{id}.comment", self.release)), &raw)?;
         Ok(signed(id, key.public()))
     }
+}
+/// The next number, and nobody else takes one until this is let go.
+fn sequence(identity: &Path) -> R<(fs::File, u64)> {
+    let lock = disk::turn(identity, "sequence")?;
+    let counter = identity.join("number");
+    let last = if counter.try_exists()? { fs::read_to_string(&counter)?.parse::<u64>()? } else { 0 };
+    Ok((lock, last.checked_add(1).ok_or("No more message numbers")?))
 }
 fn signed(id: Print, by: PublicKey) -> Answer {
     Answer::new(json!({ "id": id, "by": by }), format!("Signed {id}"))

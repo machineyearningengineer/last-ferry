@@ -104,7 +104,7 @@ fn a_banned_writers_files_make_room_and_come_back() -> R<()> {
     let (talk, ben) = (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]));
     let (said, raw) = says(here, &ben, b"one", 1)?;
     talk.store(&said, &raw)?;
-    talk.ban(ben.public())?;
+    talk.ban(ben.public(), None)?;
     assert!(talk.kept()?.all().count() == 0 && talk.messages()?.is_empty());
     let told = json!({ "group": here.to_string(), "action": "unban", "target": ben.public().to_string() });
     let told = told.as_object().cloned().unwrap_or_default();
@@ -118,7 +118,7 @@ fn applying_decisions_has_an_end_and_always_gets_further() -> R<()> {
     let here = home.community("One")?;
     let talk = Folder::managed(&home.0, here)?;
     for n in 1..=3 {
-        talk.ban(SecretKey::from_bytes([[n; 32]; 2]).public())?;
+        talk.ban(SecretKey::from_bytes([[n; 32]; 2]).public(), None)?;
     }
     let all = talk.decisions()?.into_iter().map(|(_, at)| Ok(std::fs::read(at)?)).collect::<R<Vec<_>>>()?;
     change(&other.0, |rows| {
@@ -149,7 +149,7 @@ fn a_host_cannot_fill_a_disk_with_what_a_banned_writer_said() -> R<()> {
     let home = Home::new("fills")?;
     let here = home.community("One")?;
     let (talk, eve) = (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]));
-    talk.ban(eve.public())?;
+    talk.ban(eve.public(), None)?;
     let files = || -> R<usize> { Ok(std::fs::read_dir(dir(&home.0, here).join("talk"))?.count()) };
     let (mut kept, before) = (talk.kept()?, files()?);
     for n in 1..=40 {
@@ -177,7 +177,7 @@ fn a_vote_waits_while_its_comment_is_put_aside() -> R<()> {
     let (said, raw) = says(here, &ben, b"one", 1)?;
     talk.store(&said, &raw)?;
     let vote = does(&said, here, &cat, 1, "vote")?.0;
-    talk.ban(ben.public())?;
+    talk.ban(ben.public(), None)?;
     let no = talk.kept()?.admits(&vote, here).err().ok_or("its comment is put aside")?;
     assert!(no.downcast_ref::<Refused>().is_some_and(Refused::passes), "{no}");
     lets_back(&home.0, here, ben.public())?;

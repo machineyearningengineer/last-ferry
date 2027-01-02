@@ -2,8 +2,13 @@
 //! the same private line that ferries copy on. Nobody finds one without a link.
 mod actions;
 mod call;
+mod care;
 mod host;
+mod log;
 mod members;
+mod notes;
+mod pace;
+mod people;
 mod swap;
 use crate::{
     R,
@@ -11,10 +16,13 @@ use crate::{
     discussion::{Folder, tidy},
     disk,
 };
-pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, MEMBERS, REMOVE, SYNC};
+pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, SYNC};
+pub(crate) use care::{APPEAL, DISMISS, PACE, REPORT, REPORTS};
 use ferry_core::{Print, PublicKey, name};
 pub(crate) use host::{Seat, answer};
-pub(crate) use members::{end_all, hosting, ways};
+pub(crate) use log::LOG;
+pub(crate) use members::{back as let_back, end_all, hosting, ways};
+pub(crate) use people::{MEMBERS, REMOVE};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 pub(crate) use swap::keep;
@@ -93,6 +101,7 @@ fn seen<'a>(home: &Path, community: PublicKey, row: &'a Value) -> Seen<'a> {
     let own = row["mine"] == true;
     let look = || -> R<(u64, (usize, usize))> {
         let members = if own { host::joined(home, community)? as u64 } else { 0 };
+        notes::rows(home, community)?;
         Ok((members, Folder::managed(home, community)?.waiting()?))
     };
     let all = look().inspect_err(|e| eprintln!("ferry: a community can't be read: {e}"));

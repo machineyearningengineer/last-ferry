@@ -1,7 +1,8 @@
 //! What's here in a community, without the words: who said it, where, and what it answers. Checking every signature again
 //! for each message that arrives would take seconds, so what was checked is written down beside them.
 use super::{
-    ADMISSION, BTreeMap, BTreeSet, CANDIDATES, Folder, History, Path, PathBuf, Print, PublicKey, R, data, disk, fs,
+    ADMISSION, BTreeMap, BTreeSet, CANDIDATES, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, data,
+    disk, fs,
     managed::{self, Message},
 };
 use ferry_discussion::Policy;
@@ -15,45 +16,6 @@ const EACH: usize = 4096;
 const TOTAL: usize = 2 * CANDIDATES;
 const LIST: &str = "kept.txt";
 const PASSED: &str = "passed ";
-
-/// Why a message wasn't kept, in one word that one Ferry can tell another. Each shows words of its own for it.
-#[derive(Debug)]
-pub(crate) struct Refused(pub(crate) &'static str);
-/// Each reason, whether it may pass, and the words for whoever wrote it.
-const WHY: [(&str, bool, &str); 12] = [
-    ("off", true, "Comments are off in this community just now"),
-    ("paused", true, "New people can't comment in this community just now"),
-    ("full", true, "This community is full, so nothing more can be added"),
-    ("chapter", true, "This chapter is full, so nothing more can be added"),
-    ("share", true, "You've said as much as one member can in this chapter"),
-    ("most", true, "You've said as much as one member can in this community"),
-    ("removed", true, "You can't write in this community any more"),
-    ("aside", true, "What this answers is hidden just now"),
-    ("gone", false, "What this answers isn't there any more"),
-    ("twice", false, "You've done that already"),
-    ("wrong", false, "Their Ferry couldn't read this"),
-    ("other", true, "The Ferry that keeps this community didn't take this"),
-];
-impl Refused {
-    /// From somebody else's word. One we don't know says only that it wasn't kept.
-    pub(crate) fn read(word: &str) -> Self {
-        Self(WHY.iter().find(|(why, ..)| *why == word).map_or("other", |(why, ..)| why))
-    }
-    /// Whether trying again could ever help.
-    pub(crate) fn passes(&self) -> bool {
-        WHY.iter().any(|(why, passes, _)| *why == self.0 && *passes)
-    }
-    /// Whether everything else they'd say now gets the same answer.
-    pub(crate) fn stops(&self) -> bool {
-        matches!(self.0, "off" | "paused" | "full" | "most" | "removed")
-    }
-}
-impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(WHY.iter().find(|(why, ..)| *why == self.0).map_or("It wasn't kept", |(.., words)| words))
-    }
-}
-impl std::error::Error for Refused {}
 
 pub(crate) struct Kept {
     all: BTreeMap<Print, (Message, PathBuf)>,
@@ -111,6 +73,22 @@ impl Kept {
     pub(crate) fn counts(&self, m: &Message) -> bool {
         let fine = |m: &Message| !self.policy.banned(m.by);
         fine(m) && m.answers.is_none_or(|of| self.all.get(&of).is_some_and(|(of, _)| fine(of)))
+    }
+    pub(crate) fn policy(&self) -> &Policy {
+        &self.policy
+    }
+    /// Every comment that can be reported, and its writer: nobody hid it, and it wasn't taken back.
+    pub(crate) fn open(&self) -> BTreeMap<Print, PublicKey> {
+        let back: BTreeSet<_> = self.all().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect();
+        let open = |m: &Message| m.answers.is_none() && !back.contains(&m.id) && !self.policy.hidden(m.id, m.by);
+        self.all().filter(|(m, _)| open(m)).map(|(m, _)| (m.id, m.by)).collect()
+    }
+    /// How many of this writer's comments somebody hid.
+    pub(crate) fn hidden(&self, by: PublicKey) -> usize {
+        self.all().filter(|(m, _)| m.by == by && m.answers.is_none() && self.policy.hidden(m.id, by)).count()
+    }
+    pub(crate) fn at(&self, id: Print) -> Option<&(Message, PathBuf)> {
+        self.all.get(&id)
     }
     /// Whether this writer may say something new just now.
     pub(crate) fn hears(&self, by: PublicKey) -> R<()> {
@@ -198,7 +176,7 @@ impl Folder {
         self.kept_by(policy)
     }
     /// The same, for somebody who has the decisions open already.
-    pub(super) fn kept_by(&self, policy: Policy) -> R<Kept> {
+    pub(crate) fn kept_by(&self, policy: Policy) -> R<Kept> {
         // First, so something that's moved meanwhile is seen twice and never missed.
         let back = self.bring_back(&policy)?;
         // One letter that can't be read only costs its own line.

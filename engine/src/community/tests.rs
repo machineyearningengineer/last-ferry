@@ -10,6 +10,7 @@ use ferry_core::{SecretKey, http::Caller, list};
 use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
+mod care;
 mod fair;
 mod many;
 mod said;
@@ -110,8 +111,8 @@ fn what_arrives_is_checked_and_its_words_are_cleaned() -> R<()> {
     assert_eq!(talk.messages()?.len(), 1);
     assert!(talk.follow(&[raw], std::time::Instant::now()).is_err(), "a comment is never a decision");
     assert!(talk.kept()?.hears(writer.public()).is_ok() && !talk.banned(writer.public())?);
-    talk.ban(writer.public())?;
-    talk.ban(writer.public())?;
+    talk.ban(writer.public(), None)?;
+    talk.ban(writer.public(), None)?;
     assert!(talk.kept()?.hears(writer.public()).is_err() && talk.decisions()?.len() == 2, "banned once");
     Ok(())
 }
@@ -168,7 +169,7 @@ fn one_member_cannot_fill_a_chapter_and_a_ban_makes_room() -> R<()> {
     }
     let last = Message { id: Print::of(b"last"), by: keys[16].public(), ..message };
     assert!(kept.admits(&last, here).is_err(), "the chapter is full");
-    talk.ban(keys[0].public())?;
+    talk.ban(keys[0].public(), None)?;
     let mut after = talk.kept()?;
     kept.all().for_each(|(m, at)| after.add(*m, at.clone()));
     assert!(after.admits(&last, here).is_ok(), "a ban makes room");
@@ -206,7 +207,7 @@ fn a_vote_or_a_retraction_needs_its_comment_and_counts_once() -> R<()> {
 }
 #[test]
 fn being_told_its_over_is_never_hidden_by_a_broken_line() {
-    let (broke, over) = (|| Err("the line broke".into()), || Err(call::No("It has ended").into()));
+    let (broke, over) = (|| Err("the line broke".into()), || Err(call::No("It has ended", None).into()));
     let told = |all: [R<()>; 2]| swap::worst(all).err().map(|e| e.is::<call::No>());
     assert_eq!(told([broke(), over()]), Some(true));
     assert_eq!(told([over(), broke()]), Some(true));

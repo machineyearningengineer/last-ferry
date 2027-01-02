@@ -158,6 +158,29 @@ pub(super) struct Gone {
     /// Links with the same name that somebody else could still use.
     pub(super) unused: usize,
 }
+/// Ended because somebody was removed, so letting them back opens it again.
+pub(super) fn put_out(row: &mut Value) {
+    if live(row) {
+        (row["ended"], row["out"]) = (json!(true), json!(now()));
+    }
+}
+/// Opens what ended when this writer was removed, and says whether they have a way in now.
+pub(crate) fn back(home: &Path, community: PublicKey, by: PublicKey) -> R<bool> {
+    change(home, |all| {
+        let theirs = |row: &Value| is(row, community) && belongs(row, Some(by));
+        for row in all.iter_mut().filter(|row| row["out"].is_u64() && theirs(row)) {
+            (row["ended"], row["out"]) = (json!(false), Value::Null);
+        }
+        Ok(all.iter().any(|row| live(row) && theirs(row)))
+    })
+}
+/// When this writer first joined, and the name the host gave them last. Links that ended count too.
+pub(super) fn known(all: &[Value], community: PublicKey, by: PublicKey) -> (Option<u64>, Option<String>) {
+    let theirs = || all.iter().filter(|row| is(row, community) && key(row, "by") == Some(by));
+    // One from before this was written down joined long ago.
+    let since = theirs().map(|row| row["since"].as_u64()).min().flatten();
+    (since, theirs().next_back().map(|row| word(row, "name").to_string()))
+}
 /// Ends one person's invitation and every other one they use. Somebody whose invitation ended already is found again, so it
 /// can be done twice.
 pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
@@ -181,7 +204,7 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
         let keys: BTreeSet<_> = some.iter().filter_map(|row| print(row)).collect();
         for row in all.iter_mut().filter(|row| is(row, community)) {
             if print(row).is_some_and(|key| keys.contains(&key)) || belongs(row, by) {
-                row["ended"] = json!(true);
+                put_out(row);
             }
         }
         let unused = |row: &&Value| is(row, community) && live(row) && same(row, &name) && whose(row).is_none();
@@ -205,7 +228,7 @@ pub(super) fn remove(
         hide(&gone.name, by)?;
         change(home, |all| {
             let theirs = all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by)));
-            theirs.for_each(|row| row["ended"] = json!(true));
+            theirs.for_each(put_out);
             Ok(())
         })?;
     }
@@ -213,7 +236,9 @@ pub(super) fn remove(
 }
 pub(super) fn end_every(home: &Path, community: PublicKey) -> R<()> {
     change(home, |all| {
-        all.iter_mut().filter(|row| is(row, community)).for_each(|row| row["ended"] = json!(true));
+        for row in all.iter_mut().filter(|row| is(row, community)) {
+            (row["ended"], row["out"]) = (json!(true), Value::Null);
+        }
         Ok(())
     })
 }

@@ -1,5 +1,5 @@
 //! What a member hears from the Ferry that keeps their community. Everything they send is somebody else's word.
-use super::{find, key, members};
+use super::{find, key, members, notes, pace};
 use crate::{
     R,
     answers::now,
@@ -21,6 +21,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// How long it can take to write down that somebody was removed.
+const SOON: u64 = 60;
+
 /// Who a member showed they are on this line, and where the messages they were told about are.
 #[derive(Default)]
 pub(crate) struct Seat {
@@ -30,6 +33,8 @@ pub(crate) struct Seat {
     files: HashMap<Print, PathBuf>,
     /// The last decision here when we looked.
     seen: Option<Option<String>>,
+    /// Somebody who was removed, once they've shown it's them. They can only appeal.
+    gone: Option<PublicKey>,
 }
 impl Seat {
     /// Forgets what they were told about if they've been banned since. Only read again after another decision, because it
@@ -67,7 +72,7 @@ pub(crate) fn answer(
     }
     let Some(row) = members::one(home, way.key())? else { return Ok(None) };
     if !members::live(&row) {
-        return Ok(which.is_none().then(|| json!({ "ended": true }).to_string().into()));
+        return ended(home, &row, line, which, sent, seat);
     }
     let community = key(&row, "community").ok_or("The list of members is damaged")?;
     // Looked up again for each question, so it's always the writer this invitation belongs to now.
@@ -78,15 +83,19 @@ pub(crate) fn answer(
     let said = match (which, sent, by) {
         (None, Some(raw), _) => {
             let no = claim(home, community, way, line, &raw, seat)?;
-            json!({ "in": no.is_none(), "no": no }).to_string().into()
+            let mut said = json!({ "in": no.is_none(), "no": no });
+            if let Some(by) = seat.gone {
+                said["removed"] = notes::removed(home, community, by)?;
+                said["settled"] = json!(notes::settled(home, community, by, true)?);
+            }
+            said.to_string().into()
         }
         (None, None, _) => about(home, community, line, &row, by, seat)?.to_string().into(),
-        (Some(id), Some(raw), Some(by)) => {
-            let kept = take(home, community, way, by, id, &raw);
-            let no = kept.inspect_err(|e| eprintln!("ferry: a community message wasn't kept: {e}")).err();
-            let why = no.as_ref().and_then(|e| e.downcast_ref::<Refused>()).map(|why| why.0);
-            json!({ "kept": no.is_none(), "no": why }).to_string().into()
-        }
+        (Some(id), Some(raw), Some(by)) => kept(&take(home, community, way, by, id, &raw)),
+        (Some(id), Some(raw), None) => match seat.gone {
+            Some(by) => kept(&beg(home, community, by, id, &raw)),
+            None => return Ok(None),
+        },
         (Some(id), None, Some(_)) => match seat.files.get(&id) {
             // One that can't be read never ends the line for the rest.
             Some(path) => match Folder::wrapped(path) {
@@ -95,9 +104,55 @@ pub(crate) fn answer(
             },
             None => return Ok(None),
         },
-        (Some(_), _, None) => return Ok(None),
+        (Some(_), None, None) => return Ok(None),
     };
     Ok(Some(said))
+}
+fn kept(went: &R<()>) -> Vec<u8> {
+    let no = went.as_ref().inspect_err(|e| eprintln!("ferry: a community message wasn't kept: {e}")).err();
+    let why = no.and_then(|e| e.downcast_ref::<Refused>()).map(|why| why.0);
+    json!({ "kept": no.is_none(), "no": why }).to_string().into()
+}
+/// Whether the whole community is over. Nobody was removed from that.
+pub(super) fn over(home: &Path, community: PublicKey) -> R<bool> {
+    Ok(find(home, community)?["ended"] == true)
+}
+/// What an invitation that ended still says. Only whoever used it hears that they were removed, and why, and they can ask
+/// the host to think again.
+fn ended(
+    home: &Path,
+    row: &Value,
+    line: Print,
+    which: Option<Print>,
+    sent: Option<Vec<u8>>,
+    seat: &mut Seat,
+) -> R<Option<Vec<u8>>> {
+    let community = key(row, "community").ok_or("The list of members is damaged")?;
+    if let Some(id) = which {
+        let (Some(by), Some(raw)) = (seat.gone, sent) else { return Ok(None) };
+        return Ok(Some(kept(&beg(home, community, by, id, &raw))));
+    }
+    let mut said = json!({ "ended": true });
+    let shown = sent.and_then(|raw| list::open_claimed::<format::Line>(&raw).ok()).filter(|said| said.line == line);
+    let Some(by) = shown.map(|said| said.by).filter(|by| key(row, "by") == Some(*by)) else {
+        return Ok(Some(said.to_string().into()));
+    };
+    let removed = notes::removed(home, community, by)?;
+    if removed.is_object() {
+        *seat = Seat { way: seat.way, gone: Some(by), ..Seat::default() };
+        said["removed"] = removed;
+        said["settled"] = json!(notes::settled(home, community, by, true)?);
+    } else if row["out"].as_u64().is_some_and(|out| now().abs_diff(out) < SOON) && !over(home, community)? {
+        // It's being written down just now, so they hear it next time.
+        return Ok(None);
+    }
+    said["in"] = json!(false);
+    Ok(Some(said.to_string().into()))
+}
+/// Keeps an appeal from somebody who was removed. Nothing else they send is kept, because a report needs a member.
+fn beg(home: &Path, community: PublicKey, by: PublicKey, id: Print, sent: &[u8]) -> R<()> {
+    let (_, raw) = managed::open(sent).ok_or(Refused("wrong"))?;
+    notes::hear(home, community, by, id, raw)
 }
 /// The first writer to use an invitation is the only one it's for. They sign this line, so nobody can use a proof again.
 fn claim(
@@ -118,6 +173,7 @@ fn claim(
     let talk = Folder::managed(home, community)?;
     // Somebody who's in already still hears what was decided, so they know if they're let back. That's all they hear.
     if by.is_none() && talk.banned(said.by)? {
+        seat.gone = Some(said.by);
         return Ok(Some("removed"));
     }
     let sat = members::with(home, way.key(), |row| {
@@ -131,9 +187,10 @@ fn claim(
     } else if by.is_none() && talk.banned(said.by)? {
         // They were removed while they sat down.
         members::with(home, way.key(), |row| {
-            row["ended"] = json!(true);
+            members::put_out(row);
             Ok(())
         })?;
+        seat.gone = Some(said.by);
         Some("removed")
     } else {
         None
@@ -175,6 +232,9 @@ pub(super) fn about(
         if !alone {
             said["members"] = json!(joined(home, community)?);
         }
+        said["settled"] = json!(by.map(|by| notes::settled(home, community, by, false)).transpose()?);
+        let out = by.filter(|by| kept.policy().banned(*by));
+        said["removed"] = json!(out.map(|by| notes::removed(home, community, by)).transpose()?);
         seat.files = decisions.into_iter().chain(messages.into_iter().map(|(_, id, path)| (id, path))).collect();
     }
     Ok(said)
@@ -185,7 +245,7 @@ pub(super) fn joined(home: &Path, community: PublicKey) -> R<usize> {
 /// Keeps one message, if it's theirs, for this community, and called what it says.
 fn take(home: &Path, community: PublicKey, way: &Way, by: PublicKey, id: Print, sent: &[u8]) -> R<()> {
     let (hint, raw) = managed::open(sent).ok_or(Refused("wrong"))?;
-    let message = Message::read(raw, community).ok_or(Refused("wrong"))?;
+    let Some(message) = Message::read(raw, community) else { return notes::hear(home, community, by, id, raw) };
     if message.by != by || message.id != id {
         return Err(Refused("wrong").into());
     }
@@ -200,6 +260,9 @@ fn take(home: &Path, community: PublicKey, way: &Way, by: PublicKey, id: Print, 
         kept.hears(by)?;
     }
     kept.admits(&message, community)?;
+    if message.answers.is_none() {
+        pace::count(home, community, kept.policy(), by, now())?;
+    }
     talk.note(message.release, id, &hint)?;
     // Under the lock that ends an invitation, so nothing arrives once somebody has been removed.
     let stored = members::during(home, way.key(), |row| match key(row, "by") == Some(by) {

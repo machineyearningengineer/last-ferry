@@ -56,11 +56,25 @@ shape! {
     to: PublicKey => "The group owner.",
     number: u64 => "One more than the previous decision, starting at 1.",
     previous: Option<Print> [default] => "The preceding decision ID, absent only for the first entry.",
-    action: String => "rules, grant, revoke, ban, unban, approve or hide.",
-    target: Option<String> [default] => "The writer key or comment ID affected.",
+    action: String => "rules, grant, revoke, ban, unban, trust, approve, hide or undo.",
+    target: Option<String> [default] => "The writer key, comment ID or undone decision ID.",
     author: Option<PublicKey> [default] => "Writer of a comment being reviewed.",
     preset: Option<String> [default] => "quiet, normal or lively.",
     blocked: Option<String> [default] => "Up to 100 phrases, one per line.",
     pause: Option<u64> [default] => "1 pauses newcomers and 0 allows them.",
     off: Option<u64> [default] => "1 stops new comments and 0 allows them.",
+    slow: Option<u64> [default] => "1 makes members wait between comments. Leave out otherwise.",
+    when: Option<u64> [default] => "Seconds since 1970, as the signer’s clock had it. It never decides the order.",
+    why: Option<String> [default] => "The reason in plain text, up to 200 characters. Everybody can read it.",
+}
+
+shape! {
+    Note, "A report or an appeal, which only whoever keeps the community reads.",
+    @list("note", 16384, |self| self.valid())
+    by: PublicKey => "The member asking.",
+    to: PublicKey => "The community.",
+    number: u64 => "Goes up every time.",
+    action: String => "report or appeal.",
+    of: Print => "The comment reported, or the decision appealed.",
+    say: String => "Plain text, up to 200 characters in a report and 500 in an appeal.",
 }

@@ -140,6 +140,7 @@ T("nor noise", await send(l, [made_up[1], Buffer.from("noise")]) === false)
   T("something too big is refused before it's read", no(said), said.slice(0, 40)); T("and that line is over", /^(closed)?$/.test(await big.ask("/talk"))); big.end() }
 T("everybody else hears her, with her words cleaned", await (async () => { await sync("ben"); const c = (await comments("ben")).comments.find(c => c.id === good[0]); return c?.say === "Hi" && c.name === "Eve" && c.series === "Night Garden" && !c.mine })())
 
+await run("ann", "moderate", key, "trust", evil.id)
 { const chapter = sha("another chapter"), kept = []
   for (let n = 0; n < 257; n++) kept.push(await send(l, write(evil, { about: chapter })))
   T("one member can't fill a chapter", kept.slice(0, 256).every(k => k === true) && kept[256] === false, kept.lastIndexOf(true))
