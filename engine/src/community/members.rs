@@ -1,6 +1,6 @@
 //! Who was invited to the communities you started. It's never in the list of guests: an older Ferry turns away a list with
 //! rows it doesn't know, and a member is never a guest.
-use super::{is, key, word};
+use super::{called, is, key, same, word};
 use crate::{R, answers::now, disk, way::Way};
 use ferry_core::{Print, PublicKey, http::Caller};
 use serde_json::{Value, json};
@@ -106,7 +106,7 @@ pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print, aga
             }
             None => (said.to_string(), None),
         };
-        let theirs = |row: &Value| ours(row) && word(row, "name") == name;
+        let theirs = |row: &Value| ours(row) && same(row, &name);
         let joined = writers(all.iter().filter(|row| theirs(row))).len();
         if only.is_none() && joined > 1 {
             return Err(which(&name).into());
@@ -126,9 +126,10 @@ pub(super) fn add(home: &Path, community: PublicKey, said: &str, way: Print, aga
         let names: BTreeSet<_> = some
             .iter()
             .filter(|row| row["by"].is_string())
-            .map(|row| (word(row, "community"), word(row, "name")))
+            .map(|row| (word(row, "community"), called(word(row, "name"))))
             .collect();
-        let spare = |row: &Value| row["by"].is_null() && names.contains(&(word(row, "community"), word(row, "name")));
+        let spare =
+            |row: &Value| row["by"].is_null() && names.contains(&(word(row, "community"), called(word(row, "name"))));
         let people: BTreeSet<_> =
             some.iter().filter(|row| !spare(row)).map(|row| (word(row, "community"), id(row))).collect();
         if joined == 0 && people.len() >= MOST {
@@ -164,7 +165,7 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
         let ours: Vec<_> = all.iter().filter(|row| is(row, community)).collect();
         let back = writers(ours.iter().copied().filter(|row| live(row)));
         let known = ours.iter().any(|row| id(row) == said || link(row) == said);
-        let meant = |row: &&Value| if known { id(row) == said || link(row) == said } else { word(row, "name") == said };
+        let meant = |row: &&Value| if known { id(row) == said || link(row) == said } else { same(row, said) };
         // Somebody who was let back in has nothing to do with what ended before.
         let past = |row: &&Value| !live(row) && key(row, "by").is_none_or(|by| !back.contains(&by));
         let mut some: Vec<_> = ours.iter().copied().filter(|row| live(row)).filter(meant).collect();
@@ -183,8 +184,7 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
                 row["ended"] = json!(true);
             }
         }
-        let unused =
-            |row: &&Value| is(row, community) && live(row) && word(row, "name") == name && whose(row).is_none();
+        let unused = |row: &&Value| is(row, community) && live(row) && same(row, &name) && whose(row).is_none();
         Ok(Gone { unused: all.iter().filter(unused).count(), name, by })
     })
 }

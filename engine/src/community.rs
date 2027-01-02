@@ -28,7 +28,12 @@ fn word<'a>(row: &'a Value, of: &str) -> &'a str {
 /// A name somebody typed or sent, made safe to show. A blank one is no name.
 pub(crate) fn called(said: &str) -> Option<String> {
     let said = tidy::name(said);
-    (!said.is_empty()).then(|| name::clean(&said))
+    // Cutting a long one short can leave half of something.
+    (!said.is_empty()).then(|| tidy::name(&name::clean(&said)))
+}
+/// Whether a name in a list is this one, however an older Ferry wrote it down.
+fn same(row: &Value, name: &str) -> bool {
+    called(name).is_some_and(|name| called(word(row, "name")) == Some(name))
 }
 /// A name somebody types here, if there's nothing hidden in it.
 fn typed(a: &Asked, need: &str) -> R<Option<String>> {
@@ -101,7 +106,7 @@ pub(crate) fn named(a: &Asked, need: &str) -> R<PublicKey> {
     if let Some(key) = PublicKey::read(said) {
         return Ok(key);
     }
-    let all: Vec<_> = rows(a.home)?.into_iter().filter(|row| word(row, "name") == said).collect();
+    let all: Vec<_> = rows(a.home)?.into_iter().filter(|row| same(row, said)).collect();
     match all.as_slice() {
         [one] => key(one, "community").ok_or_else(|| "You aren't in that community".into()),
         [] => Err("You aren't in a community called that".into()),

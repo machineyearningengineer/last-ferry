@@ -143,9 +143,6 @@ impl Folder {
     pub(crate) fn turn(&self) -> R<fs::File> {
         disk::turn(&self.dir, "keep")
     }
-    pub(crate) fn community(&self) -> PublicKey {
-        self.group
-    }
     /// What signs for you here. In a community you started it's the community's own key.
     pub(crate) fn key(&self) -> R<SecretKey> {
         disk::make(&self.identity)?;
@@ -169,13 +166,10 @@ impl Folder {
         self.dir.join(format!("{id}.waiting"))
     }
     /// What goes beside a message in a community: what it's about, for people without that copy, and that it hasn't been
-    /// sent. If it takes a comment back, that comment is never sent after this.
+    /// sent.
     pub(super) fn beside(&self, a: &Asked, release: Print, id: Print, takes_back: Option<Print>) -> R<()> {
         if self.row.is_none() {
             return Ok(());
-        }
-        if let Some(comment) = takes_back.filter(|_| self.joined()) {
-            disk::secret(&self.back_at(comment), b"")?;
         }
         if let Some(work) = a.shelf()?.work_of(&release)? {
             let (series, label) = (work.series.as_ref().unwrap_or(&work.title), &work.label);
@@ -187,8 +181,14 @@ impl Folder {
     fn back_at(&self, comment: Print) -> PathBuf {
         self.dir.join(format!("{comment}.back"))
     }
-    pub(crate) fn taken_back(&self, comment: Print) -> bool {
-        self.back_at(comment).exists()
+    /// Once it's taken back, a comment is never sent, even by a swap that's going on. Written after what takes it back, so
+    /// stopping in between never loses the comment.
+    pub(super) fn back(&self, comment: Print, by: &str) -> R<()> {
+        if self.joined() { disk::secret(&self.back_at(comment), by.as_bytes()) } else { Ok(()) }
+    }
+    pub(crate) fn taken_back(&self, release: Print, comment: Print) -> bool {
+        let by = fs::read_to_string(self.back_at(comment)).ok().and_then(|by| Print::read(&by));
+        by.is_some_and(|by| self.dir.join(format!("{release}-{by}.comment")).exists())
     }
     /// Remembers why the host didn't keep one of your messages, when that was, and the last decision there then.
     pub(crate) fn refuse(&self, id: Print, why: &Refused, last: &str) -> R<()> {
@@ -220,7 +220,12 @@ impl Folder {
         if !self.joined() {
             return Ok((0, 0));
         }
-        let all = self.messages()?.into_keys().filter(|id| self.is_waiting(*id) && !self.taken_back(*id));
+        let back = |id, path: &Path| {
+            let release = path.file_name().and_then(|name| Print::read(name.to_str()?.split_once('-')?.0));
+            release.is_some_and(|release| self.taken_back(release, id))
+        };
+        let all = self.messages()?.into_iter().filter(|(id, path)| self.is_waiting(*id) && !back(*id, path));
+        let all = all.map(|(id, _)| id);
         let (refused, waiting): (Vec<_>, Vec<_>) = all.partition(|id| self.refused(*id, "").is_some());
         Ok((waiting.len(), refused.len()))
     }

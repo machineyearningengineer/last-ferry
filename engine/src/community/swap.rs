@@ -9,7 +9,7 @@ use crate::{
     answers::now,
     discussion::{
         Folder, Refused,
-        managed::{self, ALL, MOST, Message},
+        managed::{self, ALL, MOST},
     },
     disk,
     line::Place,
@@ -171,6 +171,11 @@ fn ids(said: &Value, of: &str, most: usize) -> Vec<Print> {
     let all = said[of].as_array().into_iter().flatten();
     all.filter_map(|id| Print::read(id.as_str()?)).take(most).collect()
 }
+/// The last thing they say was decided there. It's written down beside each message they refuse, so it's only ever an id.
+pub(super) fn latest(said: &Value) -> &str {
+    let last = said["decisions"].as_array().and_then(|all| all.last()?.as_str());
+    last.filter(|id| Print::read(id).is_some()).unwrap_or("none")
+}
 /// What they have and we don't. It's checked as if a stranger sent it, because the host may not be honest.
 fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant, went: &mut Went) -> R<()> {
     let here: BTreeSet<_> = talk.decisions()?.into_iter().map(|(id, _)| id).collect();
@@ -195,15 +200,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
     let missing: Vec<_> = ids(said, "messages", ALL).into_iter().filter(|id| !kept.has(*id)).take(room).collect();
     let all = each(None, ring, missing, |call, id| {
         let Some(sent) = call.get(Thing::Talk(Some(id)), MOST)? else { return Ok(()) };
-        let Some((hint, raw)) = managed::open(&sent) else { return Ok(()) };
-        let Some(message) = Message::read(raw, talk.community()).filter(|m| m.id == id) else { return Ok(()) };
-        if let Err(e) = kept.admits(&message, talk.community()) {
-            eprintln!("ferry: a community message wasn't kept: {e}");
-            return Ok(());
-        }
-        talk.note(message.release, id, &hint)?;
-        kept.add(message, talk.store(&message, raw)?);
-        went.got += 1;
+        went.got += u64::from(talk.hear(&mut kept, id, &sent)?);
         Ok(())
     });
     worst([decided, all])
@@ -212,7 +209,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
 /// before goes last, and only now and then, so it never holds up the rest.
 fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Value, went: &mut Went) -> R<()> {
     let theirs: BTreeSet<_> = ids(said, "messages", usize::MAX).into_iter().collect();
-    let last = said["decisions"].as_array().and_then(|all| all.last()?.as_str()).unwrap_or("none");
+    let last = latest(said);
     let (me, kept) = (talk.key()?.public(), talk.kept()?);
     let mine = || kept.all().filter(|(m, _)| m.by == me);
     let back: BTreeSet<_> = mine().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect();
@@ -234,7 +231,7 @@ fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Va
     let mut stop: Option<Refused> = None;
     each(line, ring, ours, |call, (_, m, path)| {
         // Somebody may have taken it back since we started.
-        if talk.taken_back(m.id) {
+        if talk.taken_back(m.release, m.id) {
             return Ok(());
         }
         // Nothing more is heard for now, so there's no need to ask about each one.

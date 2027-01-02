@@ -143,3 +143,30 @@ fn a_comment_sent_twice_is_said_once() -> R<()> {
     assert_ne!(say("one", "a")?["id"], again["id"]);
     Ok(())
 }
+#[test]
+fn taking_back_that_stopped_halfway_never_loses_the_comment() -> R<()> {
+    let home = Home::new("halfway")?;
+    let here = home.community("One")?;
+    change(&home.0, |rows| {
+        rows.iter_mut().for_each(|row| row["mine"] = json!(false));
+        Ok(())
+    })?;
+    let (to, about, talk) = (here.to_string(), Print::of(b"one"), Folder::managed(&home.0, here)?);
+    let said =
+        told(&home.0, &COMMENT, json!({ "group": to, "release": about.to_string(), "name": "Ben", "say": "Hi" }))?;
+    let id = said["id"].as_str().and_then(Print::read).ok_or("an id")?;
+    assert_eq!(talk.waiting()?, (1, 0));
+    // Ferry stopped before what takes it back was written.
+    let at = dir(&home.0, here).join("talk").join(format!("{id}.back"));
+    for half in [String::new(), Print::of(b"never written").to_string()] {
+        std::fs::write(&at, half)?;
+        assert!(!talk.taken_back(about, id) && talk.waiting()? == (1, 0), "it still waits to be sent");
+    }
+    told(
+        &home.0,
+        &RESPOND,
+        json!({ "group": to, "release": about.to_string(), "comment": id.to_string(), "action": "retract" }),
+    )?;
+    assert!(talk.taken_back(about, id) && talk.waiting()? == (0, 0));
+    Ok(())
+}

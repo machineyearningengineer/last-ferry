@@ -139,3 +139,77 @@ fn why_something_wasnt_kept_is_in_our_own_words() {
     let odd = Refused::read("Send your money to Eve");
     assert!(odd.passes() && !odd.stops() && !odd.to_string().contains("Eve"));
 }
+fn lets_back(home: &Path, here: PublicKey, who: PublicKey) -> R<()> {
+    let told = json!({ "group": here.to_string(), "action": "unban", "target": who.to_string() });
+    let told = told.as_object().cloned().unwrap_or_default();
+    crate::discussion::MODERATE.run(&Asked { folder: home, home, told: &told, say: &|_| {} }).map(|_| ())
+}
+#[test]
+fn a_host_cannot_fill_a_disk_with_what_a_banned_writer_said() -> R<()> {
+    let home = Home::new("fills")?;
+    let here = home.community("One")?;
+    let (talk, eve) = (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]));
+    talk.ban(eve.public())?;
+    let files = || -> R<usize> { Ok(std::fs::read_dir(dir(&home.0, here).join("talk"))?.count()) };
+    let (mut kept, before) = (talk.kept()?, files()?);
+    for n in 1..=40 {
+        let (said, raw) = says(here, &eve, b"one", n)?;
+        let sent = [&b"{}\n"[..], &raw].concat();
+        assert!(
+            !talk.hear(&mut kept, said.id, &sent)? && kept.has(said.id) && talk.kept()?.has(said.id),
+            "fetched once"
+        );
+    }
+    assert!(files()? <= before + 1 && kept.all().count() == 0, "only the list gets longer");
+    // Once they're let back in, it's fetched after all.
+    lets_back(&home.0, here, eve.public())?;
+    let (said, raw) = says(here, &eve, b"one", 1)?;
+    let mut kept = talk.kept()?;
+    assert!(!kept.has(said.id) && talk.hear(&mut kept, said.id, &[&b"{}\n"[..], &raw].concat())? && kept.has(said.id));
+    Ok(())
+}
+#[test]
+fn a_vote_waits_while_its_comment_is_put_aside() -> R<()> {
+    let home = Home::new("votes")?;
+    let here = home.community("One")?;
+    let (ben, cat) = (SecretKey::from_bytes([[7; 32]; 2]), SecretKey::from_bytes([[8; 32]; 2]));
+    let talk = Folder::managed(&home.0, here)?;
+    let (said, raw) = says(here, &ben, b"one", 1)?;
+    talk.store(&said, &raw)?;
+    let vote = does(&said, here, &cat, 1, "vote")?.0;
+    talk.ban(ben.public())?;
+    let no = talk.kept()?.admits(&vote, here).err().ok_or("its comment is put aside")?;
+    assert!(no.downcast_ref::<Refused>().is_some_and(Refused::passes), "{no}");
+    lets_back(&home.0, here, ben.public())?;
+    talk.kept()?.admits(&vote, here)
+}
+#[test]
+fn only_an_id_is_written_down_as_the_last_decision() {
+    let id = Print::of(b"one").to_string();
+    assert_eq!(swap::latest(&json!({ "decisions": ["x", id] })), id);
+    for said in [json!({ "decisions": ["x".repeat(1 << 20)] }), json!({ "decisions": [id, 7] }), json!({})] {
+        assert_eq!(swap::latest(&said), "none");
+    }
+}
+#[test]
+fn a_name_an_older_ferry_wrote_down_is_still_that_name() -> R<()> {
+    let home = Home::new("older")?;
+    let here = home.community("Cafe\u{301}")?;
+    let writer = |n| SecretKey::from_bytes([[n; 32]; 2]).public().to_string();
+    let row = |name: &str, n: u8, by: Option<String>| json!({ "community": here.to_string(), "name": name, "key": way(n).key().to_string(), "by": by });
+    change_all(&home.0, |all| {
+        all.push(row("Jose\u{301}", 1, Some(writer(7))));
+        all.push(row("Moon \u{1f319}\u{fe0f}", 2, None));
+    })?;
+    let run = |action: &crate::action::Action, told: Value| -> R<crate::action::Answer> {
+        let told = told.as_object().cloned().unwrap_or_default();
+        action.run(&Asked { folder: &home.0, home: &home.0, told: &told, say: &|_| {} })
+    };
+    assert!(run(&COMMUNITY, json!({ "name": "Café" })).is_err_and(|e| e.to_string().contains("already")));
+    assert!(members::add(&home.0, here, "Moon \u{1f319}", way(3).key(), false).is_err(), "they have a link already");
+    members::add(&home.0, here, "José", way(4).key(), false)?;
+    let text = run(&MEMBERS, json!({ "community": "Café" }))?.text;
+    assert_eq!(text.matches("Another one has this name too").count(), 2, "{text}");
+    assert_eq!(members::end(&home.0, here, "José")?.by, PublicKey::read(&writer(7)));
+    Ok(())
+}

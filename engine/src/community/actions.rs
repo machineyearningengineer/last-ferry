@@ -108,7 +108,7 @@ fn community(a: &Asked) -> R<Answer> {
     let home = a.home.canonicalize()?;
     let (community, speaks) = change(&home, |all| {
         // Two with one name would look the same to you, so a second press never makes a second one.
-        if all.iter().any(|row| row["mine"] == true && row["ended"] != true && word(row, "name") == called) {
+        if all.iter().any(|row| row["mine"] == true && row["ended"] != true && super::same(row, &called)) {
             return Err(format!("You have a community called {called} already. Choose another name").into());
         }
         if all.iter().filter(|row| here(row)).count() >= MOST {
@@ -248,19 +248,19 @@ fn list(a: &Asked) -> R<Answer> {
     for row in &all {
         // Another link for the same member is still one member.
         match rows.iter_mut().find(|(one, _)| members::id(one) == members::id(row)) {
-            Some((one, also)) => also.extend(Some(word(row, "name")).filter(|name| *name != word(one, "name"))),
+            Some((one, also)) => also.extend(Some(word(row, "name")).filter(|name| !super::same(one, name))),
             None => rows.push((row, vec![])),
         }
     }
-    let joined = |name| members::writers(all.iter().filter(|row| word(row, "name") == name)).len();
     let (mut out, mut text) = (vec![], vec![]);
     for (row, also) in &rows {
         let (id, name, used) = (members::id(row), word(row, "name"), row["by"].is_string());
-        let twice = used && joined(name) > 1;
+        let twice = used && members::writers(all.iter().filter(|row| super::same(row, name))).len() > 1;
+        let clash = rows.iter().filter(|(row, _)| super::same(row, name)).count() > 1;
         let how = if used { "joined" } else { "hasn't used the link yet" };
         text.push(format!(
             "{name}, {how}{}",
-            if twice { format!(". Somebody else has this name too\n  {id}") } else { String::new() }
+            if clash { format!(". Another one has this name too\n  {id}") } else { String::new() }
         ));
         out.push(json!({
             "name": name, "joined": used, "made": row["made"], "by": row["by"], "id": id, "since": row["since"],

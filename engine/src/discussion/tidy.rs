@@ -7,6 +7,12 @@ const HIDES: &str =
     "There's something in that nobody can see, or too many marks on one letter. Type it again instead of pasting it";
 const WITH: char = '\u{200d}';
 const WITHOUT: char = '\u{200c}';
+/// What comes after a black flag to make the ones of England, Scotland and Wales.
+const FLAGS: [[char; 6]; 3] = [
+    ['\u{e0067}', '\u{e0062}', '\u{e0065}', '\u{e006e}', '\u{e0067}', '\u{e007f}'],
+    ['\u{e0067}', '\u{e0062}', '\u{e0073}', '\u{e0063}', '\u{e0074}', '\u{e007f}'],
+    ['\u{e0067}', '\u{e0062}', '\u{e0077}', '\u{e006c}', '\u{e0073}', '\u{e007f}'],
+];
 
 /// What somebody said, as it's shown.
 pub(crate) fn words(said: &str) -> String {
@@ -23,8 +29,16 @@ pub(crate) fn typed(said: &str) -> R<&str> {
 }
 
 fn seen(said: &str, name: bool) -> String {
-    let spaced = said.chars().map(|c| if matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c });
-    let all: Vec<char> = spaced.filter(|c| !hidden(*c) && !(name && (c.is_control() || *c == '\u{2800}'))).collect();
+    let spaced = |c| if matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c };
+    let (said, mut all, mut flag) = (said.chars().map(spaced).collect::<Vec<_>>(), vec![], 0);
+    for (n, c) in said.iter().copied().enumerate() {
+        if flag > 0 || !(hidden(c) || name && (c.is_control() || c == '\u{2800}')) {
+            all.push(c);
+        }
+        let rest = said.get(n + 1..).unwrap_or_default();
+        let starts = c == '🏴' && FLAGS.iter().any(|one| rest.starts_with(one));
+        flag = if starts { 6 } else { usize::saturating_sub(flag, 1) };
+    }
     let (mut out, mut marks) = (Vec::with_capacity(all.len()), 0);
     for (n, c) in all.iter().copied().enumerate() {
         let next = all.get(n + 1).copied();
@@ -146,6 +160,15 @@ mod tests {
             assert_eq!((words(&odd), name(&odd)), ("Ben".into(), "Ben".into()), "{}", c.escape_unicode());
         }
         assert_eq!(words("one\u{2028}two\u{2029}"), "one two ");
+        // Only three flags are made of these.
+        for odd in [
+            "🏴\u{e0075}\u{e0073}\u{e0063}\u{e0061}\u{e007f}",
+            "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}",
+            "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e0041}\u{e007f}",
+        ] {
+            assert!(typed(odd).is_err() && name(odd) == "🏴", "{}", odd.escape_unicode());
+        }
+        assert!(typed("🏳\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}").is_err());
         let tall = format!("Be{}n", "\u{301}".repeat(30));
         assert!(typed(&tall).is_err());
         assert_eq!(words(&tall).chars().count(), 7);
@@ -154,6 +177,7 @@ mod tests {
     #[test]
     fn real_writing_stays_as_it_is() {
         for said in [
+            "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f} 🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f} 🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}",
             "می‌خواهم کتاب‌ها را بخوانم",
             "کار‌ها",
             "PDF‌ها «کتاب»‌ها",

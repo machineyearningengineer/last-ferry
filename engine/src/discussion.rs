@@ -249,7 +249,7 @@ fn respond(a: &Asked) -> R<Answer> {
     let post = t.post(&comment)?;
     let action = a.text("action").unwrap_or_default().to_owned();
     let back = (action == "retract").then_some(comment);
-    t.write(
+    let done = t.write(
         &h,
         &f,
         back.is_some(),
@@ -267,7 +267,11 @@ fn respond(a: &Asked) -> R<Answer> {
             }
             Ok(response)
         },
-    )
+    )?;
+    if back.is_some() {
+        f.back(comment, done.data["id"].as_str().unwrap_or(""))?;
+    }
+    Ok(done)
 }
 
 #[cfg(test)]

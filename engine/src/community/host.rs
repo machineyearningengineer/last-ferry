@@ -28,22 +28,22 @@ pub(crate) struct Seat {
     way: Option<Print>,
     by: Option<PublicKey>,
     files: HashMap<Print, PathBuf>,
-    /// The last decision here when we looked, and whether they were banned then.
-    banned: Option<(Option<String>, bool)>,
+    /// The last decision here when we looked.
+    seen: Option<Option<String>>,
 }
 impl Seat {
-    /// Whether they've been banned since they sat down. Only read again after another decision, because it takes a while.
-    fn out(&mut self, home: &Path, community: PublicKey, by: PublicKey) -> R<bool> {
+    /// Forgets what they were told about if they've been banned since. Only read again after another decision, because it
+    /// takes a while.
+    fn look(&mut self, home: &Path, community: PublicKey, by: PublicKey) -> R<()> {
         let talk = Folder::managed(home, community)?;
-        let last = talk.latest()?;
-        if let Some((seen, banned)) = &self.banned
-            && *seen == last
-        {
-            return Ok(*banned);
+        let last = Some(talk.latest()?);
+        if self.seen != last {
+            if talk.banned(by)? {
+                self.files.clear();
+            }
+            self.seen = last;
         }
-        let banned = talk.banned(by)?;
-        self.banned = Some((last, banned));
-        Ok(banned)
+        Ok(())
     }
 }
 
@@ -72,10 +72,8 @@ pub(crate) fn answer(
     let community = key(&row, "community").ok_or("The list of members is damaged")?;
     // Looked up again for each question, so it's always the writer this invitation belongs to now.
     let by = seat.by.filter(|by| key(&row, "by") == Some(*by));
-    if let (Some(by), true) = (by, which.is_some() || sent.is_none())
-        && seat.out(home, community, by)?
-    {
-        return Ok(which.is_none().then(|| json!({ "ended": true }).to_string().into()));
+    if let (Some(by), None) = (by, &sent) {
+        seat.look(home, community, by)?;
     }
     let said = match (which, sent, by) {
         (None, Some(raw), _) => {
@@ -118,7 +116,8 @@ fn claim(
         return Ok(Some("used"));
     }
     let talk = Folder::managed(home, community)?;
-    if talk.banned(said.by)? {
+    // Somebody who's in already still hears what was decided, so they know if they're let back. That's all they hear.
+    if by.is_none() && talk.banned(said.by)? {
         return Ok(Some("removed"));
     }
     let sat = members::with(home, way.key(), |row| {
@@ -164,9 +163,11 @@ fn about(
     if by.is_some() {
         let (decisions, kept) = (talk.decisions()?, talk.kept()?);
         // What somebody was banned for stays here. Their own is always listed, so their Ferry knows it arrived.
-        let some = kept.all().filter(|(m, _)| Some(m.by) == by || kept.counts(m));
+        let theirs = by.map(|by| kept.aside_by(by)).unwrap_or_default();
+        let some = kept.all().filter(|(m, _)| Some(m.by) == by || theirs.is_none() && kept.counts(m));
         // Comments first, so what answers one never comes before it.
         let mut messages: Vec<_> = some.map(|(m, path)| (m.answers.is_some(), m.id, path.clone())).collect();
+        messages.extend(theirs.into_iter().flatten().map(|(id, path)| (false, id, path)));
         messages.sort();
         said["decisions"] = decisions.iter().map(|(id, _)| json!(id)).collect();
         said["messages"] = messages.iter().map(|(_, id, _)| json!(id)).collect();

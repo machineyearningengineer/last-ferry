@@ -51,8 +51,11 @@ T("the id removes only the thief", went.removed === "Pat" && went.by === thief.i
 // Banned with `moderate`, and not removed.
 { const ivy = newKey(), way = await invited("Ivy"), l = await sit(way, ivy), said = write(ivy), there = () => kept().some(n => n.includes(said[0])); await send(l, said); await l.ask("/talk")
   await moderate("ban", ivy.id)
-  T("a ban stops an open line from reading", no(await l.ask(`/talk/${pats.id}`)) && body(await l.ask("/talk")) === '{"ended":true}'); l.end()
-  const again = await sit(way, ivy); T("and from sitting down again", /"removed"/.test(again.seat) && !/messages/.test(await again.ask("/talk")), again.seat); again.end()
+  const hears = async l => JSON.parse(body(await l.ask("/talk"))), only = s => s.messages?.join() === said[0] && s.decisions.length > 0, shut = no(await l.ask(`/talk/${pats.id}`)), then = await hears(l)
+  T("a ban stops an open line from reading", shut && only(then) && no(await l.ask(`/talk/${pats.id}`)), then); l.end()
+  const again = await sit(way, ivy), told = await hears(again)
+  T("sitting down again, they only hear what was decided and their own words", only(told) && !no(await again.ask(`/talk/${told.decisions?.at(-1)}`)) && no(await again.ask(`/talk/${pats.id}`)), told)
+  T("and nothing more of theirs is kept", (await tell(again, write(ivy))).no === "removed"); again.end()
   await comments("ann"); const zoe = newKey(), room = await sit(await invited("Zoe"), zoe); await send(room, write(zoe)); room.end()
   T("what they said takes up no room", !there() && !(await comments("ann")).some(c => c.id === said[0]))
   T("a reviewer still sees it", (await comments("ann", "--review")).some(c => c.id === said[0] && c.state === "hidden"))
@@ -88,6 +91,16 @@ await run("ann", "rules", key, "--preset", "lively"); const on = await sync("ben
 T("once comments are on again the rest go", on.sent === 2 && on.refused === 0 && (await comments("ben")).filter(c => some.includes(c.id)).every(c => c.sent && c.refused === null), on)
 T("and never the one that was taken back", !kept().some(n => n.includes(some[0])) && (await comments("ann")).filter(c => some.includes(c.id)).length === 2)
 { const l = await sit(await invited("Sly"), newKey()); T("the host says why in one word", (await tell(l, write(newKey()))).no === "wrong"); l.end() }
+
+// Banned, and let back in.
+{ const ben = (await comments("ann")).find(c => c.id === some[1]).by, late = await run("ben", "comment", key, release, "", "Before I heard"); await moderate("ban", ben)
+  const out = await sync("ben"), list = (await run("ben", "communities")).communities[0], tries = await run("ben", "comment", key, release, "", "Let me in")
+  T("somebody who's banned hears it, and can't write", out.state === "ok" && list.state === "ok" && /banned/.test(tries.error), [out, list, tries])
+  await moderate("unban", ben); const news = await run("ann", "comment", key, release, "", "Welcome back")
+  // An open Ferry swaps after five seconds, and then each minute. It hears the decision first, and sends what waited the next time.
+  const alone = async (who, id) => { const open = await share("ben"); let there = false; for (let n = 0; n < 40 && !there; n++) { await new Promise(ok => setTimeout(ok, 500)); there = (await comments(who)).some(c => c.id === id) } await open.off(); return there }
+  const heard = await alone("ben", news.id), sent = await alone("ann", late.id)
+  T("once they're let back in it all goes on by itself", heard && sent, [heard, sent]) }
 
 // Taken back before the host ever heard it.
 await ann.off()
