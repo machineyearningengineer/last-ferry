@@ -160,6 +160,7 @@ fn put(shelf: &Shelf, key: &SecretKey, name: &str, all: bool, items: Vec<Item>, 
     shelf.set(&named(all, "list"), &now.list.to_string())?;
     shelf.set(&named(all, "said"), &said)?;
     shelf.set("number", &number.to_string())?;
+    crate::everywhere::nudge();
     Ok(true)
 }
 /// A long shelf is kept in parts, so somebody who has the last one only asks for what changed.

@@ -244,6 +244,8 @@ pub const ALL: &[Action] = &[
         needs: &[
             may("folder", Kind::Text, "Leave notes in this folder too, for devices that are never on together"),
             may("shelves", Kind::Yes, "List what's on their shelves here too. Each chapter comes when you open it"),
+            may("bring", Kind::Text, "Whose chapters come here whole, without opening them: phones, all or none"),
+            may("as", Kind::Text, "What this device is to the others: phone or computer"),
         ],
         does: Does::Changes,
         run: sync,
@@ -313,6 +315,7 @@ pub const ALL: &[Action] = &[
     },
     approve::APPROVE,
     room::copies::COPIES,
+    room::holders::WHERE,
     room::REMOVE,
     gone::REMOVED,
     gone::UNDO,

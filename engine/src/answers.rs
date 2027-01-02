@@ -259,7 +259,9 @@ pub(crate) fn share(a: &Asked) -> R<Answer> {
     let (mine, name, at, lock) = (shelf.again(a.home)?, key.public(), a.home.to_path_buf(), key.lock());
     let here = move || open.then(|| format!("http://{}:{port}/#{name}", address()));
     mine.set("door", &here().unwrap_or_default())?;
-    thread::spawn(move || devices::keep_up(&mine, &at, here));
+    mine.set("opened", &now().to_string())?; // so your other devices try again what broke off
+    let carry = crate::everywhere::carrier(&mine, &at);
+    thread::spawn(move || devices::keep_up(&mine, &at, here, carry));
     thread::spawn(move || share::run(shelf, home, key, private, door, pass));
     let data = json!({ "page": page, "link": link, "network": open, "works": data["works"], "pages": data["pages"] });
     Ok(crate::spare::warn(Answer { stay: true, ..Answer::new(data, text) }, lock))

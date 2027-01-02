@@ -211,7 +211,7 @@ impl Copier<'_> {
         let (root, pages) = (&self.shelf.root, &list.files);
         let (mut here, mut seen) = (Have::none(pages.len()), HashSet::new());
         for (n, p) in pages.iter().enumerate() {
-            if note.held(root) {
+            if note.stopped(root) {
                 return Ok(false);
             }
             if !seen.insert(p.print) || coming::waiting(root, &p.print) {
@@ -231,7 +231,7 @@ impl Copier<'_> {
                 let (all, told, home) = (&all, &told, self.home);
                 s.spawn(move || {
                     while matches!(told().well, Ok(true)) {
-                        if note.held(root) {
+                        if note.stopped(root) {
                             told().well = Ok(false);
                             break;
                         }
@@ -259,6 +259,7 @@ impl Copier<'_> {
                             let now = Instant::now();
                             let mut to =
                                 Watched { part: &mut part, all, page: n, who, began: now, looked: now, sent: 0 };
+                            line.idle = note.idle(root);
                             let sent = page::one(&mut line, p, &mut to);
                             let (pace, some) = (to.pace(), to.sent > 0);
                             let Err(e) = sent else {
@@ -270,6 +271,11 @@ impl Copier<'_> {
                                 Some(Stop::Slow) => (Went::Part(pace), None),
                                 Some(Stop::Missing) => (Went::Missing, why),
                                 Some(Stop::Full) => (Went::Full, why),
+                                Some(Stop::Later) => {
+                                    // They'd say the same for the next chapter.
+                                    all.state().dark |= who == 0;
+                                    (Went::Away, Some(e.to_string()))
+                                }
                                 Some(Stop::Held | Stop::Disk(_)) => return Err(e),
                                 None if e.is::<Lie>() => return Err(e),
                                 None if matches!(e.downcast_ref(), Some(Fault::Changed | Fault::TooBig)) => {

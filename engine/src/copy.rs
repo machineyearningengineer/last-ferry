@@ -26,14 +26,18 @@ use ferry_core::{
     verdict::fits,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
+    thread,
+    time::Duration,
 };
 
 /// Bytes of disk left alone, unless somebody says otherwise.
 pub(crate) const KEEP: u64 = 2_000_000_000;
+/// Long enough for whoever waits for a turn to take it.
+const MOMENT: Duration = Duration::from_millis(20);
 /// How every half-finished file's name begins.
 pub(crate) const PART: &str = ".ferry-";
 
@@ -127,27 +131,37 @@ impl Copier<'_> {
     /// Fetches everything that's coming and isn't paused, in the order it was asked for. If somebody can't be reached,
     /// whatever comes from others still arrives.
     pub(crate) fn carry_on(&self, done: &mut Done) -> R<()> {
-        self.carry_selected(done, None)
+        self.carry_selected(done, &|_| true, false)
     }
-    pub(crate) fn carry_selected(&self, done: &mut Done, only: Option<Print>) -> R<()> {
+    /// The same for some of it. What you open meanwhile is next. With `yields`, whoever asked for something gets a turn after
+    /// each chapter.
+    pub(crate) fn carry_selected(&self, done: &mut Done, only: &dyn Fn(&Note) -> bool, yields: bool) -> R<()> {
         let root = &self.shelf.root;
         // Whoever comes second waits, then does whatever is left. A disk that can't do this is still safe, only slower.
         let turn = turn(self.home, root)?;
         let _ = turn.lock();
         sweep(root);
-        let mut dark: HashMap<PublicKey, String> = HashMap::new();
+        // Who can't be reached, and whether that was for something nobody opened. Something you open is always tried.
+        let mut dark: HashMap<(PublicKey, bool), String> = HashMap::new();
         // Keep the first unresolved error, even if a false list was dropped or a chapter was paused.
         let mut failures = HashMap::new();
         let mut order = 0;
         loop {
             let before = done.copied;
-            let mut lines = vec![];
-            for note in coming::all(self.shelf)? {
-                if only.is_some_and(|id| id != note.release) || note.held(root) {
-                    continue;
-                }
+            let (mut lines, mut tried) = (vec![], HashSet::new());
+            let mut all = coming::all(self.shelf)?.into_iter().map(|note| note.release);
+            loop {
+                let mut next = |release| {
+                    let note = Note::open(root, release).filter(|n| only(n) && !n.stopped(root))?;
+                    tried.insert(release).then_some(note)
+                };
+                let Some(note) = coming::opened(root).into_iter().find_map(&mut next).or_else(|| all.find_map(next))
+                else {
+                    break;
+                };
+                let itself = note.came_by_itself(root);
                 let from = link(&note.from).map_or(note.by, |place| place.by);
-                if let Some(why) = dark.get(&from) {
+                if let Some(why) = dark.get(&(from, itself)).or_else(|| dark.get(&(from, false)).filter(|_| itself)) {
                     note.stuck(root, Some(why));
                     continue;
                 }
@@ -155,17 +169,22 @@ impl Copier<'_> {
                 let copied = done.copied;
                 if let Err(e) = self.chapter(&note, done, &mut lines) {
                     if e.is::<Lie>() {
+                        self.shelf.had(&note.release)?;
                         coming::drop(self.shelf, &note)?;
                     } else {
                         note.stuck(root, Some(&e.to_string()));
                         if e.is::<Dark>() {
-                            dark.insert(from, e.to_string());
+                            dark.insert((from, itself), e.to_string());
                         }
                     }
                     failures.entry(note.release).or_insert((order, e));
                     order += 1;
                 } else if done.copied > copied {
                     failures.remove(&note.release);
+                }
+                if yields && turn.unlock().is_ok() {
+                    thread::sleep(MOMENT);
+                    let _ = turn.lock();
                 }
             }
             if done.copied == before {

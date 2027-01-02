@@ -40,3 +40,5 @@ swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Meter.swift tests/
 "$work/meter"
 swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Ours.swift modules/ferry/apple/Sail.swift tests/CheckSail.swift -o "$work/sail"
 "$work/sail"
+swiftc -swift-version 6 -parse-as-library modules/ferry/apple/Round.swift tests/CheckRound.swift -o "$work/round"
+"$work/round"

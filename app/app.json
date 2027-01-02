@@ -9,9 +9,13 @@
     "name": "Ferry",
     "version": "0.1.0"
   },
-  "grants": ["clipboard.write"],
+  "grants": ["clipboard.write", "background.sync"],
   "packages": [
-    "local/ferry"
+    "local/ferry",
+    "@exact/background"
+  ],
+  "background_tasks": [
+    { "id": "round", "kind": "refresh", "handler": "catchUp" }
   ],
   "host": {
     "ios": {

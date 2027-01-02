@@ -20,6 +20,8 @@ import UniformTypeIdentifiers
   }
   static let leaving = UIApplication.willTerminateNotification
   var called: String { UIDevice.current.name }
+  /// What's on its way goes on for a moment after you leave.
+  func leaving(_ ask: @escaping @Sendable (String, String) async -> String) { Leaving.start(ask) }
   /// A phone has no window to tidy.
   func clear() {}
   func bare(_ yes: Bool) {}

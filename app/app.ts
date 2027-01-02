@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, steer, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, round, save, steer, uncarry, unveil } from "local/ferry";
 
 // What each key from A to Z types here.
 export async function typedHere(): Promise<string> {
@@ -611,7 +611,7 @@ export async function stay(series: string, maker: string): Promise<boolean> {
 }
 type Moving = {
   id: string; title: string; series: string | null; cover: string | null; here: number; chapters: number; missing: number; read: number; release: string | null;
-  label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null;
+  label: string | null; have: number; pages: number; after: number; paused: boolean; stuck: string | null; wifi?: boolean;
   // Only from a server.
   group?: string; whole?: boolean; now?: string | null; part?: number | null; left?: string[];
   place?: string | null; from?: string; comics?: number; over?: boolean; refused?: { title: string; why: string }[];
@@ -648,7 +648,7 @@ function asOne(key: string, of: Moving[]): Series {
   const server = Boolean(c.from);
   const have = server ? going.reduce((n, c) => n + c.have, 0) : c.have;
   const pages = !server ? c.pages : whole ? whole.comics ?? 0 : going.reduce((n, c) => n + Math.max(1, c.comics ?? 0), 0);
-  const why = server ? of.map((c) => c.stuck ?? "").find((w) => w) ?? "" : "";
+  const why = server ? of.map((c) => c.stuck ?? "").find((w) => w) ?? "" : c.wifi ? "Waiting for Wi-Fi. Resume it to use this network" : "";
   return {
     // It takes its place on the shelf once some of it is there.
     id: (server ? of.map((c) => c.place).find((p) => p) : c.id) ?? key,
@@ -760,11 +760,28 @@ export async function staying(reading: boolean): Promise<boolean> {
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; unreadable: number; folder: boolean };
-export async function devices(_visit: number): Promise<{ all: Device[]; news: number }> {
+export async function devices(_visit: number): Promise<{ all: Device[]; news: number; bring: string; rest: string; short: string }> {
   const notes = await carried();
-  const { devices: all, news } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
+  const { devices: all, news, bring, rest, short } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
   // A folder is known by where it is, and shown by its name.
-  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news };
+  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news, bring, rest, short };
+}
+// Which of them has a chapter. `known` is what they said before, and nobody is asked.
+type Holder = { id: string; name: string; has: string; ago: number; asked: boolean };
+export async function whoHas(release: string, known: boolean, _visit: number): Promise<{ here: boolean; all: Holder[] }> {
+  if (release.startsWith("online.")) return { here: false, all: [] };
+  const { here, devices: all } = await act("where", { id: release, known });
+  type Said = { id: string; name: string; has: boolean | null; ago: number | null; asked: boolean };
+  return { here, all: all.slice(0, 20).map((d: Said) => ({ id: d.id, name: d.name, has: d.has === null ? "unsaid" : d.has ? "yes" : "no", ago: Math.floor((d.ago ?? 0) / 60), asked: d.asked })) };
+}
+// Whose comics are saved here whole: "phones", "all" or "none".
+export async function bringHere(bring: string): Promise<boolean> {
+  await act("sync", { bring });
+  return true;
+}
+// The system runs this now and then while the app is closed.
+export async function catchUp(): Promise<boolean> {
+  return round();
 }
 // A folder that iCloud or anything else carries, for devices that are never on together. Says what it's called.
 export async function carry(): Promise<string> {

@@ -239,7 +239,8 @@ type Gone = { id: string, removed: number, title: string }
 // Another device of yours. A phone has no link, because it does the calling.
 // Or a folder that something else carries between them.
 type Device = { id: string, name: string, link: string?, heard: number?, why: string?, on: number?, unreadable: number, folder: bool }
-type Devices = { all: Device[20], news: number }
+// `rest` is how much would come if you turned that on, and `short` is why it can’t all come.
+type Devices = { all: Device[20], news: number, bring: string, rest: string, short: string }
 // `others` are who this device would leave by joining. Then it hasn't, and `with` is nobody.
 type Joined = { with: string?, heard: number, others: string[20] }
 

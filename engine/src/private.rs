@@ -5,7 +5,7 @@ use crate::{
     actions::{self, Asked},
     coming::{self, Note},
     copy::{Copier, Done, KEEP},
-    disk, keeping,
+    disk, everywhere, keeping,
     looks::Looks,
     out::{self, Out},
     owner::{self, Pass},
@@ -65,7 +65,7 @@ impl Private {
         self.room.looks.ask(move || {
             let found = look(&root, &room.home, &open)?;
             room.carry_on();
-            if let Err(e) = out::again(&room.out, &root, &room.home) {
+            if let Err(e) = out::again(&room.out, &root, &room.home, room.carrier()) {
                 eprintln!("ferry: {e}");
             }
             Ok(found)
@@ -88,6 +88,11 @@ impl Private {
     pub fn room(&self) -> Room {
         self.room.clone()
     }
+}
+
+/// Whether what's fetched costs something, or should be little. An app hears it from its system each time it changes.
+pub fn metered(yes: bool) {
+    everywhere::meter(yes);
 }
 
 /// Reads whatever changed in the folder, and signs it. Says whether anything did.
@@ -166,7 +171,7 @@ impl Room {
         // A command line says to leave `ferry share` running. An app opens the door itself, and draws the link.
         let shows = matches!(name, "invite" | "pair" | "community-invite");
         if shows || name == "password" {
-            out::open(&self.out, &self.folder.canonicalize()?, &self.home)?;
+            out::open(&self.out, &self.folder.canonicalize()?, &self.home, self.carrier())?;
         }
         let _turn = AFTER.contains(&name).then(|| self.looks.turn());
         // Until it's known what's here, everything on your other devices would look like it's missing.
@@ -179,8 +184,11 @@ impl Room {
             self.carry_on();
         }
         let mut data = said.data;
-        if name == "pair" {
-            self.shelf()?.set("welcome", "1")?;
+        // What's on this one can be fetched from now on, and that needs a door. Being without a network only puts it off.
+        if name == "join"
+            && let Err(e) = out::again(&self.out, &self.folder.canonicalize()?, &self.home, self.carrier())
+        {
+            eprintln!("ferry: {e}");
         }
         if shows {
             data["code"] = json!(out::drawn(data["link"].as_str().unwrap_or_default())?);
@@ -194,6 +202,15 @@ impl Room {
     #[cfg(test)]
     pub(crate) fn copying(&self) -> bool {
         self.worker.now.lock().unwrap_or_else(PoisonError::into_inner).0
+    }
+    /// The same, for whoever swaps with your other devices. It doesn't keep the door open by itself.
+    fn carrier(&self) -> out::Carry {
+        let (Room { folder, home, worker, looks, .. }, out) = (self.clone(), Arc::downgrade(&self.out));
+        Box::new(move || {
+            let Some(out) = out.upgrade() else { return };
+            let (folder, home, worker, looks) = (folder.clone(), home.clone(), worker.clone(), looks.clone());
+            Room { folder, home, worker, looks, out }.carry_on();
+        })
     }
     /// One worker copies whatever isn't paused, and keeps trying until it's all here.
     fn carry_on(&self) {

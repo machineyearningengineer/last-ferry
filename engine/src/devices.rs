@@ -5,7 +5,7 @@ use crate::{
     alone,
     answers::{many, now},
     copy::{Copier, Done, KEEP, link},
-    disk, gone,
+    disk, everywhere, gone,
     invite::SCHEME,
     known,
     ours::{self, Closed, Device, Folder, Ours},
@@ -19,7 +19,7 @@ use ferry_core::{
     http::{Caller, Request, Thing},
 };
 use serde_json::json;
-use std::{fmt::Write, net::TcpStream, path::Path, thread, time::Duration};
+use std::{fmt::Write, net::TcpStream, path::Path, time::Duration};
 
 pub(crate) const DAY: u64 = 24 * 60 * 60;
 /// What a device says if it knows when it shares its folder with another one, with the day it last said so.
@@ -31,19 +31,22 @@ pub(crate) const MINUTES: u64 = 10;
 const OFTEN: Duration = Duration::from_secs(60);
 
 /// Keeps swapping, for as long as this ferry is up. `door` says where it is now, if others can reach it.
-pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<String>) {
+pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<String>, carry: impl Fn()) {
+    let mut seen = 0;
     loop {
         if let Err(e) = once(shelf, home, door()) {
             eprintln!("ferry: {e}");
         }
-        thread::sleep(OFTEN);
+        carry();
+        everywhere::rest(&mut seen, OFTEN);
     }
 }
 pub(crate) fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
     gone::settle(shelf)?;
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
-    round(shelf, home, &ours, None).map(drop)
+    let copier = Copier { shelf, home, keep: KEEP, say: &|_| {} };
+    round(shelf, home, &ours, Some(&copier), false).map(drop)
 }
 /// What only one of your own devices may ask, or one that's being paired. Nothing, if it's not that. `note` is the last one we
 /// closed for this guest, because they ask about it first and for it next.
@@ -63,7 +66,10 @@ pub(crate) fn answer(
         Some(Thing::Newest(key)) => {
             let Some(ours) = ours::ours(home)?.filter(|ours| ours.name() == key) else { return Ok(None) };
             if let Some(size) = asked.gives {
-                shelf.hear(&ours.open(body(size)?)?)?;
+                let news = shelf.hear(&ours.open(body(size)?)?)?;
+                if news > 0 {
+                    everywhere::nudge();
+                }
                 settle(shelf, home)?;
                 return Ok(Some(vec![]));
             }
@@ -98,6 +104,7 @@ fn here(shelf: &Shelf, home: &Path) -> R<String> {
     if let Some(door) = shelf.own("door")?.filter(|door| !door.is_empty()) {
         shelf.say(me.as_bytes(), "ferry", &door)?;
     }
+    everywhere::here(shelf, &me)?;
     Ok(me)
 }
 /// Somewhere our notes can be, and how it went there.
@@ -116,14 +123,15 @@ struct Met {
     unreadable: usize,
 }
 /// Swaps with everybody who's there: the devices that said where they are, and a folder if you chose one. Somebody who
-/// isn't there will hear it later, or from somebody else.
-fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R<Vec<Met>> {
+/// isn't there will hear it later, or from somebody else. Everything they have is listed if `all`, and otherwise only what
+/// comes here whole.
+fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>, all_of: bool) -> R<Vec<Met>> {
     let (me, mut all) = (here(shelf, home)?, vec![]);
     let shares = shelf.own("door")?.is_some_and(|door| !door.is_empty());
     let mine = if shares { Some(disk::key(home)?.public()) } else { None };
     let twin = |theirs: &String| mine.is_some() && link(theirs).ok().map(|place| place.by) == mine;
     for (key, name) in shelf.devices()?.into_iter().filter(|(key, _)| *key != me) {
-        let link = shelf.said_of(key.as_bytes(), "ferry")?;
+        let mut link = shelf.said_of(key.as_bytes(), "ferry")?;
         let on = shelf.said_of(key.as_bytes(), "on")?.and_then(|day| day.parse().ok());
         let on = on.map(|day: u64| (now() / DAY).saturating_sub(day));
         // Two copies of one ferry sign with the same key, so whoever follows it would see them overtake each other.
@@ -132,13 +140,17 @@ fn round(shelf: &Shelf, home: &Path, ours: &Ours, shelves: Option<&Copier>) -> R
             all.push(Met { id: key, name, link, heard, on, listed: 0, unreadable: 0 });
             continue;
         }
-        let mut heard = link.as_ref().map(|link| ours.swap(shelf, &mut Device::at(link, ours)?));
+        let mut heard = None;
+        if let Some(said) = link.take() {
+            let (at, how) = everywhere::reach(shelf, ours, &key, &said)?;
+            (link, heard) = (how.is_some().then_some(at), how);
+        }
         if let (Some(link), Some(Ok(_))) = (link.as_ref().and_then(|text| self::link(text).ok()), &heard) {
             known::not_a_guest(home, link.by)?;
         }
         let mut done = Done::default();
         if let (Some(copier), Some(link), Some(Ok(_))) = (shelves, &link, &heard)
-            && let Err(e) = copier.follow(link, None, &mut done)
+            && let Err(e) = copier.pull_mine(&key, link, all_of, &mut done)
         {
             heard = Some(Err(e));
         }
@@ -294,6 +306,7 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
 }
 pub(crate) fn sync(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
+    everywhere::choose(&shelf, a)?;
     if let Some(folder) = a.text("folder") {
         let at = if folder.is_empty() { String::new() } else { std::fs::canonicalize(folder)?.display().to_string() };
         ours::secret(a.home, false)?;
@@ -301,7 +314,7 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
     }
     let copier = Copier { shelf: &shelf, home: a.home, keep: KEEP, say: a.say };
     let shelves = a.yes("shelves").then_some(&copier);
-    let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours, shelves))?;
+    let met = ours::ours(a.home)?.map_or(Ok(vec![]), |ours| round(&shelf, a.home, &ours, shelves, true))?;
     let (mut text, mut all, mut well) = (String::new(), vec![], true);
     let mut news = 0;
     for Met { id, name, link, heard, on, listed, unreadable } in met {
@@ -323,8 +336,15 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
             json!({ "id": id, "name": name, "link": link, "heard": heard, "on": on, "listed": listed, "unreadable": unreadable, "why": why }),
         );
     }
+    let (rest, short) = everywhere::offers(&shelf, &whoami::device(a.home)?, KEEP)?;
     if all.is_empty() {
         text = "Only this device is yours so far. Run `ferry pair FOLDER` to add another".into();
     }
-    Ok(Answer { well, ..Answer::new(json!({ "devices": all, "news": news }), text.trim_end().into()) })
+    Ok(Answer {
+        well,
+        ..Answer::new(
+            json!({ "devices": all, "news": news, "bring": everywhere::brought(&shelf)?, "rest": rest, "short": short }),
+            text.trim_end().into(),
+        )
+    })
 }

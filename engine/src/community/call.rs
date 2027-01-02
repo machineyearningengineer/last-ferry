@@ -71,7 +71,9 @@ impl Call {
         match hear::small(&mut *self.s, words, most)? {
             (Heard::Here(..), said) => Ok(Some(said)),
             (Heard::Missing, _) => Ok(None),
-            (Heard::Full, _) => Err("The Ferry that keeps this community is busy. Try again in a moment".into()),
+            (Heard::Full | Heard::Later, _) => {
+                Err("The Ferry that keeps this community is busy. Try again in a moment".into())
+            }
         }
     }
     pub(super) fn get(&mut self, thing: Thing, most: u64) -> R<Option<Vec<u8>>> {

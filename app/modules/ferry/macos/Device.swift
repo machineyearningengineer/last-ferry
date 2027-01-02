@@ -25,6 +25,8 @@ import UniformTypeIdentifiers
   static let leaving = NSApplication.willTerminateNotification
   var called: String { Host.current().localizedName ?? "Mac" }
   private var open = false
+  /// A Mac app goes on while you're in another one.
+  func leaving(_ ask: @escaping @Sendable (String, String) async -> String) {}
   /// The window's name isn't written across the top. It's still in the Window menu.
   func clear() {
     for window in NSApp.windows where window.styleMask.contains(.titled) && window.sheetParent == nil {

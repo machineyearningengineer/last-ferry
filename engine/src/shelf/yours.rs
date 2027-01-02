@@ -113,6 +113,7 @@ impl Shelf {
         let sql = "update work set same = ?1, retitle = (select nullif(value, '') from yours.fact
             where about = ?1 and what = 'retitle' and spot = 0) where id = ?2";
         self.db.run(sql, params![same.as_bytes(), work])?;
+        self.was_here(work)?;
         self.remember(same.as_bytes())?;
         self.db.run(&liked::RECHECK, params![same.as_bytes(), work])?;
         self.put_back(work, same)

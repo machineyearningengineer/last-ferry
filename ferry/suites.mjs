@@ -5,14 +5,14 @@ import { existsSync, readdirSync } from "node:fs"
 
 const here = new URL(".", import.meta.url).pathname, FERRY = process.env.FERRY ?? new URL("../target/release/ferry", import.meta.url).pathname
 // Each makes its own folders and lets the system pick its ports, so these can share the computer. The slowest go first.
-const together = ["portable.test.mjs", "forget-history.test.mjs", "catalogue.test.mjs", "survival.test.mjs", "consent.test.mjs", "moderation.test.mjs", "discussion.test.mjs", "communities.test.mjs", "fair.test.mjs", "script.test.mjs", "mcp-scope.test.mjs", "fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "kavita.test.mjs", "mihon.test.mjs", "progress.test.mjs", "rss.test.mjs", "away.test.mjs"]
+const together = ["portable.test.mjs", "forget-history.test.mjs", "catalogue.test.mjs", "survival.test.mjs", "consent.test.mjs", "moderation.test.mjs", "discussion.test.mjs", "communities.test.mjs", "fair.test.mjs", "script.test.mjs", "mcp-scope.test.mjs", "fresh.test.mjs", "private.test.mjs", "mend.test.mjs", "line.test.mjs", "guests.test.mjs", "parts.test.mjs", "gone.test.mjs", "fix.test.mjs", "devices.test.mjs", "room.test.mjs", "home.test.mjs", "shelves.test.mjs", "pack.test.mjs", "listed.test.mjs", "changed.test.mjs", "kinds.test.mjs", "servers.test.mjs", "kavita.test.mjs", "mihon.test.mjs", "progress.test.mjs", "rss.test.mjs", "away.test.mjs", "stays.test.mjs"]
 together.push("shelf-read.test.mjs", "feedback.test.mjs", "keep.test.mjs", "window-privacy.test.mjs", "apps.test.mjs")
 // These can't. `update` opens thousands of connections, which could take a port another suite is about to use again.
 // `arrive` times its copies, and `test` holds 600 connections open and gives the ferry about a second to cut them.
 // The interruption test observes short commit windows between scan and signing batches.
 // Recovery starts many short-lived readers around interrupted installs.
 // The large first sync creates two full history snapshots. Keep it away from timed tests.
-const alone = ["recovery.test.mjs", "bigpush.test.mjs", "interrupt.test.mjs", "update.test.mjs", "test.mjs", "arrive.test.mjs"]
+const alone = ["recovery.test.mjs", "bigpush.test.mjs", "interrupt.test.mjs", "update.test.mjs", "test.mjs", "arrive.test.mjs", "everywhere.test.mjs", "asked.test.mjs"]
 const LIMIT = 300000, at = process.argv.indexOf("--at-once"), most = at < 0 ? 4 : Number(process.argv[at + 1])
 
 const files = readdirSync(here).filter(f => /(^|\.)test\.mjs$/.test(f) && f !== "page.test.mjs"), listed = [...together, ...alone]

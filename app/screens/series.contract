@@ -2,6 +2,7 @@ use Picker, PickCover from "./covers.contract"
 use YesNo, asks_of from "./linked.contract"
 use Lookup, Search from "./lookup.contract"
 use Correct from "./correct.contract"
+use Holders from "./everywhere.contract"
 use About, Chapter, Edition, Labelled, kept, many, mended, ready, saved, where, who, Step from "./shapes.contract"
 use Rating, Tags from "./tags.contract"
 use Names, Pick from "../look/choice.contract"
@@ -435,6 +436,8 @@ component Editions:
             // Only once the fixed one is here too, or there'd be nothing left to read.
             if e.newer != none && all.some(o => o.release == e.newer && o.away == ""):
               Plain(says="Remove the old one", press=all_of_them(e.release ?? ""), id=`remove-${e.release ?? ""}`)
+        if roomy:
+          Holders()
         if !makers.isEmpty():
           column(gap=8):
             Names(says="Always open", all=[Pick(id="", says="Whoever I read last", icon="")].concat(makers.map(m => Pick(id=m, says=m, icon=""))), is=maker, pick=stay, id="stay")

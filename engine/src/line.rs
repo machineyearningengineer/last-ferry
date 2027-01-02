@@ -6,12 +6,11 @@ use crate::{
 };
 use ferry_core::{
     Fault, Print, PublicKey, format,
-    http::{self, Heard, Thing},
+    http::{self, Caller, Heard, Thing},
     list::List,
 };
 use std::{
     collections::VecDeque,
-    fmt,
     io::{self, BufRead, BufReader, Read, Write},
     net::{TcpStream, ToSocketAddrs},
     thread,
@@ -19,6 +18,8 @@ use std::{
 };
 
 mod batch;
+mod stop;
+pub(crate) use stop::Stop;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How often to think again while nothing comes. They may be busy sending to somebody else.
@@ -56,36 +57,6 @@ impl Fill for Vec<u8> {
         Ok(())
     }
 }
-
-/// Why something stopped before it was all here. What did come is kept.
-#[derive(Debug)]
-pub(crate) enum Stop {
-    /// Somebody paused it, so nobody is asked for more.
-    Held,
-    /// Somebody else would be much quicker.
-    Slow,
-    /// They answered, and don't have it.
-    Missing,
-    /// They answered, and have too many guests just now.
-    Full,
-    /// The connection went quiet, even though another line to them may still be working.
-    Quiet,
-    /// We couldn't save it.
-    Disk(String),
-}
-impl fmt::Display for Stop {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Stop::Held => "it's paused",
-            Stop::Slow => "somebody else is quicker",
-            Stop::Missing => "it doesn't have that",
-            Stop::Full => "it may be busy, or it isn't a ferry",
-            Stop::Quiet => "it stopped answering",
-            Stop::Disk(why) => why,
-        })
-    }
-}
-impl std::error::Error for Stop {}
 
 /// The read timed out. Only a batch gets another try, in case the peer expects one question at a time.
 pub(crate) fn quiet(e: &io::Error) -> bool {
@@ -134,6 +105,8 @@ pub(crate) struct Line {
     asked: VecDeque<Print>,
     /// After a silent batch, ask one at a time for the rest of this copy or listing.
     serial: bool,
+    /// Nobody is waiting for what's asked now, so one of your devices may say "later".
+    pub(crate) idle: bool,
     /// Whether they picked up last time, even if they said no.
     picked_up: bool,
     pub(crate) dial_failed: bool,
@@ -146,6 +119,7 @@ impl Line {
             on: None,
             asked: VecDeque::new(),
             serial: false,
+            idle: false,
             picked_up: true,
             dial_failed: false,
             compact_push: false,
@@ -249,7 +223,13 @@ impl Line {
         if long {
             s.get_mut().give(PIECE);
         }
-        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
+        // Only your own devices are told, because nobody else would do anything with it.
+        let mine = self.to.way.as_ref().is_some_and(|way| way.caller == Caller::Mine);
+        let mut words = http::ask(thing, &self.to.host, from);
+        if self.idle && mine {
+            words.insert_str(words.len() - 2, "ferry-idle: 1\r\n");
+        }
+        s.get_mut().write_all(words.as_bytes())?;
         self.hear(s, from, most, to, long)
     }
     fn hear(&mut self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
@@ -276,6 +256,7 @@ impl Line {
         let (start, size) = match http::answer(&head, from, most)? {
             Heard::Here(start, size) => (start, size),
             Heard::Full => return Err(Stop::Full.into()),
+            Heard::Later => return Err(Stop::Later.into()),
             Heard::Missing => return Err(Stop::Missing.into()),
         };
         self.compact_push = self.to.way.is_some() && !self.to.plain && http::compact_push(&head);
