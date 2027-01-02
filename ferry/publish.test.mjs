@@ -3,6 +3,7 @@
 import { fileURLToPath } from "node:url"
 import { command, png, reporter } from "./fixtures.mjs"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { zip } from "../prototype/onefile.mjs"
@@ -111,6 +112,32 @@ const boat = await publish("new", "Night Boat", "--to", out)
 T("with her key back, a new computer carries on in the same folder", back.code === 0 && boat.code === 0 && boat.is.chapters === 5 && (await ferry("new", "profile")).is.about === "Now about trains", back.said + boat.said)
 upload(out); const kept = await ferry("ben", "copy", link, "--opened")
 T("and readers follow it", kept.code === 0 && [...(await ferry("ben", "publisher", "--key", who.key)).is.more].some(s => s.title === "Night Boat") || (await series("ben", "Night Boat")) !== undefined, kept.said)
+
+// Two computers publish to one folder at the same moment
+await add("ann", "Low Tide", 4); await add("new", "Night Boat", 2)
+const ask = async (who, title) => { const { id } = await series(who, title), seen = (await ferry(who, "publish", id, "--to", out)).is; return () => ferry(who, "publish", id, "--to", out, "--check", seen.check) }
+const both2 = await Promise.all([await ask("ann", "Low Tide"), await ask("new", "Night Boat")].map(go => go()))
+const now = (await ferry("ann", "publish", low, "--to", out)).is, boats = (await ferry("new", "publish", (await series("new", "Night Boat")).id, "--to", out)).is
+T("two that publish at once both get in, and neither loses the other’s", both2.every(r => r.code === 0) && [now, boats].every(s => s.chapters.every(c => c.state === "published")), both2.map(r => r.said).join("\n"))
+
+// Pulled out partway, with a chapter on that's left out the next time
+mkdirSync(`${tmp}/sly`); mkdirSync(`${tmp}/sly-out`); await add("sly", "Low Tide", 1); await add("sly", "Low Tide", "Hidden"); await ferry("sly", "profile", "--name", "Sly")
+const sly = (await series("sly", "Low Tide")).id, to = ["--to", `${tmp}/sly-out`], kills = { before: 0, after: 0 }
+const leaks = () => readdirSync(`${tmp}/sly-out`, { recursive: true }).filter(f => statSync(`${tmp}/sly-out/${f}`).isFile()).some(f => readFileSync(`${tmp}/sly-out/${f}`, "latin1").includes("Hidden"))
+let leaked = 0, whole = 0
+// The first runs to its end, to know how long it takes. The rest are spread over that.
+for (let n = 0; n < 17; n++) {
+  rmSync(`${tmp}/sly-out`, { recursive: true }); mkdirSync(`${tmp}/sly-out`); rmSync(`${tmp}/sly-data/published.json`, { force: true })
+  const seen = (await ferry("sly", "publish", sly, ...to, "--leave", "")).is
+  const one = spawn(FERRY, ["publish", sly, ...to, "--leave", "", "--check", seen.check, `${tmp}/sly`, "--json", "--data", `${tmp}/sly-data`], { stdio: "ignore" })
+  const over = new Promise(ok => one.on("exit", ok)), from = Date.now()
+  if (n) { await new Promise(ok => setTimeout(ok, whole * n / 14)); one.kill("SIGKILL") }
+  await over; whole ||= Date.now() - from
+  const row = (await ferry("sly", "publish", sly, ...to)).is.chapters.find(c => c.title.includes("Hidden"))
+  if (row.state === "published") { kills.after++; continue }
+  kills.before++; await publish("sly", "Low Tide", ...to, "--leave", row.line); leaked += leaks()
+}
+T("killed at any moment, a chapter that’s then left out isn’t in the folder", leaked === 0 && kills.before > 0 && kills.after > 0, JSON.stringify({ leaked, ...kills }))
 
 // A broken or lying host
 writeFileSync(`${site}/by/${readdirSync(`${site}/by`).find(f => f.includes(who.key)) ?? who.key}`, "not it")

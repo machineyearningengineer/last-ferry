@@ -1,15 +1,26 @@
 #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
 use super::{
-    State, agreed,
+    State,
+    choice::agreed,
     profile::{called, line, looks, short, shown},
     review,
 };
-use crate::{action::Asked, disk, entry::tests::Home, shelf::Shelf, sign};
-use ferry_core::{Print, archive::Writer};
+use crate::{
+    action::Asked,
+    disk,
+    entry::tests::{Home, page},
+    shelf::Shelf,
+    sign,
+};
+use ferry_core::{Print, archive::Writer, http::Thing};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
 mod folder;
+mod routes;
+pub(super) mod stop;
+mod together;
+mod words;
 
 struct Desk(Home);
 impl Desk {
@@ -58,6 +69,11 @@ impl Desk {
         file.extend(zip.finish().unwrap());
         fs::write(at, file).unwrap();
     }
+    /// What tells everybody what's newest in this folder. It goes there last.
+    fn notice(&self) -> PathBuf {
+        let key = disk::key(&self.0.0.join("home")).unwrap().public();
+        self.out().join(Thing::Newest(key).path().trim_start_matches('/'))
+    }
     /// The names in `f`.
     fn files(&self) -> Vec<String> {
         let all = fs::read_dir(self.out().join("f")).unwrap();
@@ -86,7 +102,8 @@ fn what_somebody_says_about_themselves_is_one_plain_line() {
     ]
     .map(String::from);
     assert_eq!(shown(Some("x\0y"), &links), ("x y".into(), vec!["https://example.org/ann".into()]));
-    assert_eq!(shown(None, &vec![links[0].clone(); 50]).1.len(), 5);
+    let many: Vec<String> = (0..50).map(|n| format!("https://example.org/{n}")).collect();
+    assert_eq!(shown(None, &many).1.len(), 5);
     assert_eq!(short("abcdefghijklmnop"), "abcd efgh ijkl");
 }
 
@@ -164,11 +181,6 @@ fn what_you_leave_out_stays_out() {
     assert!(desk.publish_as("Low Tide", json!({ "leave": "nonsense" })).unwrap_err().contains("`leave` takes"));
 }
 
-/// A page with something of its own in it.
-fn page(n: u8) -> Vec<u8> {
-    [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat()
-}
-
 #[test]
 fn a_chapter_left_out_stays_out_after_a_try_that_failed() {
     let desk = Desk::new("publish-failed").named();
@@ -180,7 +192,6 @@ fn a_chapter_left_out_stays_out_after_a_try_that_failed() {
     let releases = |seen: &Value| -> Vec<Value> {
         seen["chapters"].as_array().unwrap().iter().map(|c| c["release"].clone()).collect()
     };
-    let told = json!({ "leave": leave, "lang": "pt" });
     let missing = json!({ "leave": leave, "lang": "pt", "to": desk.out().join("missing") });
     assert!(desk.publish_as("Low Tide", missing).unwrap_err().contains("There’s no folder"));
     // The folder is checked first, so nothing was signed.
@@ -192,7 +203,8 @@ fn a_chapter_left_out_stays_out_after_a_try_that_failed() {
     sign::refresh(&shelf, &desk.0.0.join("home")).unwrap();
     drop(shelf);
     assert_ne!(releases(&desk.look("Low Tide")), releases(&seen));
-    assert_eq!(desk.publish_as("Low Tide", told).unwrap()["chapters"], 1);
+    // Nobody says it again.
+    assert_eq!(desk.publish("Low Tide").unwrap()["chapters"], 1);
     assert!(desk.at(&page(1)).exists() && !desk.at(&page(2)).exists());
 }
 
@@ -207,13 +219,13 @@ fn a_chapter_that_arrives_after_you_looked_waits() {
     let asked = Asked { folder: &comics, home: &home, told: told.as_object().unwrap(), say: &|_| {} };
     let (shelf, by) = (desk.shelf(), disk::key(&home).unwrap().public());
     let state = State::read(&home).unwrap();
-    let saw = review(&asked, &shelf, &state, by).unwrap().rows;
+    let saw = review(&asked, &shelf, &state, by, None).unwrap().rows;
     desk.0.put("Low Tide/3.cbz", 3);
     desk.0.series();
     sign::refresh(&shelf, &home).unwrap();
-    let now = review(&asked, &shelf, &state, by).unwrap().rows;
+    let now = review(&asked, &shelf, &state, by, None).unwrap().rows;
     assert_eq!((saw.len(), now.len()), (2, 3));
-    let titles: Vec<_> = agreed(&saw, now).into_iter().map(|(out, _)| out.item.title.unwrap()).collect();
+    let titles: Vec<_> = agreed(&saw, now).unwrap().into_iter().map(|out| out.item.title.unwrap()).collect();
     assert_eq!(titles, ["1"]);
 }
 
@@ -226,7 +238,7 @@ fn details_from_a_camera_are_said_first_and_only_when_there_are_some() {
     desk.pages("Low Tide/2.cbz", &[camera(2), camera(3), page(4)]);
     let told = json!({ "series": desk.0.series()["Low Tide"], "to": desk.out() });
     let answer = desk.0.answer("publish", told).unwrap();
-    let says = "2 pages hold details a camera or an app added, which can include where they were taken.";
+    let says = "2 pages hold details a camera or an app added, which can include a name or where they were taken.";
     assert_eq!(answer.data["details"], says);
     assert!(answer.text.contains(says), "{}", answer.text);
     // It's only about what would go out.

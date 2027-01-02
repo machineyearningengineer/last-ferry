@@ -12,6 +12,11 @@ impl Drop for Home {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
+/// A page with something of its own in it, whole to its end.
+pub(crate) fn page(n: u8) -> Vec<u8> {
+    let start = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0\x08\0\0\0\0\0\0\0\0\0\0\0\x63IDAT";
+    [&start[..], &[n; 103], b"\0\0\0\0IEND\0\0\0\0"].concat()
+}
 impl Home {
     pub(crate) fn new(name: &str) -> Home {
         let at = std::env::temp_dir().join(format!("ferry-entry-{name}-{}", std::process::id()));
@@ -38,7 +43,7 @@ impl Home {
     pub(crate) fn put_with(&self, name: &str, n: u8, said: Option<&str>) {
         let at = self.0.join("comics").join(name);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        let page = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat();
+        let page = page(n);
         let mut zip = Writer::default();
         let mut file = zip.add("1.png", &page).unwrap();
         file.extend(&page);

@@ -8,15 +8,13 @@ use crate::{
     answers::{hex, many},
     chapter::tongue,
     disk, reading,
-    shelf::{Series, Shelf, Work},
+    shelf::{Series, Shelf},
     sign, web,
 };
-use ferry_core::{
-    Print, PublicKey,
-    format::{Item, Release},
-    list,
-    verdict::line,
-};
+use choice::{Left, Out};
+use ferry_core::{Print, PublicKey, format::Release};
+use folder::Folder;
+use mine::{Row, chapters, people, title};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -26,11 +24,15 @@ use std::{
 };
 
 mod camera;
+mod choice;
 mod folder;
+mod mine;
 pub(crate) mod profile;
 #[cfg(test)]
 mod tests;
 mod told;
+mod words;
+mod write;
 
 pub(crate) const PUBLISH: Action = Action {
     name: "publish",
@@ -44,13 +46,16 @@ pub(crate) const PUBLISH: Action = Action {
         may(
             "leave",
             Kind::Text,
-            "Chapters to leave out: their `same`, with a space between them. The ones you left out last time, unless you say otherwise",
+            "Chapters to leave out: their `line` or `same`, with a space between them. The ones you left out last time, unless you say otherwise",
         ),
         may("check", Kind::Text, "What this said when you looked. It publishes exactly that"),
     ],
     does: Does::Keys,
     run: publish,
 };
+
+/// A folder on a network can't always be locked.
+const ALONE: &str = "Ferry can’t lock that folder. Only publish to it from one device at a time.";
 
 /// What's been published from this device. It's kept beside the key, because the folder may be on a host by now.
 #[derive(Default, Serialize, Deserialize)]
@@ -67,28 +72,9 @@ struct State {
     to: String,
     /// What each series here was called there, by its folder.
     titles: BTreeMap<String, String>,
-    /// What you left out, by its pages. Signing a chapter again gives it a new release, and its pages stay the same.
-    left: BTreeSet<Print>,
+    /// What you left out, in every comic.
+    left: Vec<Left>,
     all: Vec<Out>,
-}
-/// One chapter that's been published.
-#[derive(Clone, Serialize, Deserialize)]
-struct Out {
-    item: Item,
-    line: Print,
-    number: u64,
-    /// What its pages are, together.
-    same: Print,
-}
-impl Out {
-    fn new(item: Item, release: &Release) -> Out {
-        let ((_, line), (number, _)) = line(release, item.release);
-        Out { item, line, number, same: crate::shelf::same(release.files.iter().map(|f| f.print)) }
-    }
-    /// Whether they're one chapter, or the same pages signed again with a newer key.
-    fn is(&self, other: &Out) -> bool {
-        self.line == other.line || self.same == other.same
-    }
 }
 impl State {
     fn read(home: &Path) -> R<State> {
@@ -102,6 +88,7 @@ impl State {
         }
     }
     fn keep(&self, home: &Path) -> R<()> {
+        write::step()?;
         disk::secret(&home.join("published.json"), &serde_json::to_vec(self)?)
     }
     fn link(&self, by: PublicKey) -> Option<String> {
@@ -109,72 +96,23 @@ impl State {
     }
 }
 
-/// A chapter in the review.
-struct Row {
-    work: Work,
-    /// Nothing if it can be published.
-    why: Option<String>,
-    out: Option<(Out, Release)>,
-    state: &'static str,
-}
 /// Everything that would be public.
 struct Review {
     series: Series,
     title: String,
     rows: Vec<Row>,
+    /// What's published already and goes along, because this folder doesn't have it.
+    also: Vec<Out>,
     data: Value,
 }
-
-/// Why a chapter isn't yours to publish.
-fn refused(shelf: &Shelf, series: &Series, work: &Work, by: PublicKey) -> R<Option<String>> {
-    let me = by.to_string();
-    let called = |key: &str| -> R<String> {
-        Ok(profile::heard(shelf, key)?.map_or("somebody else".into(), |name| format!("“{name}”")))
-    };
-    if !work.here() {
-        return Ok(Some("Its pages aren’t on this device".into()));
-    }
-    let pages = match work.same() {
-        Some(same) => same,
-        None => return Ok(Some("Ferry couldn’t sign it. Check its file".into())),
-    };
-    if let Some(server) = shelf.pages_from(series, &pages)? {
-        let name = server.split_once(' ').map_or("a server", |(_, name)| name);
-        return Ok(Some(format!("It came from {name}, an online server. You can only publish your own comics")));
-    }
-    let (signer, was) = work.signers();
-    Ok(match signer {
-        None => Some("Ferry couldn’t sign it. Check its file".into()),
-        Some(signer) if signer != me => {
-            Some(format!("It was published by {}. Only they can publish it", called(signer)?))
-        }
-        _ if !was.is_empty() && was != me => {
-            Some(format!("It was changed from a chapter by {}, so it isn’t yours to publish", called(was)?))
-        }
-        _ => match shelf.mostly_by(work, &me)? {
-            Some(other) => Some(format!("It has the same pages as a chapter by {}", called(&other)?)),
-            None => None,
-        },
-    })
-}
-
-fn people(text: &str) -> Vec<String> {
-    let all = text.split(',').filter_map(|one| profile::line(one, 100));
-    all.take(20).collect()
+/// What a series is remembered by.
+fn key(shelf: &Shelf, series: &Series) -> String {
+    format!("{} {}", shelf.folder(), hex(&series.place))
 }
 
 /// Looks at a series as it would be published. Nothing is written, apart from signing what's new on your own shelf.
-fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
+fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey, to: Option<&Folder>) -> R<Review> {
     let series = reading::series(a, shelf)?;
-    let key = format!("{} {}", shelf.folder(), hex(&series.place));
-    let named = match a.text("title") {
-        Some(title) => Some(profile::line(title, 200).ok_or("Give it a title")?),
-        None => state.titles.get(&key).cloned(),
-    };
-    let title = named.unwrap_or_else(|| series.display().to_string());
-    if state.titles.iter().any(|(other, called)| *other != key && *called == title) {
-        return Err(format!("You’ve published another comic called “{title}”. Give this one another title").into());
-    }
     let lang = match a.text("lang").map(str::trim).filter(|lang| !lang.is_empty()) {
         Some(lang) => {
             Some(tongue(lang).ok_or("Ferry doesn’t know that language. Use its short code, such as en or ja")?)
@@ -182,44 +120,31 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
         None => None,
     };
     let given = a.text("people").map(people);
-    let leave = match a.text("leave") {
-        Some(all) => all.split_whitespace().map(Print::read).collect::<Option<BTreeSet<_>>>(),
-        None => Some(state.left.clone()),
-    };
-    let leave = leave.ok_or("`leave` takes the `same` of each chapter, from what this says when you look")?;
-
-    let mut rows = vec![];
-    for work in shelf.all_in(&series)? {
-        let mut why = refused(shelf, &series, &work, by)?;
-        let raw = work.release.filter(|_| why.is_none()).map(|print| shelf.release(&print)).transpose()?.flatten();
-        let mut out = None;
-        if let (Some(raw), Some(print)) = (raw, work.release) {
-            let release: Release = list::open(&raw, by)?;
-            let item = Item {
-                from: by,
-                release: print,
-                title: Some(work.title.clone()),
-                series: Some(title.clone()),
-                label: None,
-                date: None,
-                docks: None,
-            };
-            out = Some((Out::new(item, &release), release));
-        } else if why.is_none() {
-            why = Some("Ferry couldn’t sign it. Check its file".into());
-        }
-        let state = match &out {
-            None => "refused",
-            Some((new, _)) => match state.all.iter().find(|old| old.is(new)) {
-                Some(old) if old.item.release == new.item.release => "published",
-                Some(old) if old.line == new.line && old.number > new.number => "published",
-                Some(_) => "changed",
-                None if leave.contains(&new.same) => "left",
-                None => "new",
-            },
-        };
-        rows.push(Row { work, why, out, state });
+    let leave = a.text("leave").map(|all| all.split_whitespace().map(Print::read).collect::<Option<BTreeSet<_>>>());
+    if leave == Some(None) {
+        return Err("`leave` takes the `line` or `same` of each chapter, from what this says when you look".into());
     }
+    let leave = leave.flatten();
+
+    let mut rows = chapters(shelf, &series, by, lang.as_ref(), given.as_ref())?;
+    let (title, first) = title(a, shelf, state, &series, &rows)?;
+    let listed = to.map_or(&state.all, |to| &to.listed);
+    // Two files with the same pages are one chapter.
+    let out = rows.iter().filter_map(|row| Some((&row.place, &row.out.as_ref()?.0)));
+    let off: BTreeSet<Print> = out
+        .filter(|(place, new)| choice::off(leave.as_ref(), &state.left, place, new))
+        .map(|(_, new)| new.same)
+        .collect();
+    for row in &mut rows {
+        if let Some((new, _)) = &mut row.out {
+            new.item.series = Some(title.clone());
+            row.state = choice::state(new, listed, off.contains(&new.same));
+        }
+    }
+    let (also, stay) = match to {
+        Some(to) => choice::carried(shelf, (&state.all, &state.titles), &to.listed, &rows, by)?,
+        None => (vec![], vec![]),
+    };
     let abouts: Vec<_> = rows.iter().filter_map(|row| row.out.as_ref()?.1.about.as_ref()).collect();
     let said = |of: fn(&ferry_core::format::About) -> Vec<String>| {
         let mut all: Vec<String> = vec![];
@@ -234,8 +159,8 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
     let langs = lang.map_or_else(|| was.0.clone(), |lang| vec![lang]);
     let people = given.unwrap_or_else(|| was.1.clone());
     // You can publish new words about it with no new chapter.
-    let reworded = was != (langs.clone(), people.clone()) || state.titles.get(&key).is_some_and(|was| *was != title);
-    let blurb = said(|a| a.blurb.iter().cloned().collect()).into_iter().next().unwrap_or_default();
+    let reworded = was != (langs.clone(), people.clone())
+        || state.titles.get(&key(shelf, &series)).is_some_and(|was| *was != title);
     let chapters: Vec<_> = rows
         .iter()
         .map(|row| {
@@ -243,12 +168,19 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
                 "title": row.work.title, "pages": row.work.pages, "state": row.state,
                 "release": row.work.release.map(|p| p.to_string()), "why": row.why,
                 "same": row.out.as_ref().map(|(new, _)| new.same.to_string()),
+                "line": row.out.as_ref().map(|(new, _)| new.line.to_string()),
+                "out": row.out.as_ref().is_some_and(|(new, _)| listed.iter().any(|old| old.is(new))),
+                "says": row.says, "note": row.out.as_ref().and_then(|(_, release)| release.note.clone()),
             })
         })
         .collect();
     let chosen = rows.iter().filter(|row| matches!(row.state, "new" | "changed")).filter_map(|row| row.out.as_ref());
     let ready = chosen.clone().count();
-    let details = camera::Details::of(shelf, chosen.map(|(_, release)| release));
+    let mut going: Vec<Release> = vec![];
+    for out in also.iter().filter_map(|out| Some((out, to?))) {
+        going.extend(out.1.release(shelf, &out.0.item)?.map(|(_, release)| release));
+    }
+    let details = camera::Details::of(shelf, chosen.map(|(_, release)| release).chain(&going));
     let mut why = None;
     if rows.iter().all(|row| row.out.is_none()) {
         why = Some(rows.iter().find_map(|row| row.why.clone()).unwrap_or("There’s nothing in it".into()));
@@ -258,18 +190,12 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
     let data = json!({
         "name": profile::name(shelf)?, "key": by.to_string(), "short": profile::short(&by.to_string()),
         "about": state.about, "links": state.links,
-        "title": title, "lang": langs, "people": people, "blurb": blurb,
-        "tags": said(|a| a.tags.clone().unwrap_or_default()), "makers": said(|a| a.maker.iter().cloned().collect()),
-        "chapters": chapters, "ready": ready, "reworded": reworded, "first": !state.titles.contains_key(&key), "why": why,
+        "title": title, "lang": langs, "people": people,
+        "said": words::all(rows.iter().filter(|row| row.state != "left")), "also": words::named(&also), "stay": words::named(&stay),
+        "chapters": chapters, "ready": ready, "reworded": reworded, "first": first, "why": why,
         "details": details.says(), "link": state.link(by),
     });
-    Ok(Review { series, title, rows, data })
-}
-/// What you saw and said yes to, as it is once it's signed again. A chapter that arrived since then waits for the next look.
-fn agreed(saw: &[Row], now: Vec<Row>) -> Vec<(Out, Release)> {
-    let yes = saw.iter().filter(|row| row.state != "left").filter_map(|row| Some(row.out.as_ref()?.0.same));
-    let yes: BTreeSet<Print> = yes.collect();
-    now.into_iter().filter_map(|row| row.out).filter(|(new, _)| yes.contains(&new.same)).collect()
+    Ok(Review { series, title, rows, also, data })
 }
 /// The words that stand for everything in a review. If anything in it changed since, they're different.
 fn code(data: &Value) -> R<String> {
@@ -281,12 +207,23 @@ fn publish(a: &Asked) -> R<Answer> {
     let _turn = disk::turn(a.home, "published")?;
     sign::refresh(&shelf, a.home)?;
     let (by, mut state) = (key.public(), State::read(a.home)?);
-    let mut seen = review(a, &shelf, &state, by)?;
-    let (check, last) = (code(&seen.data)?, state.to.clone());
+    let (said, last) = (a.text("check"), state.to.clone());
     let to = a.text("to").unwrap_or(&last);
-    let Some(said) = a.text("check") else {
+    // Nobody else may write to the folder from before it's read, so what you see is what's there.
+    let dir = if to.is_empty() {
+        Err("Say which folder to publish to, with `--to`".into())
+    } else {
+        folder::find(a, &shelf, &state, Path::new(to), &key, said.is_some())
+    };
+    if let Ok(dir) = &dir {
+        dir.teach(&mut state);
+    }
+    let mut seen = review(a, &shelf, &state, by, dir.as_ref().ok())?;
+    let check = code(&seen.data)?;
+    let Some(said) = said else {
         seen.data["check"] = json!(check);
         seen.data["to"] = json!(Some(to).filter(|to| !to.is_empty()));
+        seen.data["unfit"] = json!(dir.err().filter(|_| !to.is_empty()).map(|e| e.to_string()));
         let text = told::told(&seen, &state);
         return Ok(Answer::new(seen.data, text));
     };
@@ -296,26 +233,26 @@ fn publish(a: &Asked) -> R<Answer> {
     if said != check {
         return Err("Something changed since you looked. Look again before you publish".into());
     }
+    // This comes before anything that can fail, so the next try still knows what you left out.
+    let mut kept = State::read(a.home)?;
+    choice::remember(&mut kept.left, &seen.rows);
+    kept.keep(a.home)?;
+    state.left = kept.left;
     let name = profile::name(&shelf)?.ok_or("Choose the name to publish under first: `ferry profile --name NAME`")?;
-    if to.is_empty() {
-        return Err("Say which folder to publish to, with `--to`".into());
-    }
-    // The folder comes first, so one that can't be used changes nothing.
-    let mut dir = folder::find(a, &shelf, Path::new(to), Path::new(&last), &key, &name)?;
+    let mut dir = dir?;
     // What you said goes into what's signed, so the chapters are signed again and looked at again.
     let lang = a.text("lang").and_then(tongue);
     shelf.say_of(&seen.series, lang, a.text("people").map(people))?;
     sign::refresh(&shelf, a.home)?;
-    let new = agreed(&seen.rows, review(a, &shelf, &state, by)?.rows);
-    for (row, same) in seen.rows.iter().filter_map(|row| Some((row, row.out.as_ref()?.0.same))) {
-        if row.state == "left" {
-            state.left.insert(same)
-        } else {
-            state.left.remove(&same)
-        };
-    }
+    let now = review(a, &shelf, &state, by, Some(&dir))?;
+    // Signing it again changed its line, so what you left out is remembered by the new one too.
+    choice::remember(&mut state.left, &now.rows);
+    let mut new = seen.also;
+    new.extend(choice::agreed(&seen.rows, now.rows)?);
     let (added, total) = dir.add(a, &shelf, &mut state, &key, &name, new)?;
-    state.titles.insert(format!("{} {}", shelf.folder(), hex(&seen.series.place)), seen.title.clone());
+    let called = self::key(&shelf, &seen.series);
+    state.titles.retain(|other, title| *other == called || *title != seen.title);
+    state.titles.insert(called, seen.title.clone());
     state.to = dir.at.display().to_string();
     state.keep(a.home)?;
     let link = state.link(by);
@@ -333,7 +270,10 @@ fn publish(a: &Asked) -> R<Answer> {
             state.to
         ),
     };
-    let data =
-        json!({ "to": state.to, "link": link, "added": added, "chapters": total, "title": seen.title, "at": state.at });
+    let alone = dir.shared.then_some(ALONE);
+    let text = alone.iter().fold(text, |text, alone| format!("{text}\n\n{alone}"));
+    let data = json!({
+        "to": state.to, "link": link, "added": added, "chapters": total, "title": seen.title, "at": state.at, "alone": alone,
+    });
     Ok(Answer::new(data, text))
 }

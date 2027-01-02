@@ -12,7 +12,7 @@ use std::{
 const PAGES: usize = 2000;
 const BYTES: u64 = 512 << 20;
 /// A page never changes, so each is read once while Ferry is open.
-static KNOWN: Mutex<Option<HashMap<Print, bool>>> = Mutex::new(None);
+static KNOWN: Mutex<Option<HashMap<Print, Option<bool>>>> = Mutex::new(None);
 const KEPT: usize = 200_000;
 
 /// How many pages have something like that in them, and whether every page was looked at.
@@ -36,8 +36,8 @@ impl Details {
             }
             let known =
                 KNOWN.lock().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(|k| k.get(&file.print).copied());
-            let has = known.or_else(|| page::local(shelf, &file.print).map(|raw| tells(&raw)));
-            if let (None, Some(has)) = (known, has) {
+            let read = known.or_else(|| page::local(shelf, &file.print).map(|raw| tells(&raw)));
+            if let (None, Some(has)) = (known, read) {
                 let mut kept = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
                 let kept = kept.get_or_insert_default();
                 if kept.len() >= KEPT {
@@ -45,6 +45,8 @@ impl Details {
                 }
                 kept.insert(file.print, has);
             }
+            // One that can't be read to its end may still say something, so it doesn't count as looked at.
+            let has = read.flatten();
             told.pages += u64::from(has == Some(true));
             told.all &= has.is_some();
         }
@@ -52,7 +54,7 @@ impl Details {
     }
     /// What to say before it's public. Nothing, if there's nothing to say.
     pub(super) fn says(self) -> Option<String> {
-        let what = "details a camera or an app added, which can include where they were taken";
+        let what = "details a camera or an app added, which can include a name or where they were taken";
         match (self.pages, self.all) {
             (0, true) => None,
             (0, false) => Some(format!("Ferry hasn’t looked at every page. Some may hold {what}.")),
@@ -66,8 +68,9 @@ impl Details {
     }
 }
 
-/// Whether there's EXIF, XMP or IPTC in a picture. It only goes from one part to the next, and never past the end.
-fn tells(b: &[u8]) -> bool {
+/// Whether there's EXIF, XMP, IPTC, a name or a comment in a picture. It only goes from one part to the next, and never past
+/// the end. Nothing, if it can't be read that far.
+fn tells(b: &[u8]) -> Option<bool> {
     match Picture::of(b) {
         Some(Picture::Jpeg) => jpeg(b),
         Some(Picture::Png) => png(b),
@@ -75,7 +78,6 @@ fn tells(b: &[u8]) -> bool {
         Some(Picture::Avif) => avif(b),
         None => None,
     }
-    .unwrap_or(false)
 }
 fn holds(b: &[u8], what: &[u8]) -> bool {
     b.windows(what.len()).any(|some| some == what)
@@ -87,7 +89,7 @@ fn number<const N: usize>(b: &[u8], at: usize) -> Option<[u8; N]> {
 fn jpeg(b: &[u8]) -> Option<bool> {
     let mut at = 2;
     loop {
-        let [0xff, mark] = number(b, at)? else { return Some(false) };
+        let [0xff, mark] = number(b, at)? else { return None };
         match mark {
             0xff => at += 1,
             0x01 | 0xd0..=0xd8 => at += 2,
@@ -96,7 +98,7 @@ fn jpeg(b: &[u8]) -> Option<bool> {
                 let size = usize::from(u16::from_be_bytes(number(b, at + 2)?));
                 let part = b.get(at + 4..(at + 2).checked_add(size)?)?;
                 let exif = mark == 0xe1 && (part.starts_with(b"Exif\0") || part.starts_with(b"http://ns.adobe.com/"));
-                if exif || mark == 0xed && holds(part, b"8BIM\x04\x04") {
+                if exif || mark == 0xfe && !part.is_empty() || mark == 0xed && holds(part, b"8BIM\x04\x04") {
                     return Some(true);
                 }
                 at += 2 + size;
@@ -112,9 +114,16 @@ fn png(b: &[u8]) -> Option<bool> {
         let end = (at + 8).checked_add(size)?;
         // One that's cut short still says what it was going to be.
         let part = b.get(at + 8..end.min(b.len()))?;
-        let text = part.starts_with(b"XML:com.adobe.xmp") || part.starts_with(b"Raw profile type ");
+        let word = part.split(|b| *b == 0).next().unwrap_or_default();
+        let text = word == b"XML:com.adobe.xmp"
+            || word.starts_with(b"Raw profile type ")
+            || [&b"author"[..], b"artist", b"copyright", b"comment", b"description"]
+                .contains(&&*word.to_ascii_lowercase());
         if &kind == b"eXIf" || matches!(&kind, b"iTXt" | b"tEXt" | b"zTXt") && text {
             return Some(true);
+        }
+        if &kind == b"IEND" {
+            return Some(false);
         }
         at = end.checked_add(4)?;
     }
@@ -122,6 +131,9 @@ fn png(b: &[u8]) -> Option<bool> {
 fn webp(b: &[u8]) -> Option<bool> {
     let mut at = 12;
     loop {
+        if at == b.len() {
+            return Some(false);
+        }
         let kind: [u8; 4] = number(b, at)?;
         if matches!(&kind, b"EXIF" | b"XMP ") {
             return Some(true);
@@ -160,8 +172,17 @@ mod tests {
     }
     fn in_png(kind: &[u8; 4], what: &[u8]) -> Vec<u8> {
         let size = u32::try_from(what.len()).unwrap().to_be_bytes();
-        [b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR", &[0; 17][..], b"\0\0\0\x04IDATeXIf\0\0\0\0", &size, kind, what, &[0; 4]]
-            .concat()
+        [
+            b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR",
+            &[0; 17][..],
+            b"\0\0\0\x04IDATeXIf\0\0\0\0",
+            &size,
+            kind,
+            what,
+            &[0; 4],
+            b"\0\0\0\0IEND\0\0\0\0",
+        ]
+        .concat()
     }
     fn in_webp(kind: &[u8; 4]) -> Vec<u8> {
         [b"RIFF\0\0\0\0WEBPVP8 \x03\0\0\0abc\0", &kind[..], b"\x02\0\0\0ab"].concat()
@@ -179,12 +200,16 @@ mod tests {
             in_png(b"eXIf", b"II*\0"),
             in_png(b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0<x/>"),
             in_png(b"zTXt", b"Raw profile type exif\0\0"),
+            in_png(b"tEXt", b"Author\0Jane Real Name"),
+            in_png(b"iTXt", b"Copyright\0\0\0\0\0Jane"),
+            in_png(b"tEXt", b"Comment\0at home"),
+            in_jpeg(0xfe, b"by Jane"),
             in_webp(b"EXIF"),
             in_webp(b"XMP "),
             in_avif(b"\0\0\0\0infeExif"),
             in_avif(b"\0\0\0\0infemime\0application/rdf+xml"),
         ] {
-            assert!(tells(&with), "{:?}", String::from_utf8_lossy(&with));
+            assert_eq!(tells(&with), Some(true), "{:?}", String::from_utf8_lossy(&with));
             // Cut anywhere, it's read to its end and no further.
             for end in 0..with.len() {
                 tells(&with[..end]);
@@ -196,9 +221,13 @@ mod tests {
             in_png(b"tEXt", b"Software\0Krita"),
             in_webp(b"ICCP"),
             in_avif(b"\0\0\0\0infeav01"),
-            b"Exif".to_vec(),
         ] {
-            assert!(!tells(&without), "{:?}", String::from_utf8_lossy(&without));
+            assert_eq!(tells(&without), Some(false), "{:?}", String::from_utf8_lossy(&without));
+        }
+        // One that can't be read to its end hasn't been looked at.
+        let (png, webp) = (in_png(b"tEXt", b"Software\0Krita"), in_webp(b"ICCP"));
+        for cut in [&b"Exif"[..], &png[..png.len() - 20], &webp[..webp.len() - 1], b"\xff\xd8\xff\xe0\0\x04JF\0\0"] {
+            assert_eq!(tells(cut), None, "{:?}", String::from_utf8_lossy(cut));
         }
     }
     #[test]
@@ -208,7 +237,7 @@ mod tests {
         assert!(
             says(1, true)
                 .unwrap()
-                .starts_with("1 page holds details a camera or an app added, which can include where it was")
+                .starts_with("1 page holds details a camera or an app added, which can include a name or where it was")
         );
         assert!(says(3, true).unwrap().starts_with("3 pages hold details"));
         assert!(says(3, false).unwrap().starts_with("At least 3 pages hold"));

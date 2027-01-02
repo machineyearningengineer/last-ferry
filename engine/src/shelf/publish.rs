@@ -31,6 +31,11 @@ impl Shelf {
         told.people = says.people.or(told.people);
         Ok(Some(told))
     }
+    /// Where a work's file is in this folder.
+    pub(crate) fn spot_of(&self, work: i64) -> R<String> {
+        let place: Option<Vec<u8>> = self.db.one("select place from work where id = ?", [work], |r| r.get(0))?;
+        Ok(hex(&place.unwrap_or_default()))
+    }
     /// Keeps what you said about a series, and takes back what was signed without it. Whoever calls this signs it again.
     pub(crate) fn say_of(&self, series: &Series, lang: Option<String>, people: Option<Vec<String>>) -> R<()> {
         let was = self.says_of(&series.place)?;

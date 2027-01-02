@@ -1,57 +1,56 @@
-//! The folder itself. Its pages go first and its newest notice last, so somebody who reads it halfway sees the one before.
-use super::{Out, State, profile::shown};
-use crate::{R, action::Asked, answers::now, catalogue::limited, copy::room, disk, page, parts, shelf::Shelf, theirs};
+//! The folder somebody chose: whether it can be used, what's listed there already, and that nobody else is writing to it.
+use super::{State, choice::Out, profile::shown, write};
+use crate::{R, action::Asked, catalogue::limited, shelf::Shelf, theirs};
 use ferry_core::{
     Print, SecretKey,
     format::{Item, Latest, Library, Release},
     http::Thing,
     list::{self, List},
     name::clean,
-    verdict::next_number,
 };
 use std::{
-    collections::{HashMap, HashSet},
-    fs,
-    io::Write,
-    os::unix::fs::OpenOptionsExt,
+    fs::{self, File},
     path::{Path, PathBuf},
 };
 
-/// What's always left free on the disk.
-const KEEP: u64 = 256 << 20;
-/// Our page for a browser says this, so Ferry never writes over a page of yours.
-const OURS: &str = "<!-- made by Ferry -->";
 /// GitHub Pages leaves out every name that begins with `_` unless this is there, and a print can begin with one.
-const NO_JEKYLL: &str = ".nojekyll";
-/// What's being put where, kept beside the key until it's done.
-const DOING: &str = "publishing.json";
+pub(super) const NO_JEKYLL: &str = ".nojekyll";
 
 /// What was listed there last, and who it said you are.
-type Before = (Latest, Library, Vec<Item>);
-
+pub(super) struct Before {
+    /// The notice, exactly as it is there.
+    pub(super) raw: Vec<u8>,
+    pub(super) latest: Latest,
+    pub(super) library: Library,
+    items: Vec<Item>,
+}
 pub(super) struct Folder {
     pub(super) at: PathBuf,
-    /// What's there already, if it's yours.
-    has: Option<Before>,
+    /// It isn't there yet.
+    pub(super) make: bool,
+    pub(super) has: Option<Before>,
+    /// What's listed there now.
+    pub(super) listed: Vec<Out>,
+    /// Nobody else writes to it until these are dropped.
+    held: Vec<File>,
+    /// It couldn't be held, so somebody else might.
+    pub(super) shared: bool,
 }
 
 /// Where a file goes, by the address a reader asks for.
-fn place(at: &Path, thing: Thing) -> PathBuf {
+pub(super) fn place(at: &Path, thing: Thing) -> PathBuf {
     at.join(thing.path().trim_start_matches('/'))
 }
-/// Whether a name is one [`put`] gives a file while it's being written.
-fn part(name: &str) -> bool {
-    let id = name.strip_prefix(".ferry-").and_then(|rest| rest.strip_suffix(".part"));
-    id.is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
-}
 /// Whether there's nothing in it but what a publish that was stopped would leave. Its notice goes last, so there isn't one.
-fn empty(at: &Path) -> R<bool> {
+fn empty(home: &Path, at: &Path) -> R<bool> {
+    let parts = write::stopped(home, at).1;
+    let part = |name: &str| parts.iter().any(|part| part == name);
     for e in fs::read_dir(at)? {
         let e = e?;
         let (name, kind) = (e.file_name(), e.file_type()?);
         let fine = match name.to_str().unwrap_or_default() {
             ".DS_Store" | NO_JEKYLL => true,
-            "index.html" => kind.is_file() && fs::read_to_string(e.path()).is_ok_and(|text| text.contains(OURS)),
+            "index.html" => kind.is_file() && fs::read_to_string(e.path()).is_ok_and(|text| write::ours(&text)),
             dir @ ("f" | "by") if kind.is_dir() => fs::read_dir(e.path())?.try_fold(true, |fine, e| -> R<bool> {
                 let (e, name) = e.map(|e| (e.file_type(), e.file_name()))?;
                 let name = name.to_str().unwrap_or_default();
@@ -72,8 +71,17 @@ fn before(at: &Path, key: &SecretKey) -> R<Option<Before>> {
     if !notice.try_exists()? {
         return Ok(None);
     }
+    // What's written there has to land there.
+    for dir in ["f", "by"] {
+        if fs::symlink_metadata(at.join(dir)).is_ok_and(|dir| dir.is_symlink()) {
+            return Err(
+                format!("“{dir}” in {} is a link to somewhere else. Choose another folder", at.display()).into()
+            );
+        }
+    }
     let odd = |_| format!("What was published in {} is damaged. Choose another folder", at.display());
-    let (lock, latest): (u8, Latest) = list::open_with(&limited(&notice, Latest::MOST)?, key.public()).map_err(odd)?;
+    let raw = limited(&notice, Latest::MOST)?;
+    let (lock, latest): (u8, Latest) = list::open_with(&raw, key.public()).map_err(odd)?;
     if lock > key.lock() {
         return Err("That folder was signed with a newer key of yours. Restore your newest spare code first".into());
     }
@@ -84,74 +92,98 @@ fn before(at: &Path, key: &SecretKey) -> R<Option<Before>> {
     let odd = |e| format!("What was published in {} can’t be read ({e}). Choose another folder", at.display());
     let library: Library = list::open(&get(latest.list, Library::MOST).map_err(odd)?, key.public())?;
     let (_, items) = theirs::whole(key.public(), latest.list, get).map_err(odd)?;
-    Ok(Some((latest, library, items)))
+    Ok(Some(Before { raw, latest, library, items }))
 }
-/// The folder to use: the one you chose if it's yours already or has nothing in it, and a new one inside it if not.
-/// `last` is the one from before. It's still the one if you choose what it's in, even if you have a new name now.
-pub(super) fn find(a: &Asked, shelf: &Shelf, to: &Path, last: &Path, key: &SecretKey, name: &str) -> R<Folder> {
+
+/// The folder to use: the one you chose if it's yours already or has nothing in it, and a new one inside it if not. Nothing is
+/// made or written here, so looking changes nothing. To publish, `hold` keeps everybody else out from before it's read.
+///
+/// The one from before is still the one if you choose what it's in, even if you have a new name now.
+pub(super) fn find(a: &Asked, shelf: &Shelf, state: &State, to: &Path, key: &SecretKey, hold: bool) -> R<Folder> {
     let mut to = to.canonicalize().map_err(|_| format!("There’s no folder at {}", to.display()))?;
+    let last = Path::new(&state.to);
     if last.parent() == Some(&to) && place(last, Thing::Newest(key.public())).exists() {
-        to = last.to_path_buf();
+        to = last.canonicalize()?;
     }
     let home = a.home.canonicalize()?;
-    if [&shelf.root, &home].iter().any(|private| to.starts_with(private)) {
+    let inside = |at: &Path| [&shelf.root, &home].iter().any(|private| at.starts_with(private));
+    if inside(&to) {
         return Err("Choose a folder outside your library. Everything in this one will be public".into());
     }
-    if let Some(has) = before(&to, key)? {
-        return Ok(Folder { at: to, has: Some(has) });
+    let mut it = Folder { at: to.clone(), make: false, has: None, listed: vec![], held: vec![], shared: false };
+    if it.open(a.home, key, hold)? {
+        return it.read(shelf, state);
     }
-    if empty(&to)? {
-        return Ok(Folder { at: to, has: None });
-    }
+    let name = clean(&super::profile::name(shelf)?.unwrap_or("Comics".into()));
     for n in 1..100 {
-        let at = to.join(if n == 1 { clean(name) } else { format!("{} {n}", clean(name)) });
-        if !at.try_exists()? {
-            fs::create_dir(&at)?;
-        } else if !at.is_dir() || shelf.root.starts_with(&at) || home.starts_with(&at) {
+        it.at = to.join(if n == 1 { name.clone() } else { format!("{name} {n}") });
+        if fs::symlink_metadata(&it.at).is_err() {
+            it.make = true;
+            return Ok(it);
+        }
+        // It can be a link, so where it goes is what counts.
+        let Ok(at) = it.at.canonicalize() else { continue };
+        if !at.is_dir() || inside(&at) || to.starts_with(&at) || shelf.root.starts_with(&at) || home.starts_with(&at) {
             continue;
         }
-        let has = before(&at, key)?;
-        if has.is_some() || empty(&at)? {
-            return Ok(Folder { at, has });
+        it.at = at;
+        if it.open(a.home, key, hold)? {
+            return it.read(shelf, state);
         }
     }
     Err("Choose an empty folder".into())
 }
-/// What we put in this folder the last time, if that was stopped.
-fn stopped(home: &Path, at: &Path) -> Vec<Print> {
-    let raw = fs::read(home.join(DOING)).unwrap_or_default();
-    let (to, all): (PathBuf, Vec<Print>) = serde_json::from_slice(&raw).unwrap_or_default();
-    if to == at { all } else { vec![] }
-}
-/// Anybody may read these, so a host can serve them. Nobody ever sees half of one.
-fn put(at: &Path, what: &[u8], sure: bool) -> R<()> {
-    let dir = at.parent().ok_or("That isn’t a place for a file")?;
-    let part = dir.join(format!(".ferry-{}.part", std::process::id()));
-    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o644).open(&part)?;
-    // Handing it to the disk is quick. Waiting until the disk has it isn't, so that's done once for all the pages.
-    let hand = |file: &fs::File| match rustix::fs::fsync(file).map_err(std::io::Error::from) {
-        Err(e) if !disk::unsupported(&e) => Err(e),
-        _ => Ok(()),
-    };
-    let done = file.write_all(what).and_then(|()| if sure { disk::sync(&file) } else { hand(&file) });
-    done.and_then(|()| fs::rename(&part, at)).inspect_err(|_| drop(fs::remove_file(&part)))?;
-    if sure { Ok(disk::sync(&fs::File::open(dir)?)?) } else { Ok(()) }
+/// The folder you published to last, to sign it again.
+pub(super) fn last(shelf: &Shelf, state: &State, key: &SecretKey) -> R<Folder> {
+    let at = PathBuf::from(&state.to);
+    let mut it = Folder { at, make: false, has: None, listed: vec![], held: vec![], shared: false };
+    it.hold();
+    it.has = before(&it.at, key)?;
+    if it.has.is_none() {
+        return Err("The folder you published to isn’t there any more".into());
+    }
+    it.read(shelf, state)
 }
 
 impl Folder {
-    /// A file that has to be there: it's there already, or it's still on your shelf.
-    fn file(&self, print: Print, bytes: u64, get: impl FnOnce() -> Option<Vec<u8>>) -> R<bool> {
-        let at = place(&self.at, Thing::File(print));
-        // It may have gone bad since, or been cut short, and then nobody could read it.
-        let plain = fs::symlink_metadata(&at).is_ok_and(|m| m.is_file() && m.len() == bytes);
-        if plain && limited(&at, bytes).is_ok_and(|raw| Print::of(&raw) == print) {
-            return Ok(true);
-        }
-        let Some(raw) = get().filter(|raw| Print::of(raw) == print) else { return Ok(false) };
-        put(&at, &raw, false)?;
-        Ok(true)
+    /// Waits until no other program is publishing here. The folder itself is what's locked, so there's no file to upload. Some
+    /// network folders can't be locked, and one that's synced is only locked on this computer.
+    pub(super) fn hold(&mut self) {
+        let held = File::open(&self.at).and_then(|dir| write::lock(&dir).map(|()| dir));
+        self.shared |= held.is_err();
+        self.held.extend(held);
     }
-    fn release(&self, shelf: &Shelf, item: &Item) -> R<Option<(Vec<u8>, Release)>> {
+    /// Whether this one can be used.
+    fn open(&mut self, home: &Path, key: &SecretKey, hold: bool) -> R<bool> {
+        if hold {
+            self.hold();
+        }
+        self.has = before(&self.at, key)?;
+        Ok(self.has.is_some() || empty(home, &self.at)?)
+    }
+    /// Reads what's listed. Most of it is known from when it was published.
+    fn read(mut self, shelf: &Shelf, state: &State) -> R<Folder> {
+        for item in self.has.as_ref().map(|has| has.items.clone()).unwrap_or_default() {
+            let known = state.all.iter().find(|out| out.item.release == item.release);
+            let out = match known {
+                Some(out) => Out { item, ..out.clone() },
+                None => {
+                    let (_, release) = self.release(shelf, &item)?.ok_or_else(|| self.lost(&item))?;
+                    Out::new(item, &release)
+                }
+            };
+            self.listed.push(out);
+        }
+        Ok(self)
+    }
+    /// With your key back on a new computer, the folder still knows what you said about yourself.
+    pub(super) fn teach(&self, state: &mut State) {
+        let fresh = state.shelf.is_none() && state.about.is_empty() && state.links.is_empty();
+        if let Some(Before { library, .. }) = self.has.as_ref().filter(|_| fresh) {
+            (state.about, state.links) = shown(library.about.as_deref(), library.links.as_deref().unwrap_or_default());
+        }
+    }
+    pub(super) fn release(&self, shelf: &Shelf, item: &Item) -> R<Option<(Vec<u8>, Release)>> {
         let there = limited(&place(&self.at, Thing::File(item.release)), Release::MOST);
         let right = |raw: &Vec<u8>| Print::of(raw) == item.release;
         let raw = match there.ok().filter(right) {
@@ -160,174 +192,8 @@ impl Folder {
         };
         Ok(raw.map(|raw| list::open(&raw, item.from).map(|release| (raw, release))).transpose()?)
     }
-    /// Adds these to what was published before, and signs the list again. Says how many are new, and how many there are.
-    pub(super) fn add(
-        &mut self,
-        a: &Asked,
-        shelf: &Shelf,
-        state: &mut State,
-        key: &SecretKey,
-        name: &str,
-        new: Vec<(Out, Release)>,
-    ) -> R<(usize, usize)> {
-        // The folder may have been used from another device, or after you got your key back. Whichever is later counts.
-        let later = self.has.take().filter(|(latest, ..)| latest.number >= state.number || latest.shelf != state.shelf);
-        if let Some((latest, library, items)) = later {
-            // With your key back on a new computer, the folder still knows what you said about yourself.
-            if state.shelf.is_none() && state.about.is_empty() && state.links.is_empty() {
-                (state.about, state.links) =
-                    shown(library.about.as_deref(), library.links.as_deref().unwrap_or_default());
-            }
-            let mut all = vec![];
-            for item in items {
-                let (_, release) = self.release(shelf, &item)?.ok_or_else(|| self.lost(&item))?;
-                all.push(Out::new(item, &release));
-            }
-            (state.shelf, state.number, state.all) = (latest.shelf, state.number.max(latest.number), all);
-        }
-        let id = match state.shelf {
-            Some(id) => id,
-            None => {
-                let mut bytes = [0; 32];
-                getrandom::fill(&mut bytes).map_err(|_| "Could not name this shelf")?;
-                Print::from_bytes(bytes)
-            }
-        };
-        let had: Vec<Print> = state.all.iter().map(|out| out.item.release).collect();
-        for (out, _) in new {
-            join(&mut state.all, out);
-        }
-        // Everything that will be listed has to be there, and be right, before the list says so.
-        let mut releases = HashMap::new();
-        let (mut need, mut missing) = (0u64, vec![]);
-        for out in &state.all {
-            let (raw, release) = self.release(shelf, &out.item)?.ok_or_else(|| self.lost(&out.item))?;
-            need = need.saturating_add(raw.len() as u64);
-            for file in &release.files {
-                let at = place(&self.at, Thing::File(file.print));
-                let here = fs::symlink_metadata(at).is_ok_and(|m| m.len() == file.bytes);
-                need = need.saturating_add(if here { 0 } else { file.bytes });
-            }
-            releases.insert(out.item.release, (raw, release));
-        }
-        room(&self.at, need, KEEP)?;
-        for dir in ["f", "by"] {
-            fs::create_dir_all(self.at.join(dir))?;
-        }
-        let pages = releases.iter().flat_map(|(id, (_, release))| release.files.iter().map(|f| f.print).chain([*id]));
-        self.begin(a.home, &pages.collect())?;
-        for out in &state.all {
-            let Some((raw, release)) = releases.get(&out.item.release) else { continue };
-            if !had.contains(&out.item.release) {
-                (a.say)(&format!("  {}", clean(&release.title)));
-            }
-            for file in &release.files {
-                if !self.file(file.print, file.bytes, || page::local(shelf, &file.print))? {
-                    missing.push(clean(&release.title));
-                    break;
-                }
-            }
-            self.file(out.item.release, raw.len() as u64, || Some(raw.clone()))?;
-        }
-        if let Some(first) = missing.first() {
-            return Err(format!("Some pages of {first} aren’t on this device or in that folder. Choose the folder you published to before").into());
-        }
-        let items: Vec<Item> = state.all.iter().map(|out| out.item.clone()).collect();
-        // Everything is on the disk before anything says it's there.
-        disk::sync(&fs::File::open(self.at.join("f"))?)?;
-        self.sign(state, id, key, name, items)?;
-        let _ = fs::remove_file(a.home.join(DOING));
-        let added = state.all.iter().filter(|out| !had.contains(&out.item.release)).count();
-        Ok((added, state.all.len()))
-    }
-    /// Clears what a publish that was stopped left here and this one doesn't want, such as a chapter you've now left out.
-    /// Then it writes down what it's about to put here. Only what was written down like that is ever deleted.
-    fn begin(&self, home: &Path, want: &HashSet<Print>) -> R<()> {
-        for dir in [&self.at, &self.at.join("f"), &self.at.join("by")] {
-            for e in fs::read_dir(dir)?.flatten() {
-                if e.file_name().to_str().is_some_and(part) && e.file_type()?.is_file() {
-                    fs::remove_file(e.path())?;
-                }
-            }
-        }
-        let mut ours = stopped(home, &self.at);
-        for print in ours.extract_if(.., |print| !want.contains(print)) {
-            let at = place(&self.at, Thing::File(print));
-            if fs::read(&at).is_ok_and(|raw| Print::of(&raw) == print) {
-                fs::remove_file(at)?;
-            }
-        }
-        let fresh = |print: &&Print| fs::symlink_metadata(place(&self.at, Thing::File(**print))).is_err();
-        ours.extend(want.iter().filter(fresh));
-        disk::secret(&home.join(DOING), &serde_json::to_vec(&(&self.at, ours))?)
-    }
-    fn lost(&self, item: &Item) -> String {
+    pub(super) fn lost(&self, item: &Item) -> String {
         let title = clean(item.title.as_deref().unwrap_or("a chapter"));
         format!("{title} isn’t on this device or in that folder any more. Choose the folder you published to before")
     }
-    /// Signs what's listed there again, with your name and profile as they are now.
-    fn sign(&self, state: &mut State, id: Print, key: &SecretKey, name: &str, items: Vec<Item>) -> R<()> {
-        let (by, number) = (key.public(), next_number(state.number, now()));
-        let (items, parts) = if items.len() <= parts::SHORT {
-            (items, None)
-        } else {
-            let mut all = vec![];
-            for raw in parts::cut(&items)? {
-                all.push(Print::of(&raw));
-                put(&place(&self.at, Thing::File(Print::of(&raw))), &raw, true)?;
-            }
-            (vec![], Some(all))
-        };
-        // There are always links, even if there are none of them. That's how a reader knows this one has a profile.
-        let about = Some(state.about.clone()).filter(|about| !about.is_empty());
-        let links = Some(state.links.clone());
-        let raw = list::seal(&Library { by, name: name.into(), number, items, parts, about, links }, key)?;
-        let now = Latest { shelf: Some(id), by, number, list: Print::of(&raw) };
-        put(&place(&self.at, Thing::File(now.list)), &raw, true)?;
-        self.page(name)?;
-        put(&place(&self.at, Thing::Newest(by)), &list::seal(&now, key)?, true)?;
-        (state.shelf, state.number) = (Some(id), number);
-        Ok(())
-    }
-    /// For somebody who opens the link in a browser.
-    fn page(&self, name: &str) -> R<()> {
-        let (at, all) = (self.at.join("index.html"), self.at.join(NO_JEKYLL));
-        if !all.try_exists()? {
-            put(&all, b"", false)?;
-        }
-        let ours = |text: String| text.contains(OURS);
-        if at.try_exists()? && !fs::read_to_string(&at).is_ok_and(ours) {
-            return Ok(());
-        }
-        let safe: String =
-            name.chars().map(|c| if "<>&\"'".contains(c) { format!("&#{};", c as u32) } else { c.into() }).collect();
-        let page = format!(
-            "<!doctype html>\n{OURS}\n<html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\n<title>{safe}</title>\n<style>body{{font:18px/1.5 system-ui;max-width:32rem;margin:15vh auto;padding:0 24px;color-scheme:light dark}}</style>\n<h1>{safe}</h1>\n<p>These are comics for Ferry. To read them, copy the whole link you were sent, with everything after the #, and add it in Ferry.\n"
-        );
-        put(&at, page.as_bytes(), false)
-    }
-}
-/// Puts a chapter where the one it replaces was, or after the last of its series.
-fn join(all: &mut Vec<Out>, out: Out) {
-    if all.iter().any(|old| old.line == out.line && old.number > out.number) {
-        return;
-    }
-    let spot = all.iter().position(|old| old.is(&out));
-    // All of a series goes by the title it has now.
-    let was = spot.and_then(|n| all.get(n)).and_then(|old| old.item.series.clone());
-    if was.is_some() && was != out.item.series {
-        for old in all.iter_mut().filter(|old| old.item.series == was) {
-            old.item.series.clone_from(&out.item.series);
-        }
-    }
-    all.retain(|old| !old.is(&out));
-    let after = || all.iter().rposition(|old| old.item.series == out.item.series).map(|n| n + 1);
-    let spot = spot.or_else(after).unwrap_or(all.len()).min(all.len());
-    all.insert(spot, out);
-}
-/// Signs the folder again after your name or profile changed.
-pub(super) fn again(a: &Asked, shelf: &Shelf, state: &mut State, key: &SecretKey, name: &str) -> R<()> {
-    let at = PathBuf::from(&state.to);
-    let has = before(&at, key)?.ok_or("The folder you published to isn’t there any more")?;
-    Folder { at, has: Some(has) }.add(a, shelf, state, key, name, vec![]).map(drop)
 }

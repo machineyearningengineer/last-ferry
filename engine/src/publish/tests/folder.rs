@@ -1,8 +1,8 @@
 //! What's in the folder a comic is published to, before and after.
-use super::{Desk, page};
+use super::{Desk, page, stop};
 use ferry_core::Print;
 use serde_json::json;
-use std::{fs, path::PathBuf};
+use std::{collections::BTreeMap, fs, os::unix::fs::symlink, path::PathBuf};
 
 #[test]
 fn a_folder_with_something_else_in_it_is_left_alone() {
@@ -38,18 +38,17 @@ fn a_publish_that_stopped_is_carried_on_in_the_same_folder() {
     let desk = Desk::new("publish-stopped").named();
     desk.pages("Low Tide/1.cbz", &[page(1), page(2)]);
     desk.pages("Low Tide/2.cbz", &[page(3)]);
-    // As it is if Ferry is closed just before the notice, which goes last.
-    desk.publish("Low Tide").unwrap();
-    for notice in fs::read_dir(desk.out().join("by")).unwrap() {
-        fs::remove_file(notice.unwrap().path()).unwrap();
-    }
-    fs::remove_file(desk.0.0.join("home/published.json")).unwrap();
-    let wrote: Vec<Print> = [page(1), page(2), page(3)].iter().map(|page| Print::of(page)).collect();
-    let doing = serde_json::to_vec(&(desk.out().canonicalize().unwrap(), &wrote)).unwrap();
-    fs::write(desk.0.0.join("home/publishing.json"), doing).unwrap();
-    for dir in ["", "f", "by"] {
-        fs::write(desk.out().join(dir).join(".ferry-123.part"), "half").unwrap();
-    }
+    // Closed just before the notice, which goes last. Its name there says it was still being written.
+    let wrote = |n: usize| stop::after(n, || desk.publish("Low Tide")).is_ok();
+    let parts = || {
+        ["", "f", "by"]
+            .iter()
+            .flat_map(|dir| fs::read_dir(desk.out().join(dir)).into_iter().flatten())
+            .filter(|e| e.as_ref().unwrap().file_name().to_str().unwrap().ends_with(".part"))
+    };
+    let by = || fs::read_dir(desk.out().join("by")).is_ok_and(|mut all| all.next().is_some());
+    assert!((0..).any(|n| by() || wrote(n)) && !desk.notice().exists());
+    assert_eq!(parts().count(), 1);
     // Somebody else's page with the right kind of name was never written down, so it stays.
     let (mine, changed) = (desk.at(b"mine"), desk.at(&page(2)));
     fs::write(&mine, "mine").unwrap();
@@ -60,7 +59,7 @@ fn a_publish_that_stopped_is_carried_on_in_the_same_folder() {
     assert_eq!((&done["to"], &done["chapters"]), (&json!(desk.out().canonicalize().unwrap()), &json!(1)));
     assert!(!desk.at(&page(1)).exists() && desk.at(&page(3)).exists());
     assert_eq!((fs::read(&mine).unwrap(), fs::read(&changed).unwrap()), (b"mine".to_vec(), b"changed since".to_vec()));
-    assert!(["", "f", "by"].iter().all(|dir| !desk.out().join(dir).join(".ferry-123.part").exists()));
+    assert_eq!(parts().count(), 0);
     assert!(!desk.0.0.join("home/publishing.json").exists());
 }
 
@@ -74,7 +73,8 @@ fn whats_written_down_is_what_wasnt_there_before() {
     fs::create_dir(desk.at(&page(2))).unwrap();
     desk.publish("Low Tide").unwrap_err();
     let raw = fs::read(desk.0.0.join("home/publishing.json")).unwrap();
-    let (_, ours): (PathBuf, Vec<Print>) = serde_json::from_slice(&raw).unwrap();
+    let all: BTreeMap<PathBuf, (Vec<Print>, Vec<String>)> = serde_json::from_slice(&raw).unwrap();
+    let (ours, _) = &all[&desk.out().canonicalize().unwrap()];
     assert!(!ours.contains(&Print::of(&page(1))), "a page that's been public already is never cleared");
     assert!(!ours.is_empty());
 }
@@ -103,4 +103,53 @@ fn a_long_chapter_and_a_full_shelf_are_fine() {
     // Looking at a short one never reads all the pages of the others.
     assert_eq!(desk.publish("Paper Fox").unwrap()["chapters"], 2);
     assert!(pages.iter().all(|page| desk.at(page).exists()));
+}
+
+#[test]
+fn a_link_to_somewhere_else_is_never_followed() {
+    let desk = Desk::new("publish-links").named();
+    desk.0.put("Low Tide/1.cbz", 1);
+    fs::write(desk.out().join("index.html"), "my own page").unwrap();
+    let inside = desk.0.0.join("comics/Empty");
+    fs::create_dir(&inside).unwrap();
+    symlink(&inside, desk.out().join("Ann Lee")).unwrap();
+    let to = desk.publish("Low Tide").unwrap()["to"].as_str().unwrap().to_string();
+    assert!(to.ends_with("out/Ann Lee 2"), "{to}");
+    assert_eq!(fs::read_dir(&inside).unwrap().count(), 0);
+    // And not where a folder of ours was, either.
+    for dir in ["f", "by"] {
+        let (at, away) = (PathBuf::from(&to).join(dir), desk.0.0.join(format!("away-{dir}")));
+        fs::rename(&at, &away).unwrap();
+        fs::write(away.join(".ferry-7.part"), "mine").unwrap();
+        symlink(&away, &at).unwrap();
+        desk.0.put("Low Tide/2.cbz", 2);
+        let had = fs::read_dir(&away).unwrap().count();
+        assert!(desk.publish("Low Tide").unwrap_err().contains("is a link to somewhere else"));
+        assert_eq!(fs::read_dir(&away).unwrap().count(), had);
+        fs::remove_file(&at).unwrap();
+        fs::rename(&away, &at).unwrap();
+    }
+}
+
+#[test]
+fn whats_yours_in_the_folder_stays_as_you_left_it() {
+    let desk = Desk::new("publish-yours").named();
+    desk.0.put("Low Tide/1.cbz", 1);
+    // Ferry never wrote this, so it isn't Ferry's to remove, whatever it's called.
+    let part = desk.out().join(".ferry-9.part");
+    fs::write(&part, "mine").unwrap();
+    assert!(desk.publish("Low Tide").unwrap()["to"].as_str().unwrap().ends_with("out/Ann Lee"));
+    assert_eq!(fs::read(&part).unwrap(), b"mine");
+    let page = desk.out().join("Ann Lee/index.html");
+    let made = fs::read_to_string(&page).unwrap();
+    let publish = |n: u8, name: &str| {
+        desk.0.put(&format!("Low Tide/{n}.cbz"), n);
+        desk.0.ask("profile", json!({ "name": name })).unwrap();
+        desk.publish("Low Tide").unwrap();
+        fs::read_to_string(&page).unwrap()
+    };
+    assert_eq!(publish(2, "Ann <b>"), made.replace("Ann Lee", "Ann &#60;b&#62;"));
+    let edited = made.replace("</h1>", "</h1>\n<p>Hello");
+    fs::write(&page, &edited).unwrap();
+    assert_eq!(publish(3, "Ann Lee"), edited);
 }

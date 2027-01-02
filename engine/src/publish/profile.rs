@@ -12,7 +12,7 @@ use crate::{
     sign, theirs, web,
 };
 use ferry_core::{
-    Fault, Print, PublicKey,
+    Fault, Print, PublicKey, SecretKey,
     format::{Latest, Release},
     http::Thing,
     list::{self, List},
@@ -64,8 +64,13 @@ fn fine(link: &str) -> bool {
 }
 /// What a reader is shown of somebody's profile, whatever they signed.
 pub(crate) fn shown(about: Option<&str>, links: &[String]) -> (String, Vec<String>) {
-    let links = links.iter().filter(|link| fine(link)).take(LINKS).cloned().collect();
-    (about.and_then(|about| line(about, ABOUT)).unwrap_or_default(), links)
+    let mut once: Vec<String> = vec![];
+    for link in links.iter().filter(|link| fine(link)) {
+        if once.len() < LINKS && !once.contains(link) {
+            once.push(link.clone());
+        }
+    }
+    (about.and_then(|about| line(about, ABOUT)).unwrap_or_default(), once)
 }
 /// The start of a key, which is how two people with one name are told apart.
 pub(crate) fn short(key: &str) -> String {
@@ -93,7 +98,12 @@ fn profile(a: &Asked) -> R<Answer> {
         state.about = line(tidy::typed(said)?, ABOUT).unwrap_or_default();
     }
     if let Some(said) = a.text("links") {
-        let links: Vec<String> = said.split_whitespace().map(String::from).collect();
+        let mut links: Vec<String> = vec![];
+        for link in said.split_whitespace() {
+            if links.iter().all(|had| had != link) {
+                links.push(link.into());
+            }
+        }
         if let Some(odd) = links.iter().find(|link| !fine(link)) {
             return Err(format!("{odd} can’t be used. A link starts with https:// and is in plain letters").into());
         }
@@ -115,11 +125,13 @@ fn profile(a: &Asked) -> R<Answer> {
     state.keep(a.home)?;
     let now = name(&shelf)?;
     // What's in the folder says who you are too. If it's gone to a host and isn't here any more, the next time does it.
-    let (mut old, mut why) = (false, None);
+    let (mut old, mut why, mut alone) = (false, None, None);
     let changed = was != (now.clone(), state.about.clone(), state.links.clone()) && !state.to.is_empty();
     if let Some(name) = now.as_ref().filter(|_| changed) {
-        why = folder::again(a, &shelf, &mut state, &key, name).err().map(|e| e.to_string());
-        old = why.is_none();
+        match again(a, &shelf, &mut state, &key, name) {
+            Ok(shared) => (old, alone) = (true, shared.then_some(super::ALONE)),
+            Err(e) => why = Some(e.to_string()),
+        }
         state.keep(a.home)?;
     }
     let works = if a.yes("try") { Some(tried(&state, by)) } else { None };
@@ -134,6 +146,9 @@ fn profile(a: &Asked) -> R<Answer> {
     if old {
         text += &format!("\n\n{} was signed again. Put it on your web host again", state.to);
     }
+    if let Some(alone) = alone {
+        text += &format!("\n\n{alone}");
+    }
     if let Some(why) = &why {
         text += &format!("\n\nWhat you published still has your old profile. {why}");
     }
@@ -144,10 +159,17 @@ fn profile(a: &Asked) -> R<Answer> {
     let tried = works.map(|works| works.map_or_else(|e| e.to_string(), |()| String::new()));
     let data = json!({
         "name": now, "key": by.to_string(), "short": short(&by.to_string()), "about": state.about, "links": state.links,
-        "at": address(&state.at, by), "link": link, "to": state.to, "chapters": state.all.len(), "signed": old, "why": why,
+        "at": address(&state.at, by), "link": link, "to": state.to, "chapters": state.all.len(), "signed": old, "why": why, "alone": alone,
         "tried": tried, "kept": a.home.join("key").display().to_string(), "spare": a.home.join("spare").exists(),
     });
     Ok(Answer::new(data, text))
+}
+/// Signs the folder again after your name or profile changed. Only what's listed there already stays in it. Says
+/// whether somebody else could be writing to it.
+fn again(a: &Asked, shelf: &Shelf, state: &mut State, key: &SecretKey, name: &str) -> R<bool> {
+    let mut dir = folder::last(shelf, state, key)?;
+    dir.add(a, shelf, state, key, name, vec![])?;
+    Ok(dir.shared)
 }
 /// An address as you'd type it.
 fn address(at: &str, by: PublicKey) -> String {
