@@ -2492,6 +2492,57 @@ test "another device was somewhere else in this chapter, and one tap goes there"
   expect tree missing "elsewhere"
   expect tree has "go-back"
 
+test "your notes are found by what they say, and a series has its own":
+  size 466x678
+  clock data
+  answer call "jottings" with {"items":[{"id":"n1","page":3,"kind":"light","note":"Again","quote":"the tide","title":"Blue Hour 2","release":"r2","print":"p3"}],"next":""}
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-notes"
+  clock settle
+  clock data
+  expect text "notes-of" == "In Blue Hour"
+  expect tree missing "notebook-more"
+  expect state notes_in == "1"
+  answer call "jottings" with {"items":[],"next":""}
+  type "notes-search" "nowhere"
+  clock settle
+  clock data
+  expect tree missing "note-n1"
+  expect text "no-notes" == "Nothing you kept says that."
+  tap "notes-all"
+  clock settle
+  clock data
+  expect state notes_in == ""
+  expect state notes_words == ""
+  expect tree missing "notes-of"
+  expect tree has "notebook-more"
+
+test "only the first page of your notes can say there are none":
+  size 466x678
+  clock data
+  answer call "jottings" with {"items":[{"id":"n1","page":3,"kind":"light","note":"Again","quote":"the tide","title":"Blue Hour 2","release":"r2","print":"p3"}],"next":"older"}
+  tap "other"
+  tap "notes"
+  clock settle
+  clock data
+  type "notes-search" "tide"
+  clock settle
+  clock data
+  answer call "jottings" with {"items":[],"next":""}
+  tap "notes-older"
+  clock settle
+  clock data
+  expect tree missing "note-n1"
+  expect tree missing "no-notes"
+  tap "notes-newest"
+  clock settle
+  clock data
+  expect text "no-notes" == "Nothing you kept says that."
+
 test "what you kept can be written to a folder as well":
   size 466x678
   clock data
@@ -6642,6 +6693,24 @@ test "what's beside the page moves to the other side, and comes back as it was a
   clock settle
   expect tree has "pane-stars"
   expect state pane_left == true
+
+test "your notes beside the page are found by what they say":
+  size 1280x800
+  answer call "jottings" with {"items":[{"id":"n1","page":3,"kind":"light","note":"Again","quote":"the tide","title":"Blue Hour 2","release":"r2","print":"p3"}],"next":""}
+  clock data
+  tap "beside"
+  clock settle
+  tap "beside-notes"
+  clock settle
+  clock data
+  expect tree has "note-n1"
+  answer call "jottings" with {"items":[],"next":""}
+  type "pane-notes-search" "nowhere"
+  clock settle
+  clock data
+  expect tree missing "note-n1"
+  expect text "pane-no-notes" == "Nothing you kept says that."
+  expect tree has "pane-notes-search"
 
 test "a window with no room for two has only the page":
   size 700x800

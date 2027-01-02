@@ -112,7 +112,7 @@ fn gather(shelf: &Shelf) -> R<Vec<Book>> {
         starred.extend(mark.cursor.split(':').next().and_then(|at| at.parse::<i64>().ok()));
         here.at(mark.work).star(mark.page, Some(mark.print));
     }
-    for found in shelf.jots("", EVERY)?.into_iter().rev() {
+    for found in shelf.jots("", EVERY, None, |_, _, _| true)?.into_iter().rev() {
         noted.insert(found.note.id);
         if let Some(body) = Body::read(&found.note.body) {
             here.at(found.work).note(found.note.page, Some(found.print), body);
