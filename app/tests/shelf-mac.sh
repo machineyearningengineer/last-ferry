@@ -393,7 +393,7 @@ test "a small window lays a chapter's details over the list":
   clock settle
   expect tree missing "chapter-rail"
 
-test "a chapter's details in Contents stay on the sheet":
+test "a chapter's details in Contents stay in the drawer":
   size 1240x740
   clock data
   tap "series-1"
@@ -407,7 +407,7 @@ test "a chapter's details in Contents stay on the sheet":
   clock data
   tap "others-r2"
   clock settle
-  expect tree has "editions-sheet"
+  expect tree has "drawer-further"
   expect tree missing "chapter-rail"
 TEST
 cd "$work"

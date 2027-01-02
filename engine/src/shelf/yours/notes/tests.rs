@@ -7,7 +7,13 @@ use crate::shelf::{
 };
 
 fn all(reader: &Reader) -> Vec<(Option<ferry_core::Print>, u32, String)> {
-    reader.shelf.jots("", 99).unwrap().into_iter().map(|f| (f.work.release, f.note.page, f.note.body)).collect()
+    reader
+        .shelf
+        .jots("", 99, None, |_, _, _| true)
+        .unwrap()
+        .into_iter()
+        .map(|f| (f.work.release, f.note.page, f.note.body))
+        .collect()
 }
 
 #[test]
@@ -77,13 +83,18 @@ fn a_list_of_notes_goes_on_where_it_stopped() {
         reader.shelf.jot(&reader.work(&one), 1, None, Some(&n.to_string())).unwrap();
     }
     let (mut before, mut seen) = (String::new(), vec![]);
-    while let Some(last) =
-        reader.shelf.jots(&before, 2).unwrap().into_iter().inspect(|f| seen.push(f.note.body.clone())).last()
+    while let Some(last) = reader
+        .shelf
+        .jots(&before, 2, None, |_, _, _| true)
+        .unwrap()
+        .into_iter()
+        .inspect(|f| seen.push(f.note.body.clone()))
+        .last()
     {
         before = last.cursor;
     }
     assert_eq!(seen, ["4", "3", "2", "1", "0"]);
-    assert!(reader.shelf.jots("nonsense", 2).is_err());
+    assert!(reader.shelf.jots("nonsense", 2, None, |_, _, _| true).is_err());
 }
 
 #[test]
@@ -96,4 +107,17 @@ fn a_fact_that_isnt_a_note_is_refused() {
         assert!(!fits(JOT, 512, value), "{value}");
     }
     assert!(!fits(JOT, 0, "3 256 1") && !fits(JOTTED, -1, "words"));
+}
+
+#[test]
+fn looking_for_what_isnt_there_never_opens_every_page() {
+    let [one, ..] = three();
+    let reader = Reader::with(&[&one]);
+    for n in 0..300 {
+        reader.shelf.jot(&reader.work(&one), 1, None, Some(&n.to_string())).unwrap();
+    }
+    let look = || reader.shelf.jots("", 10, None, |_, _, _| false);
+    let (found, [calls, ..]) = crate::shelf::db::performance::reads(look).unwrap();
+    assert!(found.is_empty());
+    assert!(calls <= 310, "{calls} questions for 300 notes");
 }

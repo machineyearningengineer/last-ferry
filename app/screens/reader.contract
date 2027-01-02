@@ -8,7 +8,7 @@ use Count, pageAtPercent from "./count.contract"
 use Drawer, Under, bar_tall, nightly from "./drawer.contract"
 use Readout, near_part from "./zoom.contract"
 use AfterReading, beside_stop, EndStop from "./end.contract"
-use book_keys from "./keys.contract"
+use Key, book_keys from "./keys.contract"
 use { book-pages, give, long-page, page-edge, page-marks, strip-place, strip-route, PageSize, Slide, Spot } from "local/ferry"
 
 // What the last leaf says.
@@ -801,6 +801,7 @@ component Reader:
     near_asks: number
     neared: action
   inject:
+    keys: Key[82]
     hushed: bool
     look: Look
   view:
@@ -836,7 +837,7 @@ component Reader:
       // The route under the page says the same to VoiceOver and the keys.
       strip-route(slid=slid, list=list, share=share, rows=it.book, sizes=sizes.map(m => `${m.ratio} ${m.key}`).join("\n"), stars=stars.map(n => `${n}`).join(" "), kept=kept, pale=look.pale, night=look.night, face=look.font, up=bars, patient=((it.release ?? "").startsWith("online.")), position="absolute", top=64, right=0, bottom=40, width=36, pointer-events="none", aria-hidden=true, testId=`${list}-side`)
     else:
-      book-pages(keys=(hushed ? "" : book_keys()), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, near_ask=near_ask, near_asks=near_asks, neared=neared, position="absolute", inset=0, testId="book")
+      book-pages(keys=(hushed ? "" : book_keys(keys)), rows=it.book, base=at, marks=kept, page=page, jump=jumps, rtl=(it.way == "rtl"), wide=(wide && pair), turn=style, taps=taps, paper=paper, end=ending(it), before=(it.before != none), after=(it.after != none), trim=trim, shift=(it.shift), held=held, turned=turned, beyond=beyond, shortcut=shortcut, middle=middle, front=front, near_ask=near_ask, near_asks=near_asks, neared=neared, position="absolute", inset=0, testId="book")
 
 // One page to go to, as its picture with its number under it.
 component PageCard:

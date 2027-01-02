@@ -8,6 +8,7 @@ pub(crate) mod notes;
 use super::{
     Shelf, liked,
     rows::{SERIES, Series, WORK, Work},
+    shown_to::Sees,
 };
 use crate::{R, spread::Shift};
 use ferry_core::Print;
@@ -276,18 +277,25 @@ impl Shelf {
     }
     /// What to carry on with, the latest first: the work you're in the middle of, or the next one if you finished it.
     pub(crate) fn reading(&self, most: usize) -> R<Vec<(Series, Work)>> {
-        let sql = "select seen, id from series where seen > 0 and (seen, id) < (?, ?)
-            order by seen desc, id desc limit ?";
+        self.reading_for(most, Sees::You)
+    }
+    /// The same, among what somebody may see. An app can only open what's here.
+    pub(crate) fn reading_for(&self, most: usize, sees: Sees) -> R<Vec<(Series, Work)>> {
+        let sql = format!(
+            "select seen, id from series where seen > 0 and (seen, id) < (?, ?) and {} order by seen desc, id desc limit ?",
+            sees.series()
+        );
         let mut out = vec![];
         let mut before = (i64::MAX, i64::MAX);
         let batch = most.clamp(16, 100);
         while out.len() < most {
-            let some = self.db.all(sql, params![before.0, before.1, batch as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let some = self.db.all(&sql, params![before.0, before.1, batch as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
             let last = some.len() < batch;
             for (seen, id) in some {
                 before = (seen, id);
                 if let Some(series) = self.series_by(id)?
                     && let Some(work) = self.now_in(&series)?
+                    && (matches!(sees, Sees::You) || self.app_opens(&work)?)
                 {
                     out.push((self.front(series)?, work));
                     if out.len() == most {

@@ -4,12 +4,15 @@ import { registerHooks } from "node:module"
 
 const calls = []
 let delay, notes = [], refuse = false
-const asked = []
+const asked = [], sought = []
 const chapter = (maker, lang) => ({ maker, lang, others: [] })
 const a = chapter("Ann", "en"), b = chapter("Bo", "fr")
 const shelves = { short: [a, a, b], long: [...Array(251).fill(a), ...Array(251).fill(b)], later: [...Array(251).fill(a), ...Array(252).fill(b)], empty: [] }
 export function ask({ name, told }) {
-  if (name === "notes") return JSON.stringify({ notes })
+  if (name === "notes") {
+    sought.push(JSON.parse(told))
+    return JSON.stringify({ notes, next: null })
+  }
   if (name === "note" || name === "notebook") {
     asked.push([name, JSON.parse(told)])
     if (refuse) throw Error("Not there")
@@ -31,7 +34,7 @@ export function ask({ name, told }) {
   return delay ? delay.then(() => answer) : answer
 }
 function unexpected() { throw Error("Unexpected bridge call") }
-export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers,
+export { unexpected as pointed, unexpected as steer, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers,
   unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry, unexpected as unveil }
 
 export function notebookPlace({ how }) {
@@ -45,7 +48,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { about, chapters, chooseNotebook, jot } = await import("../app.ts").finally(() => hook.deregister())
+  const { about, chapters, chooseNotebook, jot, jottings } = await import("../app.ts").finally(() => hook.deregister())
   const work = (...expected) => assert.deepEqual(calls.splice(0), expected)
   for (const series of ["short", "long", "later"]) {
     const pages = series === "short" ? [""] : ["", "500"]
@@ -120,6 +123,15 @@ async function check() {
   assert.deepEqual(await chapters("empty", "1", false, 1), [])
   work("", "1")
   console.log("ok   series screen reads")
+
+  // Your whole notebook says which series each note is from, once. In one series that goes without saying.
+  const from = (id, series, title) => ({ id, page: 1, note: "Hm", quote: "", boxes: [], line: [], pen: null, title, series, release: id, print: id })
+  notes = [from("1", "Blue Hour", "Chapter 2"), from("2", "Salt", "Salt 3"), from("3", null, "Alone")]
+  assert.deepEqual((await jottings(0, "", "at dawn", "")).items.map(n => n.title), ["Blue Hour, Chapter 2", "Salt 3", "Alone"])
+  assert.deepEqual((await jottings(0, "", "", "7")).items.map(n => n.title), ["Chapter 2", "Salt 3", "Alone"])
+  assert.deepEqual(sought.splice(0), [{ most: 100, words: "at dawn" }, { most: 100, series: "7" }])
+  notes = []
+  console.log("ok   your notes are found by word and by series")
 
   // A page has one note of its own, however often you write before Ferry says what it's called.
   const kept = (id, page, more) => ({ id, page, note: "", quote: "", boxes: [], line: [], ...more })

@@ -1,9 +1,13 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, steer, uncarry, unveil } from "local/ferry";
 
 // What each key from A to Z types here.
 export async function typedHere(): Promise<string> {
   return letters();
+}
+// Whether this Mac is set to stop at every button with Tab, and not at each part of the window as Ferry does.
+export async function everyStop(): Promise<boolean> {
+  return steer({ way: "every-stop" });
 }
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -485,7 +489,7 @@ export async function starred(series: string, _visit: number): Promise<string[]>
   const { marks } = await act("marks", { series, most: 500 });
   return marks.filter((m: { page: number | null; release: string | null }) => m.page === null && m.release).map((m: { release: string }) => m.release);
 }
-type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; release?: string; print?: string };
+type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; series?: string | null; release?: string; print?: string };
 const noted = (n: Jotting) => ({ id: n.id, page: n.page, kind: n.line.length ? "pen" : n.boxes.length ? "light" : "page", note: n.note, quote: n.quote, title: n.title ?? "", release: n.release ?? "", print: n.print ?? "" });
 // What you wrote, highlighted and drew in one chapter.
 export async function writtenIn(release: string, _opening: number): Promise<{ release: string; raw: string; all: ReturnType<typeof noted>[] }> {
@@ -509,13 +513,20 @@ export async function jot(release: string, page: number, id: string, how: string
   if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
-// The latest first. However many lines you drew on a page, it's one drawing.
-export async function jottings(_visit: number, before: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
+// Whether a chapter's name already starts with its series. "Salt 2" does for Salt, and "Salty Dogs" doesn't.
+const begins = (title: string, series: string): boolean => {
+  if (!title.toLowerCase().startsWith(series.toLowerCase())) return false;
+  const rest = title.slice(series.length);
+  return !/^[\p{L}\p{M}]/u.test(rest) && !(/\p{N}$/u.test(series) && /^\p{N}/u.test(rest));
+};
+// The latest first, with all of these words in it, and only in this series if there is one. Otherwise each says its series. However many lines you drew on a
+// page, it's one drawing.
+export async function jottings(_visit: number, before: string, words: string, series: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
   const items: ReturnType<typeof noted>[] = [], drawn = new Set<string>();
   let next: string | null = before;
   do {
-    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(next ? { before: next } : {}) });
-    for (const n of more.notes.map(noted)) {
+    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(words ? { words } : {}), ...(series ? { series } : {}), ...(next ? { before: next } : {}) });
+    for (const n of more.notes.map(n => noted(!series && n.series && !begins(n.title ?? "", n.series) ? { ...n, title: `${n.series}, ${n.title}` } : n))) {
       const page = `${n.release} ${n.page}`;
       if (n.kind === "pen" && !n.note && drawn.has(page)) continue;
       if (n.kind === "pen") drawn.add(page);
@@ -772,6 +783,23 @@ export async function invited(_visit: number): Promise<string[]> {
 }
 export async function uninvite(name: string): Promise<boolean> {
   await act("uninvite", { name });
+  return true;
+}
+// Passwords for other reading apps. A new one is handed over once, for somebody to type in.
+export async function passwords(_visit: number): Promise<{ name: string; private: boolean }[]> {
+  return (await act("passwords", {})).apps.map((a: { name: string; private: boolean }) => ({ name: a.name, private: a.private }));
+}
+export async function newPassword(name: string, all: boolean): Promise<{ name: string; address: string; user: string; password: string }> {
+  try {
+    const { name: app, address, user, password } = await act("password", { name, private: all });
+    return { name: app, address, user, password };
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("has a password already")) throw new Error(`${name} already has a password. End it first.`);
+    throw e;
+  }
+}
+export async function endPassword(name: string): Promise<boolean> {
+  await act("revoke", { name });
   return true;
 }
 export async function join(link: string, again: boolean): Promise<{ with: string | null; heard: number; others: string[] }> {

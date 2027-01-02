@@ -5,7 +5,7 @@ import { registerHooks } from "node:module"
 const note = (at, book, more) => ({ id: `online/${at}/${book}`, page: 7, count: 20, done: false, title: "Chapter 3 · Moth", series: "Blue Hour", when: 500, at, ...more })
 const asked = []
 let trouble = null
-let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false
+let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false, kept = []
 export async function ask({ name, told }) {
   const { list, at } = JSON.parse(told)
   asked.push(name)
@@ -14,12 +14,13 @@ export async function ask({ name, told }) {
   // With no place to go, this is only the list of servers. With one, it would ask the server.
   if (name === "browse") { assert.equal(at, undefined); return JSON.stringify({ servers }) }
   if (name === "reading") return JSON.stringify({ series: here })
+  if (name === "notes") return JSON.stringify({ notes: kept, next: null })
   // Whether it's a title on your list. None of these are.
   if (name === "whose") return JSON.stringify({ is: null, maybe: null })
   throw Error(`Unexpected ${name}`)
 }
 function unexpected() { throw Error("Unexpected bridge call") }
-export { unexpected as pointed, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers, unexpected as notebookPlace,
+export { unexpected as pointed, unexpected as steer, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers, unexpected as notebookPlace,
   unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry, unexpected as unveil }
 
 async function check() {
@@ -28,7 +29,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { reading, startedOnline, onlineSeries, chapter, browse } = await import("../app.ts").finally(() => hook.deregister())
+  const { reading, startedOnline, onlineSeries, chapter, browse, jottings } = await import("../app.ts").finally(() => hook.deregister())
   const shelf = async () => (await reading(0)).map(({ s }) => s.id)
   const mine = { id: "1", title: "Blue Hour", here: 3, chapters: 3, missing: 0, read: 1, cover: "aa", first: "r1", now: null, when: 400_000 }
 
@@ -69,5 +70,19 @@ async function check() {
   trouble = { books: [{ book: "b1", title: "Chapter 1", stream_pages: null }] }
   assert.deepEqual(await failed(), ["This chapter is unavailable.", undefined], "It's there, but can't be read from there")
   console.log("ok   what you've started online")
+
+  // A note says its series, unless the chapter's name already starts with it.
+  const says = async (series, title) => {
+    kept = [{ id: "1", page: 1, note: "lamp", quote: "", boxes: [], line: [], pen: null, title, series }]
+    return (await jottings(0, "", "", "")).items[0].title
+  }
+  assert.equal(await says("Salt", "Salty Dogs"), "Salt, Salty Dogs")
+  assert.equal(await says("Room 1", "Room 12"), "Room 1, Room 12")
+  assert.equal(await says("Salt", "Salt 2"), "Salt 2")
+  assert.equal(await says("Salt", "Salt"), "Salt")
+  assert.equal(await says("Salt", "salt: The End"), "salt: The End")
+  assert.equal(await says("Ebb", "Salt 2"), "Ebb, Salt 2")
+  assert.equal(await says(null, "Loose"), "Loose")
+  console.log("ok   what a note is from")
 }
 check()
