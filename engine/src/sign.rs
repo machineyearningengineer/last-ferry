@@ -98,7 +98,7 @@ fn sign_some(shelf: &Shelf, key: &SecretKey, some: Vec<Work>, note: Option<&str>
             was: shelf.changed_from(&found, by)?,
             docks: vec![],
             files,
-            about: shelf.told_by(w.id)?,
+            about: shelf.told_to_sign(w.id)?,
         };
         let was = shelf.number(&w, &mut release, note)?;
         noted += u64::from(note.is_some() && was.is_some() && release.note.is_some());

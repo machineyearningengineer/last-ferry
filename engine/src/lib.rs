@@ -57,6 +57,8 @@ mod people;
 mod pile;
 mod portable;
 pub mod private;
+mod publish;
+mod publisher;
 mod reading;
 mod repair;
 mod room;
@@ -78,6 +80,7 @@ mod view;
 mod wanted;
 mod watch;
 mod way;
+mod web;
 mod whoami;
 mod wire;
 

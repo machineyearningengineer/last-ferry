@@ -25,6 +25,7 @@ pub(crate) mod own;
 mod people;
 pub(crate) mod piles;
 mod places;
+mod publish;
 pub(crate) mod receipts;
 mod rows;
 pub(crate) mod rss;

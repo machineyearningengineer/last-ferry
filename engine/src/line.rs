@@ -2,6 +2,7 @@
 use crate::{
     R, tls,
     way::Way,
+    web,
     wire::{Timed, Wire},
 };
 use ferry_core::{
@@ -109,7 +110,7 @@ pub(crate) struct Place {
 impl Place {
     /// How to write it down. What lets us in is never in it.
     pub(crate) fn link(&self) -> String {
-        format!("http://{}/{}#{}", self.host, if self.plain { "?plain" } else { "" }, self.by)
+        if self.plain { web::link(&self.host, self.by) } else { format!("http://{}/#{}", self.host, self.by) }
     }
 }
 pub(crate) fn dial(host: &str) -> R<TcpStream> {
@@ -249,7 +250,7 @@ impl Line {
         if long {
             s.get_mut().give(PIECE);
         }
-        s.get_mut().write_all(http::ask(thing, &self.to.host, from).as_bytes())?;
+        s.get_mut().write_all(web::ask(thing, &self.to.host, from).as_bytes())?;
         self.hear(s, from, most, to, long)
     }
     fn hear(&mut self, s: &mut Open, from: u64, most: u64, to: &mut dyn Fill, long: bool) -> R<()> {
@@ -273,7 +274,7 @@ impl Line {
                 Err(e) => wait(e, heard, head.is_empty(), to)?,
             }
         }
-        let (start, size) = match http::answer(&head, from, most)? {
+        let (start, size) = match http::answer(&head, from, most).map_err(|e| web::why(&head, e))? {
             Heard::Here(start, size) => (start, size),
             Heard::Full => return Err(Stop::Full.into()),
             Heard::Missing => return Err(Stop::Missing.into()),
@@ -314,7 +315,7 @@ impl Line {
         self.picked_up = false;
         // Only a failed dial can switch addresses. Connected refusals and verification errors are final.
         self.dial_failed = true;
-        let s = match (dial(&self.to.host), &mut self.to.fallback) {
+        let s = match (dial(&web::computer(&self.to.host)), &mut self.to.fallback) {
             (Err(_), Some(at)) => {
                 let stream = dial(at)?;
                 std::mem::swap(&mut self.to.host, at);
@@ -327,7 +328,7 @@ impl Line {
         let s = Timed::new(s, PATIENCE).map_err(|_| Stop::Full).inspect_err(|_| self.picked_up = true)?;
         let wrap = |s| BufReader::with_capacity(64 << 10, s);
         let mut open = if self.to.plain {
-            wrap(Box::new(s) as Box<dyn Wire + Send>)
+            wrap(web::open(s, &self.to.host).inspect_err(|_| self.picked_up = true)?)
         } else {
             let (s, secret) =
                 tls::call(s).inspect_err(|e| self.picked_up = matches!(e.downcast_ref(), Some(Stop::Full)))?;

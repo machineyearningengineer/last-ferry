@@ -21,6 +21,10 @@ use std::{
 /// How often to begin again if they publish while we're reading. What came the last time is already here.
 const TRIES: usize = 4;
 
+/// Somebody's shelf with friends and the one they publish can share a key. Only what's published says who they are, so that
+/// list is kept by this name until they publish again.
+const PROFILE: &str = "profile";
+
 /// The lists somebody's shelf is made of, in a folder of their own.
 struct Kept {
     dir: PathBuf,
@@ -45,6 +49,14 @@ impl Kept {
         self.used.insert(name);
         Ok(raw)
     }
+    fn introduced(&self, key: PublicKey, print: Print) {
+        let raw = fs::read(self.dir.join(print.to_string())).unwrap_or_default();
+        let new = list::open::<Library>(&raw, key).ok().filter(|new| new.links.is_some());
+        let old = || fs::read(self.dir.join(PROFILE)).ok().and_then(|raw| list::open::<Library>(&raw, key).ok());
+        if new.is_some_and(|new| old().is_none_or(|old| old.number < new.number)) {
+            let _ = crate::disk::secret(&self.dir.join(PROFILE), &raw);
+        }
+    }
     /// Lets go of what isn't in it any more.
     fn tidy(&self) {
         for e in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
@@ -58,6 +70,30 @@ impl Kept {
 pub(crate) fn kept(home: &Path, by: PublicKey) -> PathBuf {
     home.join("shelves").join(by.to_string())
 }
+/// What a publisher last said about themselves, in what they published.
+pub(crate) struct Profile {
+    pub(crate) name: String,
+    pub(crate) about: Option<String>,
+    pub(crate) links: Vec<String>,
+}
+pub(crate) fn profile(home: &Path, by: PublicKey) -> Option<Profile> {
+    let raw = fs::read(kept(home, by).join(PROFILE)).ok()?;
+    let Library { name, about, links, .. } = list::open(&raw, by).ok()?;
+    Some(Profile { name, about, links: links.unwrap_or_default() })
+}
+/// What was on their shelf when we last asked.
+pub(crate) fn cached(home: &Path, by: PublicKey) -> Vec<Item> {
+    let dir = kept(home, by);
+    let get = |print: Print, most| {
+        let raw = crate::catalogue::limited(&dir.join(print.to_string()), most)?;
+        if Print::of(&raw) == print { Ok(raw) } else { Err(Fault::Changed.into()) }
+    };
+    let read = || -> R<Vec<Item>> {
+        let latest: Latest = list::open(&crate::catalogue::limited(&dir.join("latest"), Latest::MOST)?, by)?;
+        Ok(whole(by, latest.list, get)?.1)
+    };
+    read().unwrap_or_default()
+}
 /// Whether any of these was on their shelf when they last showed it to us. Asking them for anything else would tell them
 /// what you read.
 pub(crate) fn listed(home: &Path, by: PublicKey, releases: &[Print]) -> bool {
@@ -65,7 +101,7 @@ pub(crate) fn listed(home: &Path, by: PublicKey, releases: &[Print]) -> bool {
     let mut files = fs::read_dir(kept(home, by)).into_iter().flatten().flatten();
     // Somebody can share one release with no shelf around it. Then the file is the release itself.
     files.any(|e| {
-        if e.file_name() == "latest" {
+        if e.file_name() == "latest" || e.file_name() == PROFILE {
             return false;
         }
         let list = if names.is_empty() { String::new() } else { fs::read_to_string(e.path()).unwrap_or_default() };
@@ -114,7 +150,8 @@ pub(crate) fn newest(line: &mut Line, home: &Path, key: PublicKey) -> R<((u8, La
                 let (name, items) = got?;
                 // A reader can carry the original signed notice even when the publisher goes away.
                 // Cache writes are optional. An incomplete cache cannot pass catalogue verification.
-                kept.used.insert("latest".into());
+                kept.used.extend(["latest".into(), PROFILE.into()]);
+                kept.introduced(key, signed.1.list);
                 kept.tidy();
                 let _ = crate::disk::secret(&kept.dir.join("latest"), &notice);
                 return Ok((signed, name, items));
