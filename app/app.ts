@@ -513,6 +513,12 @@ export async function jot(release: string, page: number, id: string, how: string
   if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
+// Whether a chapter's name already starts with its series. "Salt 2" does for Salt, and "Salty Dogs" doesn't.
+const begins = (title: string, series: string): boolean => {
+  if (!title.toLowerCase().startsWith(series.toLowerCase())) return false;
+  const rest = title.slice(series.length);
+  return !/^[\p{L}\p{M}]/u.test(rest) && !(/\p{N}$/u.test(series) && /^\p{N}/u.test(rest));
+};
 // The latest first, with all of these words in it, and only in this series if there is one. Otherwise each says its series. However many lines you drew on a
 // page, it's one drawing.
 export async function jottings(_visit: number, before: string, words: string, series: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
@@ -520,7 +526,7 @@ export async function jottings(_visit: number, before: string, words: string, se
   let next: string | null = before;
   do {
     const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(words ? { words } : {}), ...(series ? { series } : {}), ...(next ? { before: next } : {}) });
-    for (const n of more.notes.map(n => noted(!series && n.series && !n.title?.startsWith(n.series) ? { ...n, title: `${n.series}, ${n.title}` } : n))) {
+    for (const n of more.notes.map(n => noted(!series && n.series && !begins(n.title ?? "", n.series) ? { ...n, title: `${n.series}, ${n.title}` } : n))) {
       const page = `${n.release} ${n.page}`;
       if (n.kind === "pen" && !n.note && drawn.has(page)) continue;
       if (n.kind === "pen") drawn.add(page);

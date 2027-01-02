@@ -5,7 +5,7 @@ use crate::{
     action::{Action, Answer, Asked, Does, Kind, may},
     actions::{MOST, RELEASE},
     answers::most,
-    find::fold,
+    find::{fold, marks},
     shelf::{Jot, Shelf, Work},
 };
 use serde::{Deserialize, Serialize};
@@ -141,14 +141,26 @@ fn said(page: u32, body: &Body) -> String {
     };
     format!("page {page}: {what}\n")
 }
-/// Whether all of these words are in what you kept, or in the names of where it is. However they're spelled.
-fn has(words: &str, work: &Work, note: &Jot) -> bool {
-    words.is_empty()
-        || Body::read(&note.body).is_some_and(|body| {
-            let places = [work.series.as_deref().unwrap_or(""), &work.title];
-            let all = fold(&[&body.note, &body.quote, places[0], places[1]].join(" "));
-            words.split(' ').all(|word| all.contains(word))
-        })
+/// What you typed, ready to look for. Something like ❤ or ? has no letters in it, so that's looked for as it is.
+struct Words {
+    all: String,
+    spell: fn(&str) -> String,
+}
+impl Words {
+    fn new(typed: &str) -> Words {
+        let all = fold(typed);
+        if all.is_empty() { Words { all: marks(typed), spell: marks } } else { Words { all, spell: fold } }
+    }
+    /// Whether all of them are in what you kept, or in the names of where it is.
+    fn fit(&self, work: &Work, nickname: Option<&str>, note: &Jot) -> bool {
+        self.all.is_empty()
+            || Body::read(&note.body).is_some_and(|body| {
+                let series = work.series.as_deref().unwrap_or("");
+                let all = [&body.note, &body.quote, nickname.unwrap_or(""), series, &work.title].join(" ");
+                let all = (self.spell)(&all);
+                self.all.split_whitespace().all(|word| all.contains(word))
+            })
+    }
 }
 fn notes(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
@@ -160,8 +172,8 @@ fn notes(a: &Asked) -> R<Answer> {
         }
     } else {
         let series = a.text("series").map(|_| super::series(a, &shelf)).transpose()?.map(|s| s.id);
-        let words = fold(a.text("words").unwrap_or(""));
-        let fits = |work: &Work, note: &Jot| has(&words, work, note);
+        let words = Words::new(a.text("words").unwrap_or(""));
+        let fits = |work: &Work, nickname: Option<&str>, note: &Jot| words.fit(work, nickname, note);
         let all = shelf.jots(a.text("before").unwrap_or(""), most(a), series, fits)?;
         next = all.last().filter(|_| all.len() == most(a)).map(|f| f.cursor.clone());
         for found in &all {
@@ -169,7 +181,7 @@ fn notes(a: &Asked) -> R<Answer> {
             let mut one = row(&found.note, &body);
             one["title"] = found.work.title.clone().into();
             one["label"] = found.work.label.clone().into();
-            one["series"] = found.work.series.clone().into();
+            one["series"] = found.nickname.as_deref().or(found.work.series.as_deref()).into();
             one["release"] = found.work.release.map(|p| p.to_string()).into();
             one["print"] = found.print.to_string().into();
             text += &format!("{}, {}", found.work.title, said(found.note.page, &body));

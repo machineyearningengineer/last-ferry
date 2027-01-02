@@ -34,6 +34,11 @@ pub(crate) fn fold(name: &str) -> String {
     out.nfkd().collect()
 }
 
+/// The same, for text that has no letters in it. An emoji is itself however it asks to be drawn, and `…` is three dots.
+pub(crate) fn marks(text: &str) -> String {
+    text.nfkc().filter(|c| !matches!(c, '\u{fe0e}' | '\u{fe0f}')).collect::<String>().trim().into()
+}
+
 /// The same name whichever computer wrote it down. Some keep an accent beside its letter, and some keep them as one.
 pub(crate) fn plain(name: &str) -> String {
     name.nfc().collect::<String>().trim().to_lowercase().nfc().collect()

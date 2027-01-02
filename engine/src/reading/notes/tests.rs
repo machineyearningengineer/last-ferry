@@ -93,3 +93,39 @@ fn notes_are_found_by_what_they_say_and_by_series() {
     assert_eq!(said(json!({ "series": id("Low Tide"), "words": "dawn" })).0, ["AT DAWN"]);
     assert!(home.ask("notes", json!({ "series": "nonsense" })).is_err());
 }
+
+#[test]
+fn a_series_you_renamed_is_found_and_shown_by_either_name() {
+    let (home, release) = shelf("note-renamed");
+    home.ask("note", json!({ "release": release, "page": 1, "note": "lamp" })).unwrap();
+    let series = home.ask("series", json!({})).unwrap()["series"][0]["id"].clone();
+    home.ask("correct", json!({ "series": series, "title": "Ebb and Flow" })).unwrap();
+    for words in ["ebb", "low tide", "flow lamp", ""] {
+        let told = home.ask("notes", json!({ "words": words })).unwrap();
+        assert_eq!(told["notes"][0]["series"], "Ebb and Flow", "{words}");
+    }
+    home.ask("correct", json!({ "series": series, "reset": true })).unwrap();
+    assert_eq!(home.ask("notes", json!({ "words": "ebb" })).unwrap()["notes"], json!([]));
+    assert_eq!(home.ask("notes", json!({})).unwrap()["notes"][0]["series"], "Low Tide");
+}
+
+#[test]
+fn marks_with_no_letters_in_them_are_found_as_they_were_written() {
+    let (home, release) = shelf("note-marks");
+    for note in ["I ❤\u{fe0f} this", "Who is that?", "And then… nothing", "plain"] {
+        home.ask("note", json!({ "release": release, "page": 1, "note": note })).unwrap();
+    }
+    let said = |words: &str| {
+        let told = home.ask("notes", json!({ "words": words })).unwrap();
+        told["notes"].as_array().unwrap().iter().map(|n| n["note"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(said("❤"), ["I ❤\u{fe0f} this"]);
+    assert_eq!(said("❤\u{fe0f}"), ["I ❤\u{fe0f} this"]);
+    assert_eq!(said(" ? "), ["Who is that?"]);
+    assert_eq!(said("..."), ["And then… nothing"]);
+    assert_eq!(said("? ❤"), [""; 0], "all of them, like words");
+    assert_eq!(said("☂"), [""; 0]);
+    // Beside a word, a mark is only how you typed it. Nothing but spaces is nothing to look for.
+    assert_eq!(said("plain!").len(), 1);
+    assert_eq!(said("  ").len(), 4);
+}

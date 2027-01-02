@@ -2664,7 +2664,7 @@ component App:
                         Plain(says="Older", press=olderNotes, id="notes-older")
                   if failed(noted_pages):
                     Problem(message="Ferry couldn’t load your notes.", code=(match failure(noted_pages) { case some(f) => f.code, case none => "" }), retry=true, press=retryNotes)
-                  elif noted_pages.items.isEmpty() && !pending(noted_pages):
+                  elif notes_before == "" && noted_pages.items.isEmpty() && !pending(noted_pages):
                     text(no_notes(notes_words), padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-notes")
                   NotesList(all=noted_pages.items, at=at, edge=(20 + gutter), tall=tall, open=toMark)
                 elif showing == "arriving":

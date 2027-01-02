@@ -2521,6 +2521,28 @@ test "your notes are found by what they say, and a series has its own":
   expect tree missing "notes-of"
   expect tree has "notebook-more"
 
+test "only the first page of your notes can say there are none":
+  size 466x678
+  clock data
+  answer call "jottings" with {"items":[{"id":"n1","page":3,"kind":"light","note":"Again","quote":"the tide","title":"Blue Hour 2","release":"r2","print":"p3"}],"next":"older"}
+  tap "other"
+  tap "notes"
+  clock settle
+  clock data
+  type "notes-search" "tide"
+  clock settle
+  clock data
+  answer call "jottings" with {"items":[],"next":""}
+  tap "notes-older"
+  clock settle
+  clock data
+  expect tree missing "note-n1"
+  expect tree missing "no-notes"
+  tap "notes-newest"
+  clock settle
+  clock data
+  expect text "no-notes" == "Nothing you kept says that."
+
 test "what you kept can be written to a folder as well":
   size 466x678
   clock data
