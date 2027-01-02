@@ -42,6 +42,11 @@ impl App {
         let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
         Some(App { private: row["private"] == true, key })
     }
+    /// Fails if its password has ended. Ask inside a change, so nothing it says is kept after that.
+    pub(crate) fn still(&self, shelf: &Shelf, home: &Path) -> R<()> {
+        let works = mine(shelf, home)?.iter().any(|row| row["key"] == self.key.as_str());
+        if works { Ok(()) } else { Err("an app's password ended before its place was saved".into()) }
+    }
     /// The rest of what it's sending. Nothing, if its password ended before all of that was here.
     pub(crate) fn rest(&self, site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Option<Vec<u8>>> {
         let raw = hear::short(s, kept, size, PATIENCE)?;

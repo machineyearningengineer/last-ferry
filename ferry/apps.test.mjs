@@ -180,11 +180,18 @@ T("nor what 25 does between 10 and 40, and what came in between isn't read", rea
 renameSync(`${shelf}/Tall Ships/Chapter 26.cbz`, `${shelf}/Tall Ships/Chapter 90.cbz`); rmSync(`${shelf}/Tall Ships/Chapter 27.cbz`); run("look", shelf); await sorts(ships)
 await reach(ships, 27); const gone1 = readIn("Tall Ships"); await reach(ships, 28)
 T("a number whose chapter is gone finishes nothing, and one that moved away isn't before 28", gone1 === 16 && readIn("Tall Ships") === 17, `${gone1} ${readIn("Tall Ships")}`)
-// Another edition of chapter 1 turns out to be chapter 3. It was 1 in Mihon, but it isn't read because 5 is, and 1 is still the other.
+// Another edition of chapter 1 turns out to be chapter 3. Both were 1 in Mihon, so nobody knows which one an old 1 means.
 write("Far Hills", ["Chapter 1", "Chapter 2", "Chapter 5"]); const hills = await called1("Far Hills"); await booksOf(hills); write("Far Hills", ["Chapter 1 [Other]"]); const both = await sorts(hills)
-renameSync(`${shelf}/Far Hills/Chapter 1 [Other].cbz`, `${shelf}/Far Hills/Chapter 3.cbz`); run("look", shelf); await reach(hills, 5); const split = doneIn("Far Hills"), apart = await sorts(hills)
-rmSync(`${shelf}/Far Hills/Chapter 1.cbz`); run("look", shelf); await reach(hills, 5); await reach(hills, 1)
-T("an edition that becomes a chapter of its own isn't finished by an old number", both.join() === "1,1,2,5" && split === "true,true,false,true" && apart.join() === "1,2,3,5" && doneIn("Far Hills") === "true,false,true", `${both} | ${split} | ${apart} | ${doneIn("Far Hills")}`)
+renameSync(`${shelf}/Far Hills/Chapter 1 [Other].cbz`, `${shelf}/Far Hills/Chapter 3.cbz`); run("look", shelf); await reach(hills, 1); const neither = doneIn("Far Hills"); await reach(hills, 5); const split = doneIn("Far Hills"), apart = await sorts(hills)
+await reach(hills, 1.1)
+T("an edition that becomes a chapter of its own isn't finished by an old number", both.join() === "1,1,2,5" && neither === "false,false,false,false" && split === "false,true,false,true" && apart.join() === "1.1,2,3,5" && doneIn("Far Hills") === "true,true,false,true", `${both} | ${neither} | ${split} | ${apart} | ${doneIn("Far Hills")}`)
+// The same, when Mihon heard of both at once, and the one that moved calls itself what both were called.
+write("Twin Rivers", ["Volume 1/Chapter 1", "Volume 1/Chapter 2", "Volume 2/Chapter 1", "Volume 2/Chapter 1 [Other]", "Volume 2/Chapter 2"]); const twins = await called1("Twin Rivers"), pair = await sorts(twins)
+renameSync(`${shelf}/Twin Rivers/Volume 2/Chapter 1 [Other].cbz`, `${shelf}/Twin Rivers/Volume 1/Chapter 3.cbz`); run("look", shelf); await reach(twins, 3); const old3 = doneIn("Twin Rivers"), now5 = await sorts(twins); await reach(twins, 3); await reach(twins, 4)
+T("nor is one that came at the same time", pair.join() === "1,2,3,3,4" && old3 === "false,false,false,false,false" && now5.join() === "1,2,3.1,3.2,4" && doneIn("Twin Rivers") === "true,true,false,false,true", `${pair} | ${old3} | ${now5} | ${doneIn("Twin Rivers")}`)
+write("Low Tide", ["Chapter 4", "Chapter 5", "Chapter 6"]); const tide = await called1("Low Tide"); await booksOf(tide)
+renameSync(`${shelf}/Low Tide/Chapter 5.cbz`, `${shelf}/Low Tide/Chapter 50.cbz`); write("Low Tide", ["Chapter 7", "Chapter 8"]); const room = await sorts(tide); await reach(tide, 8)
+T("new chapters get numbers after one moved away", room.join() === "4,6,7,8,5" && doneIn("Low Tide") === "true,true,true,true,false", `${room} | ${doneIn("Low Tide")}`)
 const kept = [await sorts(roads), await sorts(ships)].join()
 stops[0](); for (const f of readdirSync(data).filter(f => /^[0-9a-f]+-.*\.db/.test(f))) rmSync(`${data}/${f}`); run("look", shelf); await share(door)
 T("numbers stay when Ferry starts again with a new index", [await sorts(roads), await sorts(ships)].join() === kept && (await reach(roads, 51)).code === 200 && readIn("Old Roads") === 2)
@@ -194,16 +201,31 @@ T("numbers stay when Ferry starts again with a new index", [await sorts(roads), 
 { const at = `${data}/apps.json`, was = readFileSync(at); writeFileSync(at, "{"); const r = run("passwords", shelf); writeFileSync(at, was)
   T("a damaged list isn't an empty one", r.code !== 0 && /is damaged/.test(r.said), r.said) }
 // The password is looked up when the question begins, so it can end while the rest is still on its way.
-const halfway = (path, password, said, then) => new Promise((ok, no) => {
-  const body = JSON.stringify(said), q = request({ host: lan, port: door, path, method: "PUT", agent: false, headers: { "x-auth-user": "ferry", "x-auth-key": md5(password), "x-api-key": password, "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, s => { s.resume(); s.on("end", () => ok(s.statusCode)) })
-  q.on("error", no); q.write(body.slice(0, 5)); setTimeout(() => { then(); q.end(body.slice(5)) }, 1000)
+const sent = (path, password, said, part, then) => new Promise((ok, no) => {
+  const body = JSON.stringify(said), q = request({ host: lan, port: door, path, method: "PUT", agent: false, headers: { "x-auth-user": "ferry", "x-auth-key": md5(password), "x-api-key": password, "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, s => { let text = ""; s.on("data", d => { text += d }); s.on("end", () => ok({ code: s.statusCode, text, headers: s.headers })) })
+  q.on("error", no); q.write(body.slice(0, part)); setTimeout(() => { try { then() } catch (e) { no(e) } q.end(body.slice(part)) }, 1000)
 })
+const halfway = async (path, password, said, then) => (await sent(path, password, said, 5, then)).code
+// All of it is here, but something else is writing, so it waits. The password ends before its turn comes.
+const queued = async (path, password, said, then) => {
+  const held = new DatabaseSync(`${data}/yours.db`); held.exec("begin immediate"); let early = true, code = 0
+  const answer = sent(path, password, said, undefined, () => { code = then(); early = false; held.exec("rollback"); held.close() })
+  const r = await answer; return { ...r, waited: !early && code === 0 }
+}
 { const slow = J("password", "Slow").password, was = JSON.stringify(works()), at = "/opds/syncs/progress", there = { progress: "1", percentage: 0.25, device: "Kobo", device_id: "K1" }
   const fine = await halfway(at, slow, { document: "0".repeat(32), ...there }, () => {}), code = await halfway(at, slow, { document: two, ...there }, () => run("revoke", "Slow", shelf))
   T("a place that's still coming when its password ends isn't kept", fine === 200 && code === 404 && JSON.stringify(works()) === was, `${fine} ${code} ${works()[1].page}`) }
 { const slow = J("password", "Slow").password, was = doneIn("Night Buses"), at = `/opds${path(buses)}`
   const fine = await halfway(at, slow, { lastBookNumberSortRead: 10.1 }, () => {}), code = await halfway(at, slow, { lastBookNumberSortRead: 11 }, () => run("revoke", "Slow", shelf))
   T("and it's the same for Mihon", fine === 200 && code === 404 && was === "true,true,false" && doneIn("Night Buses") === was, `${fine} ${code} ${doneIn("Night Buses")}`) }
+const end1 = () => run("revoke", "Slow", shelf).code, stranger = r => same(r) && r.waited && !r.headers["set-cookie"]
+{ const slow = J("password", "Slow").password, at = "/opds/syncs/progress", there = part => ({ document: two, progress: String(part * 4), percentage: part, device: "Kobo", device_id: "K1" })
+  const fine = await queued(at, slow, there(0.5), () => 0), was = JSON.stringify(works()), page = works()[1].page, late = await queued(at, slow, there(0.75), end1)
+  T("a place that waits its turn while its password ends isn't kept", fine.code === 200 && fine.waited && page === 1 && stranger(late) && JSON.stringify(works()) === was, `${fine.code} ${fine.waited} ${page} ${late.code} ${late.waited} ${works()[1].page}`) }
+{ const slow = J("password", "Slow").password, at = `/opds${path(tide)}`
+  write("Low Tide", ["Chapter 9", "Chapter 10"]); await booksOf(tide)
+  const fine = await queued(at, slow, { lastBookNumberSortRead: 9 }, () => 0), was = doneIn("Low Tide"), late = await queued(at, slow, { lastBookNumberSortRead: 10 }, end1)
+  T("nor is one from Mihon", fine.code === 200 && fine.waited && was === "true,true,true,true,true,false,false" && stranger(late) && doneIn("Low Tide") === was, `${fine.code} ${fine.waited} ${was} ${late.code} ${late.waited} ${doneIn("Low Tide")}`) }
 const ended = run("revoke", "Kobo", shelf)
 T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await find()) && same(await mihon(path(buses), { cookie })) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")

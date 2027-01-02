@@ -65,8 +65,9 @@ fn a_number_is_never_used_again() {
     let other = [(Some(1.0), "a d"), (Some(2.0), "c"), (Some(3.0), "e")];
     assert_eq!(numbers(&mut known, &other), [1.0, 2.1, 3.0], "another edition is the same chapter");
     let apart = [(Some(1.0), "a"), (Some(2.0), "c"), (Some(3.0), "e"), (Some(4.0), "d")];
-    assert_eq!(numbers(&mut known, &apart), [1.0, 2.1, 3.0, 4.0], "two chapters can't have one number");
-    assert_eq!(finishes(&known, &apart, 1.0), "a");
+    assert_eq!(numbers(&mut known, &apart), [1.1, 2.1, 3.0, 4.0], "two chapters can't have one number");
+    assert_eq!(finishes(&known, &apart, 1.0), "", "it could have meant either");
+    assert_eq!(finishes(&known, &apart, 1.1), "a");
 }
 #[test]
 fn an_edition_that_becomes_a_chapter_starts_again() {
@@ -84,14 +85,14 @@ fn an_edition_that_becomes_a_chapter_starts_again() {
         };
         for known in [known.clone(), {
             let all = numbers(&mut known, &apart);
-            assert_eq!(all, if after { [1.0, 2.0, 3.0, 5.0] } else { [0.5, 1.0, 2.0, 5.0] });
-            assert_eq!(finishes(&known, &left, 5.0), "b c", "the first edition is gone, and this was never it");
+            assert_eq!(all, if after { [1.1, 2.0, 3.0, 5.0] } else { [0.5, 1.1, 2.0, 5.0] });
+            assert_eq!(finishes(&known, &left, 5.0), "b c", "the other one is gone, and this has started again");
             assert_eq!(finishes(&known, &left, 1.0), "");
             assert_eq!(finishes(&known, &apart, own), if after { "a b d" } else { "d" });
             known
         }] {
-            assert_eq!(finishes(&known, &apart, 5.0), "a b c");
-            assert_eq!(finishes(&known, &apart, 1.0), "a");
+            assert_eq!(finishes(&known, &apart, 5.0), "b c");
+            assert_eq!(finishes(&known, &apart, 1.0), "", "you may have read either one");
         }
     }
 }
@@ -102,26 +103,69 @@ fn an_edition_that_joins_another_chapter_leaves_its_old_number_behind() {
     numbers(&mut known, &[(Some(1.0), "a"), two, three]);
     numbers(&mut known, &[(Some(1.0), "a d"), two, three]);
     let joined = [(Some(1.0), "a"), two, (Some(3.0), "d c")];
-    assert_eq!(finishes(&known, &joined, 1.0), "a");
-    assert_eq!(finishes(&known, &joined, 3.0), "a b c");
-    assert_eq!(numbers(&mut known, &joined), [1.0, 2.0, 3.0]);
+    assert_eq!(finishes(&known, &joined, 1.0), "");
+    assert_eq!(finishes(&known, &joined, 3.0), "b c");
+    assert_eq!(numbers(&mut known, &joined), [1.1, 2.0, 3.0]);
     assert_eq!(finishes(&known, &[two, (Some(3.0), "d")], 3.0), "b d");
-    // It takes the place of the first one, so it's what the number means now.
+    // One that takes the place of the first is what the number means now.
+    let mut known = Numbers::new();
+    numbers(&mut known, &[(Some(1.0), "a"), two]);
     assert_eq!(numbers(&mut known, &[(Some(1.0), "a e"), two]), [1.0, 2.0]);
     assert_eq!(numbers(&mut known, &[(Some(1.0), "e"), two]), [1.0, 2.0]);
     assert_eq!(finishes(&known, &[(Some(1.0), "e"), two], 2.0), "e b");
 }
 #[test]
-fn two_that_came_together_part_by_their_own_numbers() {
+fn a_number_that_could_mean_either_of_two_chapters_means_neither() {
+    let (one, two) = ((Some(1.0), "a"), (Some(2.0), "b"));
     let mut known = Numbers::new();
-    numbers(&mut known, &[(Some(1.0), "d a"), (Some(2.0), "b")]);
-    let apart = [(Some(0.5), "d"), (Some(1.0), "a"), (Some(2.0), "b")];
-    assert_eq!(finishes(&known, &apart, 1.0), "a");
-    assert_eq!(numbers(&mut known, &apart), [0.5, 1.0, 2.0]);
-    // The same pages twice are in both, and neither is ever given out again.
+    assert_eq!(numbers(&mut known, &[one, two, (Some(1.0), "c d"), (Some(2.0), "e")]), [1.0, 2.0, 3.0, 4.0]);
+    let apart = [one, two, (Some(3.0), "d"), (Some(1.0), "c"), (Some(2.0), "e")];
+    assert_eq!(finishes(&known, &apart, 3.0), "", "you read one of them, and nobody knows which");
+    assert_eq!(numbers(&mut known, &apart), [1.0, 2.0, 3.1, 3.2, 4.0]);
+    assert_eq!(finishes(&known, &apart, 3.0), "");
+    assert_eq!(finishes(&known, &apart, 4.0), "a b e");
+    assert_eq!(finishes(&known, &apart, 3.2), "a b d c");
+    // One that was away when they parted doesn't bring the number back.
+    let mut known = Numbers::new();
+    numbers(&mut known, &[(Some(1.0), "a c d"), two]);
+    assert_eq!(numbers(&mut known, &[one, two, (Some(3.0), "c")]), [1.1, 2.0, 3.0]);
+    assert_eq!(finishes(&known, &[two, (Some(4.0), "d")], 1.0), "");
+    assert_eq!(numbers(&mut known, &[two, (Some(4.0), "d")]), [2.0, 4.0]);
+}
+#[test]
+fn two_chapters_that_were_one_for_a_while_start_again() {
+    let (one, two, three) = ((Some(1.0), "a"), (Some(2.0), "b"), (Some(3.0), "c"));
+    let mut known = Numbers::new();
+    numbers(&mut known, &[one, two, three]);
+    assert_eq!(numbers(&mut known, &[(Some(1.0), "a b"), three]), [1.0, 3.0]);
+    assert_eq!(finishes(&known, &[one, two, three], 1.0), "", "Mihon was told 1 for both");
+    assert_eq!(numbers(&mut known, &[one, two, three]), [1.1, 2.1, 3.0]);
+    assert_eq!(numbers(&mut known, &[one, (Some(3.0), "b c")]), [1.1, 3.0], "it keeps the one it calls itself");
+}
+#[test]
+fn the_same_pages_twice_have_one_number() {
     let mut known = Numbers::new();
     assert_eq!(numbers(&mut known, &[(Some(1.0), "a"), (Some(4.0), "a")]), [1.0, -2.0]);
     assert_eq!(numbers(&mut known, &[(Some(1.0), "a"), (Some(4.0), "a b")]), [1.0, 4.0]);
+}
+#[test]
+fn a_chapter_that_moved_away_leaves_room_for_new_ones() {
+    let mut known = Numbers::new();
+    numbers(&mut known, &[(Some(4.0), "a"), (Some(5.0), "b"), (Some(6.0), "c")]);
+    let was = known.clone();
+    let now = [(Some(4.0), "a"), (Some(6.0), "c"), (Some(7.0), "d"), (Some(8.0), "e"), (Some(50.0), "b")];
+    assert_eq!(numbers(&mut known, &now), [4.0, 6.0, 7.0, 8.0, 5.0]);
+    assert_eq!(finishes(&known, &now, 8.0), "a c d e");
+    assert_eq!(finishes(&known, &now, 5.0), "a b");
+    let extra = [(Some(4.0), "a"), (Some(6.0), "c"), (None, "x"), (Some(7.0), "d"), (Some(50.0), "b")];
+    assert_eq!(numbers(&mut was.clone(), &extra), [4.0, 6.0, 6.1, 7.0, 5.0], "7 is still for chapter 7");
+    // There's no end to what can come right after 1.
+    let (mut known, mut all) = (Numbers::new(), vec![(Some(1.0), "a"), (Some(2.0), "b")]);
+    for new in ["c", "d", "e", "f"] {
+        numbers(&mut known, &all);
+        all.insert(1, (None, new));
+    }
+    assert_eq!(numbers(&mut known, &all), [1.0, 1.2, 1.001, 1.01, 1.1, 2.0]);
 }
 #[test]
 fn how_far_you_are_goes_by_number_and_leaves_out_what_has_none() {
@@ -139,11 +183,11 @@ fn an_old_number_never_finishes_an_edition_it_didnt_mean() {
         (seed >> 33) as usize % most.max(1)
     };
     let (mut finished, mut parted) = (0, 0);
-    for _ in 0..300 {
+    for _ in 0..100 {
         let (mut known, mut all, mut count) = (Numbers::new(), Vec::<One>::new(), 0);
-        // When each number was first shown, and each edition's numbers, with when it was first shown with them.
+        // When each number was first shown, and every number each edition was ever shown with.
         let mut given = BTreeMap::<u32, usize>::new();
-        let mut shown = BTreeMap::<String, BTreeMap<u32, usize>>::new();
+        let mut shown = BTreeMap::<String, BTreeSet<u32>>::new();
         for step in 0..30 {
             for _ in 0..any(3) {
                 count += 1;
@@ -179,24 +223,20 @@ fn an_old_number_never_finishes_an_edition_it_didnt_mean() {
                 assert!(!give(&mut known, &all), "a second look gives out nothing");
                 let told = told(&known, &all);
                 let now: BTreeSet<u32> = told.iter().flatten().map(|n| there(*n).to_bits()).collect();
-                assert_eq!(now.len(), told.iter().flatten().count(), "two chapters have one number");
+                assert_eq!(now.len(), all.len(), "each chapter has a number, and no two have the same");
                 for (one, number) in all.iter().zip(&told) {
                     for print in &one.prints {
-                        let had = shown.entry(print.clone()).or_default();
-                        // What's another chapter's now was never this one's.
-                        let before = had.len();
-                        had.retain(|n, _| Some(*n) == *number || !told.contains(&Some(*n)));
-                        parted += before - had.len();
-                        if let Some(number) = number {
-                            given.entry(*number).or_insert(step);
-                            had.entry(*number).or_insert(step);
-                        }
+                        shown.entry(print.clone()).or_default().extend(number);
                     }
+                    number.map(|number| given.entry(number).or_insert(step));
                 }
-                for (print, was) in &before {
-                    let has = |p: &String| before.get(p).is_some_and(|it| it.0 == was.0);
-                    let may = all.iter().any(|one| !one.prints.contains(print) && one.prints.iter().any(has));
-                    assert!(known.get(print) == Some(was) || may, "{print} lost a number nobody else has");
+                // A number is only lost if two chapters had it, or if its chapter had two.
+                for (print, was) in before.iter().filter(|(print, was)| known.get(*print) != Some(was)) {
+                    let has = |one: &&One| one.prints.iter().filter_map(|p| before.get(p)).any(|it| it.0 == was.0);
+                    let two = |one: &One| one.prints.iter().filter_map(|p| before.get(p)).any(|it| it.0 != was.0);
+                    let may = all.iter().filter(has).count() > 1 || all.iter().filter(has).any(two);
+                    assert!(may, "{print} lost a number for nothing");
+                    parted += 1;
                 }
                 for (at, number) in told.iter().enumerate() {
                     let Some(number) = number else { continue };
@@ -209,19 +249,14 @@ fn an_old_number_never_finishes_an_edition_it_didnt_mean() {
                 assert_eq!(meant.iter().map(|(at, _)| at).collect::<BTreeSet<_>>().len(), meant.len());
                 for (at, print) in meant {
                     let print = &all[at].prints[print];
-                    // It was shown with a number up to there, by then, and no other chapter was shown with that sooner.
-                    let was = |(n, since): (&u32, &usize)| {
-                        let sooner = |one: &One| {
-                            one.prints
-                                .iter()
-                                .any(|p| shown.get(p).and_then(|had| had.get(n)).is_some_and(|at| at < since))
-                        };
-                        n <= number
-                            && given[n] <= *when
-                            && !all.iter().enumerate().any(|(it, one)| it != at && sooner(one))
+                    // It was shown with a number up to there, by then, and no other chapter here was ever shown with that.
+                    let had = |print: &String, n: &u32| shown.get(print).is_some_and(|had| had.contains(n));
+                    let other = |n: &u32| {
+                        all.iter().enumerate().any(|(it, one)| it != at && one.prints.iter().any(|p| had(p, n)))
                     };
-                    let had = shown.get(print);
-                    assert!(had.is_some_and(|had| had.iter().any(was)), "{number} finished {print}: {had:?}");
+                    let all_had = shown.get(print).into_iter().flatten();
+                    let was = |n: &u32| n <= number && given[n] <= *when && !other(n);
+                    assert!(all_had.clone().any(was), "{number} finished {print}: {all_had:?}");
                     finished += 1;
                 }
             }

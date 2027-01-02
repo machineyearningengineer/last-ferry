@@ -19,7 +19,7 @@ use crate::{
 use ferry_integrations::komga::{Ask, Asked, COOKIE, Key};
 use numbers::One;
 use serde_json::{Value, json};
-use std::io;
+use std::{io, path::Path};
 
 mod numbers;
 
@@ -72,7 +72,7 @@ fn said(site: &Site, ask: &Ask, raw: &[u8], app: &App) -> R<Option<Said>> {
         Ask::Pages { book } => site.with(|shelf| pages(shelf, book, all))?,
         Ask::Progress { place } => site.with(|shelf| progress(shelf, place, all))?,
         Ask::Reached { place } => site.with(|shelf| {
-            reached(shelf, place, raw, all)?;
+            reached(shelf, place, raw, app, &site.home)?;
             progress(shelf, place, all)
         })?,
         Ask::Cover { place } => return opds::cover(site, place, app, false),
@@ -270,11 +270,12 @@ fn progress(shelf: &Shelf, place: &str, all: bool) -> R<Option<Value>> {
 }
 /// Finishes everything up to the last chapter Mihon says you finished, as far as it's sure what that means. It never marks
 /// anything unread, and gives out no numbers.
-fn reached(shelf: &Shelf, place: &str, raw: &[u8], all: bool) -> R<()> {
+fn reached(shelf: &Shelf, place: &str, raw: &[u8], app: &App, home: &Path) -> R<()> {
     let said: Value = serde_json::from_slice(raw)?;
-    let Some(series) = one(shelf, place, all)? else { return Ok(()) };
+    let Some(series) = one(shelf, place, app.private)? else { return Ok(()) };
     let Some(last) = said["lastBookNumberSortRead"].as_f64().filter(|n| *n > 0.0) else { return Ok(()) };
     shelf.finish(|| {
+        app.still(shelf, home)?;
         let (all, ones) = opened(shelf, &series)?;
         let meant = numbers::meant(&numbers::read(shelf, &series)?, &ones, last);
         let finish = |(at, chapter): (usize, Chapter)| {
