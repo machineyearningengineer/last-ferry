@@ -29,6 +29,7 @@ class Swap:
         self.says = self.dir / "says"; self.lab.env["KEEPER_SAYS"] = str(self.says)
         keeper = f"{self.app}/Contents/Helpers/ferry-keeper"
         shutil.copy(KEEPER, keeper); sh("codesign", "-fs", "-", keeper)
+        sh("plutil", "-replace", "FerryUpdateKey", "-string", sh(OFFER, "key").strip(), f"{self.app}/Contents/Info.plist")
         self.stamp(self.app, OLD)
         north = self.lab.series["Northbound"]
         self.first = self.lab.cli("shelf", "--series", north)["works"][0]["release"]
@@ -37,6 +38,8 @@ class Swap:
         self.lab.cli("note", self.first, "--page", "3", "--note", "Look at the lamp again")
         self.draft()
         self.settings = tempfile.mkdtemp(dir=self.dir)
+        chosen = Path(self.lab.home, "Library/Application Support/page.lastferry.app/ferry-update.channel")
+        chosen.parent.mkdir(parents=True, exist_ok=True); chosen.write_text("edge")
     def kept(self):
         """Where Ferry keeps what's yours, and the drafts in it."""
         for f in Path(self.lab.data).iterdir():

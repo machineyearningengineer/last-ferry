@@ -534,6 +534,7 @@ version = "0.1.0"
 dependencies = [
  "ferry-core",
  "ferry-renewal",
+ "ferry-running",
  "rustix",
  "rustls",
  "serde",
@@ -549,6 +550,13 @@ dependencies = [
  "ferry-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ferry-running"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

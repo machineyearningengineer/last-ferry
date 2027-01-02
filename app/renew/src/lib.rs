@@ -3,13 +3,15 @@
 mod feed;
 mod keep;
 mod line;
+mod note;
 mod place;
 mod stage;
 
 pub use feed::{Feed, Newest};
 use ferry_core::PublicKey;
-use ferry_renewal::{Channel, Step, Version, Want};
+use ferry_renewal::{Channel, Version, Want};
 pub use keep::{Found, Opening, Show, help};
+pub use note::Promise;
 pub use place::{Lock, Place, Seal, about, seal, whole};
 use serde_json::{Value, json};
 pub use stage::take;
@@ -68,7 +70,7 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         },
         "update-heard" => |at, _| keep::heard(at).map(|()| json!(true)),
         "update-restart" => |at, _| restart(at),
-        "update-begin" => |at, _| begin(at),
+        "update-begin" => begin,
         "update-ready" => |at, _| at.ready().map(|()| json!(true)),
         "update-quit" => |at, _| at.quit().map(|()| json!(true)),
         _ => return None,
@@ -84,12 +86,12 @@ fn state(at: &Place, _: &Value) -> R<Value> {
         "failed": journal.as_ref().and_then(|j| j.news()),
     }))
 }
-/// The version that only needs a restart, if it's still the one that was checked.
+/// The version that only needs a restart, if the publisher's note is still about exactly that one.
 fn waiting(at: &Place) -> Option<String> {
     let journal = at.read()?;
     stage::waiting(&journal)?;
-    let [here, beside] = at.seals().map(|seal| seal.map(|seal| seal.print));
-    let fits = matches!(journal.next(here.as_deref(), beside.as_deref()), Step::Begin | Step::Exchange);
+    // Once it's in, what's beside it is the one to go back to, and that's never newer.
+    let fits = at.may_go_in(&journal, note::chosen());
     let [_, version] = journal.to;
     fits.then_some(version)
 }
@@ -122,7 +124,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
         "why": why.map(|why| why.to_string()),
     }))
 }
-fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<ferry_renewal::Build> {
+fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<Promise> {
     if let Some(why) = at.stuck() {
         return Err(why.into());
     }
@@ -141,11 +143,13 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
     let feed = Feed::new(&mine.feed)?;
     *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&feed.stop));
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
-    let build = promised(at, &mine, channel, &feed, &newest)?;
+    let promise = promised(at, &mine, channel, &feed, &newest)?;
+    let build = &promise.build;
+    note::choose(channel)?;
     if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
         at.prepare()?;
         let held = at.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
-        take(at, &build, feed.zip(&newest)?, &held)?;
+        take(at, &promise, feed.zip(&newest)?, &held)?;
         // It was all here already, and was being checked.
         if feed.stop.load(Ordering::SeqCst) {
             at.throw_away()?;
@@ -171,7 +175,10 @@ fn restart(at: &Place) -> R<Value> {
     keeper(at, &at.app.join(KEEPER)).map(|()| json!(true))
 }
 /// Said first thing. True if this version keeps failing and has to close, so that the old one can come back.
-fn begin(at: &Place) -> R<Value> {
+fn begin(at: &Place, told: &Value) -> R<Value> {
+    if let Some(own) = told.get("note").and_then(Value::as_str) {
+        note::own(own);
+    }
     if at.begin()? == Found::Fine {
         return Ok(json!(false));
     }
@@ -189,7 +196,8 @@ fn keeper(at: &Place, program: &Path) -> R<()> {
     if hold.as_mut().is_some_and(|keeper| matches!(keeper.try_wait(), Ok(None))) {
         return Ok(());
     }
-    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside(at)?.into()];
+    let channel = note::chosen().map_or_else(|| "none".into(), |channel| channel.to_string());
+    let mut all: Vec<OsString> = vec![at.app.clone().into(), inside(at)?.into(), channel.into()];
     all.extend(std::env::args_os().skip(1));
     let mut keeper = Command::new(program);
     keeper.args(all).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);

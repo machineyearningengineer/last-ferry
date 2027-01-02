@@ -4,7 +4,7 @@ use crate::{
     line::{Line, Word, say},
     place::{Place, whole},
 };
-use ferry_renewal::{Journal, Phase, Step};
+use ferry_renewal::{Channel, Journal, Phase, Step};
 use std::{
     ffi::{OsStr, OsString},
     io::{Read, stdin},
@@ -27,6 +27,8 @@ const CLOSING: Duration = Duration::from_secs(5);
 pub struct Opening {
     /// The program inside the app, such as `Contents/MacOS/Ferry`.
     pub program: PathBuf,
+    /// The one you chose. Without it nothing new goes in, but the old one can still come back.
+    pub channel: Option<Channel>,
     /// What it's told. The same as the one that closed was.
     pub args: Vec<OsString>,
     /// How long it may take to show a window.
@@ -51,16 +53,25 @@ pub enum Show {
     /// The new one doesn't start, and the old one is damaged.
     Stuck,
 }
-/// The helper, told `APP PROGRAM [ARGUMENTS]`. It waits for whoever started it to close, which closes this program's input,
-/// and carries the update on.
+/// Whether the app is open, apart from in whoever asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Others {
+    Open,
+    Closed,
+    /// The system wouldn't say. Then nothing may move, but Ferry may still be opened.
+    Unsure,
+}
+/// The helper, told `APP PROGRAM CHANNEL [ARGUMENTS]`. It waits for whoever started it to close, which closes this
+/// program's input, and carries the update on.
 pub fn help(mut told: impl Iterator<Item = OsString>, show: &mut dyn FnMut(&OsStr, Show)) -> R<()> {
-    let (Some(app), Some(program)) = (told.next(), told.next()) else {
+    let (Some(app), Some(program), Some(channel)) = (told.next(), told.next(), told.next()) else {
         return Err("Ferry starts this by itself when it restarts into a new version".into());
     };
     let place = Place::new(Path::new(&app))?;
     // The first start of a new version may rebuild its index, and the screens themselves give up on that after a minute.
     let [patience, settle] = [120, 10].map(Duration::from_secs);
-    let opening = Opening { program: program.into(), args: told.collect(), patience, settle };
+    let channel = channel.to_str().and_then(Channel::read);
+    let opening = Opening { program: program.into(), channel, args: told.collect(), patience, settle };
     // The app holds the other end, and the system closes it however the app ends.
     let (gone, went) = mpsc::channel();
     thread::spawn(move || {
@@ -100,6 +111,10 @@ impl Place {
         {
             return Ok(());
         }
+        // Somebody was quicker and opened it by hand. Two of them would be writing to the same things.
+        if self.others(&opening.program) == Others::Open {
+            return Ok(());
+        }
         let mut now = self.open(opening)?;
         // If the old one couldn't come back, this is the one that fails. It mustn't ask for a helper again while this one
         // is still here, or the two would take turns for ever.
@@ -126,26 +141,33 @@ impl Place {
             step(&format!("{next:?}"));
             let back = journal.phase == Phase::Returning;
             match next {
-                // Everything was checked when it arrived. It has been lying there since.
-                Step::Begin | Step::Exchange if !back && !whole(&self.beside()) => {
-                    self.throw_away()?;
+                // Everything was checked when it arrived. It has been lying there since, where others can reach it.
+                Step::Begin | Step::Exchange
+                    if !back && !(self.may_go_in(&journal, opening.channel) && whole(&self.beside())) =>
+                {
+                    // On a full disk it stays where it is, and is found out again next time.
+                    drop(self.throw_away());
                     return Ok(false);
                 }
-                // A second copy of Ferry was opened, and this would change the app it's running from.
-                Step::Begin | Step::Exchange if !back && !self.free(&opening.program) => return Ok(false),
+                // The new one doesn't start and the old one is no longer what it was. Nobody can choose between them but you.
+                Step::Exchange if back && !(self.may_come_back(&journal) && whole(&self.beside())) => {
+                    journal.took(Step::Forget);
+                    drop(self.write(&journal));
+                    step("Stuck");
+                    return Ok(true);
+                }
+                // A second copy of Ferry was opened, and this would change the app it's running from. What's written down
+                // stays as it is, for when that one has closed.
+                Step::Begin | Step::Exchange | Step::Try if self.others(&opening.program) == Others::Open => {
+                    return Ok(true);
+                }
+                Step::Begin | Step::Exchange if self.others(&opening.program) != Others::Closed => return Ok(false),
                 // Until now nothing has moved, so a full disk only means no update today.
                 Step::Begin => {
                     journal.took(next);
                     if self.write(&journal).is_err() {
                         return Ok(false);
                     }
-                }
-                // The new one doesn't start and the old one is no longer what it was. Nobody can choose between them but you.
-                Step::Exchange if back && !whole(&self.beside()) => {
-                    journal.took(Step::Forget);
-                    drop(self.write(&journal));
-                    step("Stuck");
-                    return Ok(true);
                 }
                 Step::Exchange => {
                     if self.exchange().is_err() {
@@ -184,16 +206,17 @@ impl Place {
             }
         }
     }
-    /// Whether nobody has this app open, once one that's closing has had time to.
-    fn free(&self, program: &Path) -> bool {
+    /// Whether anybody has this app open, once one that's closing has had time to.
+    fn others(&self, program: &Path) -> Others {
         let until = Instant::now() + CLOSING;
         loop {
-            // If that can't be told, it's treated as open. The update is still there next time.
-            if self.open_elsewhere(program).is_ok_and(|open| !open) {
-                return true;
-            }
+            let now = match self.open_elsewhere(program) {
+                Ok(false) => return Others::Closed,
+                Ok(true) => Others::Open,
+                Err(_) => Others::Unsure,
+            };
             if Instant::now() >= until {
-                return false;
+                return now;
             }
             thread::sleep(Duration::from_millis(100));
         }
@@ -261,22 +284,28 @@ impl Place {
     /// went, this start counts as a try of its own.
     pub fn begin(&self) -> R<Found> {
         let Some(mut journal) = self.read() else { return Ok(Found::Fine) };
+        // A helper that's watching lets go as soon as it hears this one, so whether there is one has to be known first.
+        let held = self.lock(Duration::ZERO);
         say(Word::Begun);
-        if matches!(journal.phase, Phase::Good | Phase::Returned) {
+        if held.is_none() || matches!(journal.phase, Phase::Good | Phase::Returned) {
             return Ok(Found::Fine);
         }
-        let Some(_held) = self.lock(Duration::ZERO) else { return Ok(Found::Fine) };
         let [at, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
         let next = journal.next(at.as_deref(), beside.as_deref());
         match next {
-            Step::GoBack => return Ok(Found::Leave),
-            // Whatever was about to move hasn't. If that's back to the old one, the helper has to do it.
-            Step::Exchange if journal.phase == Phase::Returning => return Ok(Found::Leave),
+            // The helper has to do it. But never for an app that isn't the one this was an update of.
+            Step::GoBack | Step::Exchange if next == Step::GoBack || journal.phase == Phase::Returning => {
+                if self.may_come_back(&journal) {
+                    return Ok(Found::Leave);
+                }
+                journal.took(Step::Forget);
+            }
+            // Whatever was about to move hasn't.
             Step::Exchange => journal.phase = Phase::Staged,
             Step::Try | Step::Returned => journal.took(next),
             // Somebody put another app here themselves. If its signature can't be read right now, that's for next time.
             Step::Forget if at.is_some() => journal.took(next),
-            Step::Begin | Step::Rest | Step::Forget => return Ok(Found::Fine),
+            Step::Begin | Step::GoBack | Step::Rest | Step::Forget => return Ok(Found::Fine),
         }
         self.write(&journal)?;
         COUNTED.store(next == Step::Try, Ordering::SeqCst);

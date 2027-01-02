@@ -207,7 +207,7 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
         ("rate", json!({"to":by,"number":3,"about":"release","of":print,"answer":"good"}), "answer", json!(1)),
         (
             "build",
-            json!({"channel":"stable","version":"0.1.0","target":"macos-arm64","bytes":5,"print":print,"notes":"Faster"}),
+            json!({"channel":"stable","version":"0.1.0","target":"macos-arm64","bytes":5,"print":print,"app":"1a".repeat(20),"notes":"Faster"}),
             "bytes",
             json!("5"),
         ),

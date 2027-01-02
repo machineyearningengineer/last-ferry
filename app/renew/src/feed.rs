@@ -1,6 +1,9 @@
 //! Asks where Ferry is published what the newest one is, and fetches it. Only ever when somebody asked.
-use crate::R;
-use ferry_renewal::{Build, Channel, Seen, Want, accept, newest};
+use crate::{
+    R,
+    note::{MOST, Promise},
+};
+use ferry_renewal::{Channel, Seen, Want, accept, newest};
 use serde::Deserialize;
 use std::{
     io::{self, Read},
@@ -19,9 +22,8 @@ use ureq::{
     tls::{RootCerts, TlsConfig},
 };
 
-/// The list of versions, and one build's promise. Both are read whole.
+/// The list of versions. It's read whole, and so is one build's promise.
 const MOST_LIST: u64 = 8 << 20;
-const MOST_BUILD: u64 = 64 << 10;
 /// The longest either of those may take, and then the whole download. Something that only trickles in would never end.
 const LONGEST: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(30 * 60)];
 /// How soon somebody who pressed Cancel is heard.
@@ -185,13 +187,14 @@ impl Feed {
         }))
     }
     /// What the promise says, if this app would take it. The page and the promise have to name the same version.
-    pub fn build(&self, newest: &Newest, want: &Want<'_>) -> R<Build> {
+    pub fn build(&self, newest: &Newest, want: &Want<'_>) -> R<Promise> {
         let [promise, _] = newest.files.as_ref().ok_or("There’s no Mac download for this version yet")?;
-        let build = accept(&self.whole(promise, MOST_BUILD)?, want)?;
+        let raw = self.whole(promise, MOST)?;
+        let build = accept(&raw, want)?;
         if build.version != newest.version {
             return Err("This update isn’t the version it’s published as. Nothing was installed".into());
         }
-        Ok(build)
+        Ok(Promise { build, raw })
     }
     /// The ZIP. Nothing about it is believed until it's been checked against the promise.
     pub fn zip(&self, newest: &Newest) -> R<impl Read + use<>> {

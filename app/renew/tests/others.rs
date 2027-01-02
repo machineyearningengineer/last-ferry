@@ -1,0 +1,149 @@
+//! More than one Ferry is open, or you're doing something else. Nothing changes under an open one, no second one is opened,
+//! and nothing comes to the front twice.
+#![cfg(target_os = "macos")]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
+mod lab;
+use ferry_renew::about;
+use ferry_renewal::Phase;
+use lab::{Lab, NEW, OLD, ends_with_old, keep, opening, staged, steps, until, version};
+use std::{
+    fs,
+    os::unix::process::CommandExt,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+/// Not a test of its own. The apps in the others are this.
+#[test]
+fn a_stand_in() {
+    lab::act();
+}
+#[test]
+fn asking_twice_waits_for_it_to_close_like_asking_once() {
+    let lab = Lab::new();
+    let place = staged(&lab, "works");
+    let mut old = lab::open(&place, "asks twice").spawn().unwrap();
+    while old.try_wait().unwrap().is_none() {
+        assert_eq!(about(&place.app, "FerryVersion").as_deref(), Some(OLD), "it changed while it was open");
+        thread::sleep(Duration::from_millis(50));
+    }
+    until("the new one to settle", || place.read().unwrap().phase == Phase::Good);
+    assert_eq!(lab.trace(), ["old", "Ok(Bool(true))", "Ok(Bool(true))", "closes", "new"]);
+}
+#[test]
+fn nothing_moves_under_another_one_that_is_open() {
+    let lab = Lab::new();
+    let place = staged(&lab, "works");
+    let mut other = lab::open(&place, "stays").spawn().unwrap();
+    until("the other one", || !lab.trace().is_empty());
+    keep(&place, 30_000);
+    let now = (place.read().unwrap().phase, version(&place.app));
+    // It says so before closing anything, too.
+    lab::open(&place, "asks").status().unwrap();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    assert_eq!(now, (Phase::Staged, OLD.into()), "{:?}", lab.trace());
+    assert!(lab.trace().last().unwrap().contains("Another Ferry is open"), "{:?}", lab.trace());
+    // The update is still there for when the other one has closed.
+    keep(&place, 30_000);
+    assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Good, NEW.into()));
+}
+#[test]
+fn going_back_waits_until_every_copy_has_closed() {
+    let lab = Lab::new();
+    let place = staged(&lab, "hangs");
+    let mut other = None;
+    steps(&place, 2500, |step| {
+        if step == "GoBack" {
+            other = Some(lab::open(&place, "").spawn().unwrap());
+            until("the other one", || lab.trace().len() == 3);
+        }
+    });
+    let now = (place.read().unwrap().phase, version(&place.app), lab.trace());
+    let mut other = other.unwrap();
+    let still = other.try_wait().unwrap().is_none();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    assert!(still, "the other one closed by itself");
+    assert_eq!(now, (Phase::Returning, NEW.into(), vec!["new".to_string(); 3]));
+    // Once it's closed, the old one comes back.
+    keep(&place, 2500);
+    assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Returned, OLD.into()));
+    ends_with_old(&lab);
+}
+#[test]
+fn another_one_is_seen_however_it_was_opened() {
+    let lab = Lab::new();
+    let place = staged(&lab, "works");
+    let program = opening(0).program;
+    assert!(!place.open_elsewhere(&program).unwrap());
+    for (path, from, name) in [
+        ("./Ferry", "Contents/MacOS", "Ferry"),
+        ("Contents/MacOS/Ferry", "", "something else"),
+        ("../Helpers/../MacOS/Ferry", "Contents/Resources", "-"),
+    ] {
+        let mut other = Command::new(path)
+            .current_dir(place.app.join(from))
+            .arg0(name)
+            .args(opening(0).args)
+            .env(lab::DOES, "stays")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let before = lab.trace().len();
+        until("the other one", || lab.trace().len() > before || other.try_wait().unwrap().is_some());
+        let seen = place.open_elsewhere(&program).unwrap();
+        other.kill().unwrap();
+        other.wait().unwrap();
+        assert!(seen, "{path} from {from}, called {name}");
+        assert!(!place.open_elsewhere(&program).unwrap(), "it has closed");
+    }
+}
+/// Somebody opens Ferry by hand while the helper is at work. Two of them would be writing to the same things.
+#[test]
+fn a_second_one_is_never_opened_beside_one_that_is_open() {
+    for (how, when, first) in [("works", "Begin", "old"), ("works", "Exchanged", "new"), ("crashes", "Rest", "old")] {
+        let lab = Lab::new();
+        let place = staged(&lab, how);
+        let (mut other, mut count) = (None, 0);
+        steps(&place, 30_000, |step| {
+            if step == when && other.is_none() {
+                let before = lab.trace().len();
+                other = Some(lab::open(&place, "stays").spawn().unwrap());
+                until("the other one", || lab.trace().len() > before);
+                count = lab.trace().len();
+            }
+        });
+        let mut other = other.unwrap();
+        let still = other.try_wait().unwrap().is_none();
+        drop(other.kill());
+        other.wait().unwrap();
+        thread::sleep(Duration::from_millis(500));
+        let trace = lab.trace();
+        assert!(still, "{when}: it closed by itself");
+        assert_eq!((trace.len(), trace.last().unwrap().as_str()), (count, first), "{when}: {trace:?}");
+    }
+}
+#[test]
+fn it_comes_to_the_front_once_as_it_opens_and_never_after_it_has_closed() {
+    for (how, last) in [("works", NEW), ("works and quits", NEW), ("quits", ""), ("crashes", OLD)] {
+        let lab = Lab::new();
+        let place = staged(&lab, how);
+        let (mut front, mut when) = (vec![], None);
+        steps(&place, 30_000, |step| {
+            if step == "Front" {
+                let open = place.open_elsewhere(&opening(0).program).unwrap();
+                front.push((about(&place.app, "FerryVersion").unwrap(), open));
+                when = Some(Instant::now());
+                fs::write(lab.0.join("quit"), "").unwrap();
+            }
+        });
+        let fine = if last.is_empty() { vec![] } else { vec![(last.to_string(), true)] };
+        assert_eq!(front, fine, "{how}");
+        // You may have gone on to something else by the time it's been open long enough to be trusted.
+        let settle = opening(0).settle;
+        assert!(how != "works" || when.unwrap().elapsed() >= settle, "it came to the front after it settled");
+    }
+}

@@ -30,11 +30,12 @@ pub(super) fn review(dir: &Path, publisher: &str) {
     // A command-shaped draft is still text. The two links point only at a loopback
     // listener, so a stray attempt to copy or pair is visible even if refused.
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    listener.set_nonblocking(true).unwrap();
     let suffix = format!("{}#{publisher}", "a".repeat(64));
     let at = listener.local_addr().unwrap();
     let probe = std::net::TcpStream::connect(at).unwrap();
+    // This one waits. A connection can be made a moment before it's there to be taken.
     assert_eq!(listener.accept().unwrap().1, probe.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
     drop(probe);
     let actions = json!({
         "comment":comment, "public":{}, "invite":{"name":"Ben","at":at.to_string()},

@@ -9,6 +9,8 @@
 !app/door/src/**
 !app/renew/Cargo.toml
 !app/renew/src/**
+!app/running/Cargo.toml
+!app/running/src/**
 !prototype/mldsa/Cargo.toml
 !prototype/mldsa/src/**
 !brand/src/**

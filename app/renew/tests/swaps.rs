@@ -2,16 +2,16 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 mod lab;
-use ferry_renew::{Found, Place, about, take, whole};
+use ferry_renew::{Found, Place, take};
 use ferry_renewal::{MOST_TRIES, Phase};
-use lab::{Lab, NEW, OLD, key, opening, promise};
+use lab::{Lab, NEW, OLD, damage, ends_with_old, keep, key, opening, promise, staged, steps, version};
 use std::{
     env, fs,
-    os::unix::process::ExitStatusExt,
+    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
     path::Path,
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const KILL: &str = "FERRY_RENEW_KILL";
@@ -37,37 +37,6 @@ fn a_helper() {
     };
     place.keep(held, &opening(30_000), &mut die).unwrap();
 }
-fn staged(lab: &Lab, how: &str) -> Place {
-    let (place, zip) = lab.pair(how);
-    place.prepare().unwrap();
-    take(&place, &promise(NEW, &zip, &key(1)), zip.as_slice(), &place.lock(Duration::ZERO).unwrap()).unwrap();
-    place
-}
-fn keep(place: &Place, patience: u64) {
-    steps(place, patience, |_| {});
-}
-/// The same, and what it did on the way.
-fn steps(place: &Place, patience: u64, mut see: impl FnMut(&str)) -> Vec<String> {
-    let mut all = vec![];
-    let held = place.lock(Duration::from_secs(5)).unwrap();
-    let mut step = |step: &str| {
-        all.push(step.to_string());
-        see(step);
-    };
-    place.keep(held, &opening(patience), &mut step).unwrap();
-    all
-}
-fn until(what: &str, yes: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(90);
-    while !yes() {
-        assert!(Instant::now() < end, "waited too long for {what}");
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-fn version(app: &Path) -> String {
-    assert!(whole(app), "{} isn't whole", app.display());
-    about(app, "FerryVersion").unwrap()
-}
 fn back(lab: &Lab, place: &Place) {
     let journal = place.read().unwrap();
     assert_eq!((journal.phase, journal.news()), (Phase::Returned, Some(NEW)));
@@ -76,14 +45,6 @@ fn back(lab: &Lab, place: &Place) {
     let trace = lab.trace();
     assert_eq!(trace.iter().filter(|who| *who == "new").count(), usize::from(MOST_TRIES), "{trace:?}");
 }
-/// The old one's line can take a moment to be written after it's opened.
-fn ends_with_old(lab: &Lab) {
-    assert!((0..100).any(|_| {
-        thread::sleep(Duration::from_millis(50));
-        lab.trace().last().is_some_and(|who| who == "old")
-    }));
-}
-
 #[test]
 fn a_new_one_that_starts_stays_and_the_old_one_is_kept() {
     let lab = Lab::new();
@@ -156,40 +117,6 @@ fn what_somebody_else_said_before_does_not_count() {
     back(&lab, &place);
 }
 #[test]
-fn asking_twice_waits_for_it_to_close_like_asking_once() {
-    let lab = Lab::new();
-    let place = staged(&lab, "works");
-    let mut old = lab::open(&place, "asks twice").spawn().unwrap();
-    while old.try_wait().unwrap().is_none() {
-        assert_eq!(about(&place.app, "FerryVersion").as_deref(), Some(OLD), "it changed while it was open");
-        thread::sleep(Duration::from_millis(50));
-    }
-    until("the new one to settle", || place.read().unwrap().phase == Phase::Good);
-    assert_eq!(lab.trace(), ["old", "Ok(Bool(true))", "Ok(Bool(true))", "closes", "new"]);
-}
-#[test]
-fn nothing_moves_under_another_one_that_is_open() {
-    let lab = Lab::new();
-    let place = staged(&lab, "works");
-    let mut other = lab::open(&place, "stays").spawn().unwrap();
-    until("the other one", || !lab.trace().is_empty());
-    keep(&place, 30_000);
-    let now = (place.read().unwrap().phase, version(&place.app));
-    // It says so before closing anything, too.
-    lab::open(&place, "asks").status().unwrap();
-    other.kill().unwrap();
-    other.wait().unwrap();
-    assert_eq!(now, (Phase::Staged, OLD.into()), "{:?}", lab.trace());
-    assert!(lab.trace().last().unwrap().contains("Another Ferry is open"), "{:?}", lab.trace());
-    // The update is still there for when the other one has closed.
-    keep(&place, 30_000);
-    assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Good, NEW.into()));
-}
-/// Changes one file, as a bad disk or a stray program might.
-fn damage(app: &Path) {
-    fs::write(app.join("Contents/Resources/how"), "something else").unwrap();
-}
-#[test]
 fn one_that_was_damaged_while_it_waited_can_be_fetched_again() {
     for by_hand in [false, true] {
         let lab = Lab::new();
@@ -218,6 +145,28 @@ fn one_that_was_damaged_while_it_waited_can_be_fetched_again() {
         assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Good, NEW.into()));
     }
 }
+/// Nothing in a locked folder can be changed, as on a disk that's full.
+#[test]
+fn one_that_was_damaged_and_cannot_be_cleared_away_still_opens_the_old_one() {
+    let lab = Lab::new();
+    let place = staged(&lab, "works");
+    damage(&place.beside());
+    let locked = |yes| {
+        let mode = if yes { 0o500 } else { 0o700 };
+        fs::set_permissions(&place.dir, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    locked(true);
+    // It's the same the next time, and it never goes in.
+    for n in 1..=2 {
+        let held = place.lock(Duration::from_secs(20)).unwrap();
+        let done = place.keep(held, &opening(30_000), &mut |_| {});
+        locked(n == 1);
+        done.unwrap();
+        assert_eq!((version(&place.app).as_str(), lab.trace()), (OLD, vec!["old".to_string(); n]));
+    }
+    keep(&place, 30_000);
+    assert_eq!((place.read().unwrap().phase, place.beside().exists()), (Phase::Returned, false));
+}
 #[test]
 fn a_damaged_old_one_is_not_put_back_and_that_is_said() {
     let lab = Lab::new();
@@ -233,26 +182,6 @@ fn a_damaged_old_one_is_not_put_back_and_that_is_said() {
     assert_eq!((version(&place.app).as_str(), lab.trace()), (NEW, vec!["new".to_string(); 2]));
     // Opening it by hand is still yours to try. It doesn't close itself for an old one that can't come.
     assert_eq!(place.begin().unwrap(), Found::Fine);
-}
-#[test]
-fn it_comes_to_the_front_once_as_it_opens_and_never_after_it_has_closed() {
-    for (how, last) in [("works", NEW), ("works and quits", NEW), ("quits", ""), ("crashes", OLD)] {
-        let lab = Lab::new();
-        let place = staged(&lab, how);
-        let (mut front, mut when) = (vec![], None);
-        steps(&place, 30_000, |step| {
-            if step == "Front" {
-                let open = place.open_elsewhere(&opening(0).program).unwrap();
-                front.push((about(&place.app, "FerryVersion").unwrap(), open));
-                when = Some(Instant::now());
-            }
-        });
-        let fine = if last.is_empty() { vec![] } else { vec![(last.to_string(), true)] };
-        assert_eq!(front, fine, "{how}");
-        // You may have gone on to something else by the time it's been open long enough to be trusted.
-        let settle = opening(0).settle;
-        assert!(how != "works" || when.unwrap().elapsed() >= settle, "it came to the front after it settled");
-    }
 }
 /// Somebody opens the app by hand after a crash, as often as it takes, and the app does what Ferry does.
 fn by_hand(place: &Place) {

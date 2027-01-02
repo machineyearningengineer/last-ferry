@@ -1,4 +1,4 @@
-//! `ferry-keeper APP PROGRAM [ARGUMENTS]`. Waits for the app that started it to close, changes it for the one waiting
+//! `ferry-keeper APP PROGRAM CHANNEL [ARGUMENTS]`. Waits for the app that started it to close, changes it for the one waiting
 //! beside it, and stays until one of them has started. The app starts it. Nobody else needs to.
 use ferry_renew::{Show, help};
 use std::{

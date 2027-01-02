@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 ferry-core = { path = "../../core" }
 ferry-renewal = { path = "../../core/renewal" }
+ferry-running = { path = "../running" }
 rustix = { version = "1.1", features = ["fs", "net", "process"] }     # a lock the system lets go of, two folders changing places at once, and a helper that may be gone
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
