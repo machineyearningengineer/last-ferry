@@ -28,10 +28,13 @@ const CHOICES: [&str; 13] = [
 ];
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
-/// comics on a server you kept, what you remember one there as, or what you said about one when you published it.
+/// comics on a server you kept, what you remember one there as, or what you said about one when you published it. So does
+/// which chapter KOReader has, and where it was.
 fn chosen(name: &str) -> bool {
     CHOICES.contains(&name)
-        || ["fix ", "heard ", "kept ", "seal ", "details ", "story ", "says "].iter().any(|kind| name.starts_with(kind))
+        || ["fix ", "heard ", "kept ", "kosync ", "seal ", "details ", "story ", "says "]
+            .iter()
+            .any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
