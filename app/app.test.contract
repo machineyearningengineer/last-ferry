@@ -7928,7 +7928,7 @@ test "you report a comment from under it, and are told who hears":
   clock data
   expect state heading == "Report a comment"
   expect text "care-quote" == "Rude words"
-  expect text "care-seen" == "Only whoever started One is told. They see your name and what you write here. Jay doesn’t."
+  expect text "care-seen" == "Only whoever started One is told. They see your name and what you write here. Jay doesn’t. Try not to give the story away."
   expect disabled "care-go"
   type "care-why" "Unkind"
   answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "waiting", "refused": ""}]}
@@ -8863,6 +8863,8 @@ test "a comment past where you've read keeps its words until you ask":
   clock data
   expect text "report-words-a-covered" == "About page 7, further than you’ve read"
   expect tree missing "report-words-a"
+  expect text "teller-t1" == "Ann reported it. You left up 2 of their others"
+  expect text "report-covered-a" == "Why it was reported is covered too"
   tap "report-hide-a"
   clock data
   clock settle
@@ -8880,6 +8882,32 @@ test "a comment past where you've read keeps its words until you ask":
   expect state care_open.length == 1
   expect text "report-words-a" == "Rude words"
   expect tree missing "report-words-a-covered"
+  expect text "teller-t1" == "Ann reported it: Unkind. You left up 2 of their others"
+  expect tree missing "report-covered-a"
+
+test "what somebody asks about a covered comment is covered too":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "b", "release": "r2", "name": "Jay", "say": "", "covered": false, "page": null, "tellers": [{"id": "t1", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [{"id": "p1", "decision": "d1", "action": "hide", "name": "Jay", "why": "", "about": "", "covered": true, "page": 7, "say": "They all drown anyway"}], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect text "plea-say-d1" == "What they wrote is covered too"
+  expect text "report-blank-b" == "Ferry couldn’t read this comment"
+  expect text "teller-t1" == "Ann reported it: Unkind"
 
 test "taking back a way in says they’re out again":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]

@@ -29,6 +29,8 @@ fn pace_says(pace: string) -> string = pace == "off" ? "Nobody can comment" : pa
 fn decided(d: Decided, own: bool) -> string = d.action == "rules" ? pace_says(d.pace) : d.action == "hide" ? (d.mine ? "Your comment was hidden" : own ? (d.name == "" ? "You hid a comment" : `You hid what ${d.name} said`) : "A comment was hidden") : d.action == "ban" ? (d.mine ? "You were removed" : own ? `You removed ${d.name == "" ? "somebody" : d.name}` : "Somebody was removed") : d.action == "unban" ? (d.mine ? "You were let back in" : own ? `You let ${d.name == "" ? "somebody" : d.name} back in` : "Somebody was let back in") : d.action == "trust" ? (d.mine ? "You’re trusted to comment" : own ? `You trusted ${d.name == "" ? "somebody" : d.name}` : "Somebody was trusted to comment") : d.action == "approve" ? "A comment was let through" : d.action == "grant" ? "Somebody was made a moderator" : d.action == "revoke" ? "Somebody isn’t a moderator any more" : "Something else was decided"
 fn plea_says(state: string) -> string = state == "waiting" ? "You asked them to think again. That’s still waiting to send." : state == "sent" ? "You asked them to think again. They haven’t answered yet." : state == "dismissed" ? "You asked them to think again. They’ve left it as it is." : state == "refused" ? "Their Ferry didn’t take what you asked." : ""
 fn report_says(s: Sent) -> string = s.state == "hidden" ? "It’s hidden now" : s.state == "dismissed" ? "They’ve left it up" : s.state == "sent" ? "They haven’t decided yet" : s.state == "refused" ? `Their Ferry didn’t take it. ${s.refused}` : s.refused != "" ? `Still waiting to send. ${s.refused}` : "Still waiting to send"
+// Who reported it and why. What they wrote can give away as much as the comment, so it's covered for as long.
+fn told_by(t: Teller, covered: bool) -> string = `${t.name == "" ? "Somebody" : t.name} reported it${covered ? "" : `: ${t.say}`}${t.dismissed > 0 ? `. You left up ${t.dismissed} of their others` : ""}`
 // What a take-back did, and what it didn't.
 fn back_says(c: Cared) -> string = c.action == "hide" ? (c.still ? "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too." : "Taken back. Everybody can see it again.") : c.action == "ban" ? (c.still ? "Taken back, but they’re still out. Something else you decided keeps them out, so take that back too." : c.back == some(true) ? "Taken back. They can come in again with the link they had." : "Taken back, but the link they had doesn’t work any more. Invite them again.") : c.action == "unban" ? (c.banned ? "Taken back. They’re out again." : "Taken back.") : c.action == "trust" ? (c.still ? "Taken back, but something else you decided still lets them comment." : "Taken back. They wait like anybody else.") : "Taken back."
 fn cared_says(c: Cared) -> string = c.how == "undo" ? back_says(c) : c.how == "hide" ? "Hidden. You can take it back under What was decided." : c.how == "remove" ? "Removed. You can take it back under What was decided." : c.how == "dismiss" ? "Left as it is." : c.how == "appeal" ? "You’ve asked them to think again." : ""
@@ -238,7 +240,7 @@ component Care:
             text(`${doing.name} is told, and everybody in ${called} can read the reason.`, class=Small, color=look.sub, testId="care-seen")
           elif doing.how == "report":
             Field(value=why.say, typed=typed, send=send, hint="What’s wrong with it?", says="What’s wrong with it", id="care-why")
-            text(`Only whoever started ${called} is told. They see your name and what you write here. ${doing.name} doesn’t.`, class=Small, color=look.sub, testId="care-seen")
+            text(`Only whoever started ${called} is told. They see your name and what you write here. ${doing.name} doesn’t. Try not to give the story away.`, class=Small, color=look.sub, testId="care-seen")
           else:
             NoteField(value=why.say, typed=typed, live=true, hint="Your side of it", says="Your side of it", tall=140, id="care-why")
             text(`Only whoever started ${called} sees this. You can ask once.`, class=Small, color=look.sub, testId="care-seen")
@@ -263,15 +265,19 @@ component Care:
                 text(p.action == "ban" ? `${p.name == "" ? "Somebody" : p.name} was removed, and asks to come back` : `${p.name == "" ? "Somebody" : p.name} asks you to show this again`, class=Strong, color=look.ink)
                 Quoted(name="", say=p.about, id=`plea-about-${p.decision}`, covered=p.covered, page=p.page, reveal=reveal(p.decision))
                 text(p.why == "" ? "You gave no reason" : `Your reason: ${p.why}`, class=Small, color=look.sub)
-                text(`They say: ${p.say}`, class=Small, color=look.ink, user-select="text", testId=`plea-say-${p.decision}`)
+                text((p.covered ? "What they wrote is covered too" : `They say: ${p.say}`), class=Small, color=look.ink, user-select="text", testId=`plea-say-${p.decision}`)
                 row(width="100%", gap=20, flex-wrap="wrap"):
                   Quiet(says=(busy && acting == `undo ${p.decision}` ? "Taking it back…" : p.action == "ban" ? "Let them back in" : "Show it again"), press=do("undo", p.decision), id=`plea-undo-${p.decision}`)
                   Quiet(says=(busy && acting == `dismiss ${p.id}` ? "Leaving it…" : "Leave it as it is"), press=do("dismiss", p.id), id=`plea-leave-${p.decision}`)
             for r in care.reports key=r.id:
               column(width="100%", gap=4, testId=`report-${r.id}`):
                 Quoted(name=(r.name == "" ? "Somebody" : r.name), say=r.say, id=`report-words-${r.id}`, covered=r.covered, page=r.page, reveal=reveal(r.id))
+                if r.covered:
+                  text("Why it was reported is covered too", class=Small, color=look.sub, testId=`report-covered-${r.id}`)
+                elif r.say == "":
+                  text("Ferry couldn’t read this comment", class=Small, color=look.sub, testId=`report-blank-${r.id}`)
                 for t in r.tellers key=t.id:
-                  text(`${t.name == "" ? "Somebody" : t.name} reported it: ${t.say}${t.dismissed > 0 ? `. You left up ${t.dismissed} of their others` : ""}`, class=Small, color=look.sub, testId=`teller-${t.id}`)
+                  text(told_by(t, r.covered), class=Small, color=look.sub, testId=`teller-${t.id}`)
                 row(width="100%", gap=20, flex-wrap="wrap"):
                   Quiet(says="Hide it", press=ask("hide", r.id, r.release, r.name, r.covered ? cover_says(r.page) : r.say), id=`report-hide-${r.id}`)
                   Quiet(says=(busy && acting == `dismiss ${r.id}` ? "Leaving it…" : "Leave it up"), press=do("dismiss", r.id), id=`report-leave-${r.id}`)
