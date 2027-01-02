@@ -6996,6 +6996,38 @@ test "asked to, Ferry looks once, tells you once, and stops when it's turned off
   expect state update_told == false
   expect sent lookForUpdate times == 1
 
+test "a newer Ferry is announced once you've asked to be told":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-told"
+  tap "close"
+  clock settle
+  clock +3000
+  clock data
+  expect sent lookForUpdate times == 1
+  expect tree has "update-news"
+
+test "one Ferry can't check is never announced":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"This Ferry has no publisher’s key, so it can’t check a new version","at":1767312000000,"wrong":""}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-told"
+  tap "close"
+  clock settle
+  clock +3000
+  clock data
+  expect sent lookForUpdate times == 1
+  expect tree missing "update-news"
+
 test "one that failed while nobody asked doesn't ask again and again":
   answer call "lookForUpdate" with {"channel":"edge","newest":"","published":0,"notes":"","how":"","why":"","at":1767312000000,"wrong":"GitHub didn’t answer"}
   size 1120x760

@@ -38,8 +38,8 @@ members App:
   // What was found belongs to the channel it was found on.
   derive update_shown = update_here.channel == update_channel && update_here.wrong == ""
   derive update_ready = renewal || update_taken != "" || installed.waiting != ""
-  // Worth a notice: a newer one you haven't heard of, and only if you asked to be told.
-  derive update_news = update_told && update_shown && update_here.how == "newer" && update_here.newest != update_heard && !update_ready
+  // Worth a notice: a newer one Ferry can take that you haven't heard of, and only if you asked to be told.
+  derive update_news = update_told && update_shown && update_here.how == "newer" && update_here.why == "" && update_here.newest != update_heard && !update_ready
   derive update_failed = !failed_heard && installed.failed != "" ? installed.failed : ""
   // Once a day, and never while it's off.
   task update_daily when mac && opened && update_told && installed.due && installed.asked == update_asked && !update_busy key=update_asked:

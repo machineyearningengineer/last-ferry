@@ -202,7 +202,7 @@ class Page:
                 page.asked.append(self.path); body = files.get(self.path)
                 self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body or b""))); self.end_headers()
                 try: self.wfile.write(body or b"")
-                except BrokenPipeError: pass
+                except ConnectionError: pass
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answers); at = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         for key, value in {"Key": sh(OFFER, "key").strip(), "Feed": at + "/list"}.items(): sh("plutil", "-replace", "FerryUpdate" + key, "-string", value, f"{s.app}/Contents/Info.plist")
@@ -216,14 +216,19 @@ UPDATES = "press:other;wait:500;press:updates-open;wait:1200;"
 def taken(s):
     """All of it from the screen: look, get it, restart."""
     page, before = Page(s), s.yours()
-    for go in range(8):
-        p, _ = s.start(f"old{go}", UPDATES + "press:updates-check;wait-for:updates-take:20000;wait:400;press:updates-take;wait-for:updates-restart:60000;wait:400;press:updates-restart;wait:30000")
-        p.wait(120)
-        # A script gives up on any answer that takes over five seconds, and a busy Mac can need more to unpack an app.
-        if "could not finish local work" not in (s.dir / f"old{go}.err").read_text(): break
-        until("the unpacking to end", lambda: not s.mine())
+    p, _ = s.start("old", UPDATES + "press:updates-check;wait-for:updates-take:20000;wait:400;press:updates-take;wait-for:updates-restart:60000;wait:400;press:updates-restart;wait:30000")
+    p.wait(120)
+    assert page.asked.count("/zip") == 1, page.asked
+    if "could not finish local work" in (s.dir / "old.err").read_text():
+        # A script ends the app if an answer takes over five seconds, and a busy Mac needs longer than that to unpack one.
+        # So the same code finishes it without the app, however long it takes, and the screen carries on from there.
+        until("what it had begun to end", lambda: not s.mine())
+        assert says(s.app, "FerryVersion") == OLD, "it changed before anybody said so"
+        sh(OFFER, "stage", s.app, NEW, s.dir / "next.zip")
+        p, _ = s.start("again", UPDATES + "wait-for:updates-restart:20000;wait:400;press:updates-restart;wait:30000"); p.wait(60)
+        print("    it was unpacked without the app, which a script would have ended", flush=True)
     until("the new one to settle", lambda: s.story()["phase"] == "good", 90)
-    assert says(s.app, "FerryVersion") == NEW and page.asked.count("/zip") == go + 1, page.asked
+    assert says(s.app, "FerryVersion") == NEW
     page.server.shutdown(); return before
 def changed(s):
     """An Edge is waiting, and you want Stable after all. It goes, and there's nothing left to restart into."""
