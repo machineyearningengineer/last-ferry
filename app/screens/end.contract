@@ -83,16 +83,16 @@ component AfterReading:
   derive online = release.startsWith("online.")
   view:
     column(width="100%", gap=4):
-      Stub(tall=48, on=false, id=`${called}-field`):
-        button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=(match said { case some(t) => `${many(t.count, "comment")} about ${label}. ${line}`, case none => line }), testId=`${called}-discussion`):
-          Drawn(name="icon.talk", size=20, color=look.sub)
-          text(line, class=Small, color=(said == none ? look.sub : look.ink), text-align="left", flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
-          match said:
-            some(t):
-              text(`${t.count}`, class=Small, color=look.sub, flex-shrink=0, testId=`${called}-said`)
-            none:
-              column(width=0)
       if !online:
+        Stub(tall=48, on=false, id=`${called}-field`):
+          button(press=discuss, appearance="none", width="100%", min-height=48, box-sizing="border-box", padding="0 16px", display="flex", gap=8, align-items="center", aria-label=(match said { case some(t) => `${many(t.count, "comment")} about ${label}. ${line}`, case none => line }), testId=`${called}-discussion`):
+            Drawn(name="icon.talk", size=20, color=look.sub)
+            text(line, class=Small, color=(said == none ? look.sub : look.ink), text-align="left", flex=1, min-width=0, white-space="nowrap", overflow="hidden", text-overflow="ellipsis")
+            match said:
+              some(t):
+                text(`${t.count}`, class=Small, color=look.sub, flex-shrink=0, testId=`${called}-said`)
+              none:
+                column(width=0)
         row(width="100%", gap=20):
           if writes:
             Deed(icon="icon.marker", says="Write a note", label=`Write a note on the last page of ${label}`, press=noteAfter(release), id=`${called}-write`)

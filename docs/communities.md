@@ -1,18 +1,31 @@
 # Members, early chapters and comments
 
-**Invite-only communities work from the command line, and chapter discussions work locally in the Apple apps too.** Group owners can delegate moderation. Public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
+**Invite-only communities work in the Apple apps and from the command line.** You can also keep a discussion in a folder of your own. Group owners can delegate moderation. Public hosting and payment are still planned. The [prototype](../prototype/community.mjs) tries some of those ideas with fictional supporters.
 
-## Open a discussion in the app
+## Use a community in the app
 
-Choose **Discuss this chapter** from the reader’s **•••** menu, at chapter end or from the chapter’s editions. Enter the community public key and choose the existing local discussion folder with its signed rules. Ferry checks the folder each time. Cloud placeholders and folders inside the library are refused. This never selects or changes the folder for device sync.
+Choose **Discuss this chapter** from the reader’s **•••** menu or at the end of a chapter. The first time, start a community or join one with a link. **⋯ → Your communities** has the ones you’re in.
+
+- **Start one.** Give it a name, and the name others will see for you. Then invite each person by name and send them their link or let them scan the code.
+- **Join one.** Paste the link. Ferry says what it’s for before you join, and never joins by itself.
+- **Talk.** Say something about the page you’re on or the whole chapter. A comment about a page stays covered until somebody has read that far.
+- **While the host’s Ferry is closed,** you can read and write. What you write is sent when it’s open again.
+- **Everybody needs the same copy of the chapter.** That means one of you copied it from the other, or you both got it from the same publisher. Two people who each added the files themselves don’t see each other’s comments. A chapter you only read online can’t be discussed.
+- **Your Mac and your iPhone count as two people.** Each needs its own link.
+
+After building for Mac, run `python3 app/tests/talk-mac.py` to try it with two people, two libraries and the real app.
+
+## Open a discussion kept in a folder
+
+In the discussion, choose **Use a folder instead**. Enter the community public key and choose the existing local discussion folder with its signed rules. Ferry checks the folder each time. Cloud placeholders and folders inside the library are refused. This never selects or changes the folder for device sync.
 
 Switch communities to see their separate threads. **All my communities** combines the selected local folders for this release. Each post shows its source, and you must choose one community before composing. Open **Discussions** from a series to choose the chapter. The reader shows top comments and can narrow them to the current page. Check the destination before signing. Only that community receives the post. Existing copies can survive retraction. Folder access and the list of identities you can retract from this screen last for this session. Reopen the folder next time.
 
 After building for Mac, run `sh app/tests/discussion-native.sh` to check the signed folder, posting, reading, retraction and refusal of a replacement directory with temporary data.
 
-## Start a community
+## Start a community from the command line
 
-Whoever starts a community keeps it on their own computer. Everybody else needs a link from them. There’s no list to search, so nobody finds it without one. This works from the command line. The screens in the app come next.
+Whoever starts a community keeps it on their own computer. Everybody else needs a link from them. There’s no list to search, so nobody finds it without one.
 
 ```sh
 ferry community "Night Garden" --about "Night Garden" --as "Dawn" Books

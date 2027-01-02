@@ -382,6 +382,8 @@ test "waking keeps the comment draft and disarms both posting and retraction":
   tap "reader-links"
   tap "reader-discuss"
   clock settle
+  clock data
+  tap "club-folder"
   answer call "chooseTalk" with {"key":"red","title":"Red"}
   answer call "readTalk" with {"group":"red","release":"r2","messages":[],"covered":0}
   type "talk-key" "red"

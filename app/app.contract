@@ -15,6 +15,7 @@ use Details from "./screens/details.contract"
 use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.contract"
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
+use Clubs, NoClubs, Talk from "./screens/society.contract"
 use timing from "./look/motion.contract"
 use Chapters, Under from "./screens/drawer.contract"
 use Deeper from "./screens/deeper.contract"
@@ -60,6 +61,7 @@ routes nav:
   details "/details/:subject" modal detents="medium,large"
   topics "/topics" modal detents="medium,large"
   discussion "/discussion" modal detents="medium,large"
+  communities "/communities" modal detents="fit-content,large"
   // These stop below the camera on a closed Duo, so they can use their whole width. `sheet_scroll` below says so.
   editions "/editions/:edition" modal detents="fit-content,large"
   privacy "/privacy" modal detents="fit-content,large"
@@ -111,7 +113,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "stats" => "Reading stats", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "communities" => "Your communities", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "stats" => "Reading stats", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -249,6 +251,7 @@ component App:
   members "./screens/notes.contract"
   members "./screens/stats.contract"
   members "./screens/discussion.contract"
+  members "./screens/society.contract"
   members "./screens/servers.contract"
   members "./screens/linked.contract"
   members "./screens/columns.contract"
@@ -1885,6 +1888,8 @@ component App:
   derive portable_name = link.trim().startsWith("ferry:") && !link.trim().startsWith("ferry://") || link.trim().startsWith("https://") && link.trim().includes("#ferry:")
   derive portable_part = link.trim().startsWith("https://") ? (first(link.trim().slice(0, 4096).split("#").slice(1, 2)) ?? "") : link.trim()
   derive comic_link = portable_name && (first(portable_part.slice(0, 4096).split("?")) ?? "").includes("/")
+  // An invitation to a community. What's after the slash says what a link is for.
+  derive club_link_here = link.trim().startsWith("ferry://") && link.includes("/?member=")
   derive link_busy = pending(linked_book) || pending(copied)
   state link_review = ""
   derive copy_attempt = link_review == review_context && trying_copy
@@ -1938,6 +1943,10 @@ component App:
         link = ""
         via = ""
         openSheet("servers", path("servers"), "")
+      elif club_link_here:
+        let invitation = link.trim()
+        link = ""
+        toJoin(invitation)
       elif comic_link:
         let approved = link_failed
         link_review = review_context
@@ -2298,12 +2307,18 @@ component App:
       linked_screen = ""
       copy_screen = ""
       trying_copy = false
+    if showing == "communities":
+      club_link = ""
+      club_sure = ""
+      club_guest = ""
+      club_looked = none
+      hideCode()
   // How far into what it shows you are. A step that asks something of its own has one back.
-  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : ""
+  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : showing == "communities" ? (code != "" ? "code" : club_step) : showing == "discussion" && talk_folder ? "folder" : ""
   derive deep = staged || inner_step != ""
-  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
+  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? "Community" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
-  derive fills = ["details", "topics"].includes(top(nav).name)
+  derive fills = ["details", "topics", "discussion"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
   task stage_set key=`${active_screen} ${showing} ${inner_step}`:
     after(20, stageSet)
@@ -2336,10 +2351,17 @@ component App:
       leaveList()
     elif showing == "feedback" && draft_preview != "":
       draft_edit()
-    elif (showing == "devices" || showing == "seen") && code != "":
+    elif (showing == "devices" || showing == "seen" || showing == "communities") && code != "":
       hideCode()
     elif showing == "apps" && app_password != "":
       passwordDone()
+    elif showing == "communities" && club_step == "join" && club_invite != none:
+      club_turn = club_turn + 1
+      club_looked = none
+    elif showing == "communities" && club_step != "" && !(staged && all_clubs.isEmpty()):
+      clubStep("")
+    elif showing == "discussion" && talk_folder:
+      talk_folder = false
     elif showing == "devices" && adding:
       adding = false
     else:
@@ -2722,7 +2744,19 @@ component App:
                       button(press=toDiscussion(chapter.release ?? "", chapter.label, 0), appearance="none", min-height=48, width="100%", box-sizing="border-box", padding="8px 16px", testId=`topic-${chapter.release ?? ""}`):
                         text([chapter.label, chapter.name, chapter.credit].filter(t => t != "").join(", "), class=Strong, text-align="left")
                 elif showing == "discussion":
-                  Discussion(session=review_context, combined=all_talk, combine=readAllTalk, release=talk_release, label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), groups=communities, current=community, posts=talk_posts, loading=pending(talk_data), busy=(pending(talk_setup) || pending(talk_write)), warning=talk_warning, note=talk_note, attach=attachCommunity, select=selectCommunity, reload=refreshTalk, post=postTalk, retract=retractTalk)
+                  if talk_folder:
+                    Discussion(session=review_context, combined=all_talk, combine=readAllTalk, release=talk_release, label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), groups=communities, current=community, posts=talk_posts, loading=pending(talk_data), busy=(pending(talk_setup) || pending(talk_write)), warning=talk_warning, note=talk_note, attach=attachCommunity, select=selectCommunity, reload=refreshTalk, post=postTalk, retract=retractTalk)
+                  else:
+                    match club:
+                      some(c):
+                        Talk(label=talk_label, page=club_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=(club_draft.wrong != "" ? club_draft.wrong : club_unsaid_at == club_here ? club_unsaid : ""), words=club_draft.say, reply=club_reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=rereadClub, people=toClub, others=toClubs, folder=toFolder, hidden=club_hidden, more=moreClub)
+                      none:
+                        if failed(all_clubs):
+                          Problem(message="Ferry couldn’t load your communities.", code=(match failure(all_clubs) { case some(f) => f.code, case none => "" }), retry=true, press=retryClubs)
+                        elif !pending(all_clubs):
+                          NoClubs(about=talk_label, edge=(20 + gutter), start=toStart, enlist=toJoin, folder=toFolder, folders=true)
+                elif showing == "communities":
+                  Clubs(step=club_step, edge=(20 + gutter), tall=tall, all=all_clubs, asking=pending(all_clubs), lost=failed(all_clubs), one=club_one, people=club_people, people_lost=(failed(club_people) && !pending(club_people)), invitation=club_invite, name=club_name, about=club_about, known_as=club_as, link=club_link, guest=club_guest, for_whom=club_for, sure=club_sure, wrong=club_wrong, busy=club_busy, code=code, making=pending(code_made), code_wrong=code_wrong, copied=code_copied, retry=retryClubs, start=toStart, enlist=toJoin, open=openClub, type_name=typeClubName, type_as=typeClubAs, type_link=typeClubLink, type_guest=typeClubGuest, make=startIt, find=lookIt, enter=joinClubNow, invite=inviteClub, copy=copyCode, done=clubCodeDone, part=partNow)
                 elif showing == "linked":
                   Ties(from=tie_from, title=tie_title, upto=tie_upto, is=tie_is, hosts=hosts, words=tie_words, all=ties, asking=pending(ties), busy=(pending(tied) || pending(let_story)), wrong="", edge=(20 + gutter), tall=tall, typed=typeTie, pick=pickTie, unlink=unlinkTie, seek_on=seekTie, connect=toServers, add=choose, forget=dropTie)
                 elif showing == "servers":
@@ -2789,7 +2823,9 @@ component App:
                   OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, lost=failed(other_apps), code=(match failure(other_apps) { case some(f) => f.code, case none => "" }), tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone, retry=retryApps)
                 elif showing == "copy":
                   column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
-                    if !portable_name && !shelf_copy:
+                    if club_link_here:
+                      text("It’s to a community. Open asks their Ferry what it’s called. You join after that, if you want to.", color=look.sub, testId="link-club")
+                    elif !portable_name && !shelf_copy:
                       text("Paste a chapter, shelf or server link.", color=look.sub)
                     Secret(value=link, typed=typed, send=fetchAll, hint="ferry://…", says="Link", id="link")
                     if portable_name && (!comic_link || link_failed || copy_attempt):
@@ -2903,6 +2939,7 @@ component App:
               MenuRow(id="devices-open", says="Your devices", icon="icon.devices", picked="", off=false, run=toDevices)
               MenuRow(id="seen-open", says="Invite someone", icon="icon.people", picked="", off=false, run=toSeen)
               MenuRow(id="apps-open", says="Read in another app", icon="icon.devices", picked="", off=false, run=toApps)
+              MenuRow(id="clubs-open", says="Your communities", icon="icon.talk", picked="", off=false, run=toClubs)
               MenuTear()
               MenuRow(id="dress-open", says="Theme and layout", icon="icon.paint", picked="", off=false, run=toDress)
               MenuRow(id="settings-open", says="Reading settings", icon="icon.auto", picked="", off=false, run=toSettings)

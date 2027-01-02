@@ -11,6 +11,10 @@ if (!target) throw Error("Say simulator, device or mac")
 const input = `${exact}/host/macos/swift/Input.swift`
 if (where === "mac" && existsSync(input) && readFileSync(input, "utf8").includes("if device && event.subtype"))
   throw Error(`This Exact can crash Ferry when the pointer moves. Fix it first: git -C "${exact}" apply "${here}patches/exact-hover.patch", then build Exact again`)
+// It also stops a sheet growing with what's in it once its height ends in half a point, so the bottom is cut off.
+const height = `${exact}/host/macos/swift/RouteHeight.swift`
+if (where === "mac" && existsSync(height) && readFileSync(height, "utf8").includes("let next = PixelGrid("))
+  throw Error(`This Exact can cut off the bottom of a sheet. Fix it first: git -C "${exact}" apply "${here}patches/exact-sheet.patch", then build Exact again`)
 const door = ["build", "--release", "--locked", "-p", "ferry-door", ...(where === "mac" ? ["-p", "ferry-renew"] : []), "--target", target]
 const mac = ["build", "macos"]
 const deployment = { IPHONEOS_DEPLOYMENT_TARGET: "17.0", MACOSX_DEPLOYMENT_TARGET: "14.0" }
