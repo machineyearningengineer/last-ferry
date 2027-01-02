@@ -54,21 +54,25 @@ fn going_back_waits_until_every_copy_has_closed() {
     let lab = Lab::new();
     let place = staged(&lab, "hangs");
     let mut other = None;
-    steps(&place, 2500, |step| {
-        if step == "GoBack" {
+    let all = steps(&place, 2500, |step| match step {
+        "GoBack" => {
             other = Some(lab::open(&place, "").spawn().unwrap());
             until("the other one", || lab.trace().len() == 3);
         }
+        // This is when it's said that another one is open. It stays open for longer than one that's only closing.
+        "Waiting" => {
+            let mut other = other.take().unwrap();
+            assert!(other.try_wait().unwrap().is_none(), "the other one closed by itself");
+            assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Returning, NEW.into()));
+            assert_eq!(lab.trace(), vec!["new".to_string(); 3]);
+            other.kill().unwrap();
+            other.wait().unwrap();
+        }
+        _ => {}
     });
-    let now = (place.read().unwrap().phase, version(&place.app), lab.trace());
-    let mut other = other.unwrap();
-    let still = other.try_wait().unwrap().is_none();
-    other.kill().unwrap();
-    other.wait().unwrap();
-    assert!(still, "the other one closed by itself");
-    assert_eq!(now, (Phase::Returning, NEW.into(), vec!["new".to_string(); 3]));
-    // Once it's closed, the old one comes back.
-    keep(&place, 2500);
+    drop(other.take().map(|mut other| (other.kill(), other.wait())));
+    // It's said once, and once that one has closed, the old one comes back without anybody asking.
+    assert_eq!(all.iter().filter(|step| *step == "Waiting").count(), 1, "{all:?}");
     assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Returned, OLD.into()));
     ends_with_old(&lab);
 }

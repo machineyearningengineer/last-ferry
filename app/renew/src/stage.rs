@@ -2,7 +2,8 @@
 use crate::{
     R,
     note::{Promise, follows},
-    place::{Lock, Place, about, exchange, seal, tool, whole},
+    place::{Lock, Place, clear, exchange},
+    seal::{Look, about, seal, tool},
 };
 use ferry_renewal::{Build, Journal, Phase};
 use sha2::{Digest, Sha256};
@@ -20,13 +21,11 @@ const ROOM: u64 = 4;
 /// have stays as it was. `_held` shows that nobody else is doing the same.
 pub fn take(place: &Place, promise: &Promise, from: impl Read, _held: &Lock) -> R<()> {
     let arriving = place.arriving();
-    if arriving.exists() {
-        fs::remove_dir_all(&arriving)?;
-    }
+    clear(&arriving)?;
     let done = fill(place, promise, from, &arriving);
-    let cleared = if arriving.exists() { fs::remove_dir_all(&arriving) } else { Ok(()) };
+    let cleared = clear(&arriving);
     done?;
-    Ok(cleared?)
+    cleared
 }
 fn fill(place: &Place, promise: &Promise, from: impl Read, arriving: &Path) -> R<()> {
     let build = &promise.build;
@@ -53,16 +52,14 @@ fn fill(place: &Place, promise: &Promise, from: impl Read, arriving: &Path) -> R
     let [app] = all.as_slice() else { return Err("The update isn’t one app. Nothing was changed".into()) };
     let app = app.path();
     let odd = || "The update isn’t the app it says it is. Nothing was changed";
-    if !fs::symlink_metadata(&app)?.is_dir() || !whole(&app) || !follows(&place.app, &app, build) {
+    if follows(&place.app, &app, build, Look::Everything).is_none() {
         return Err(odd().into());
     }
     let before = place.read();
     let failed = before.map(|j| j.failed).unwrap_or_default();
     let beside = place.beside();
-    if beside.exists() {
-        // What's there is an older one than the one you're using, or an update you never opened.
-        fs::remove_dir_all(&beside)?;
-    }
+    // What's there is an older one than the one you're using, or an update you never opened.
+    clear(&beside)?;
     fs::rename(&app, &beside)?;
     place.save_room()?;
     place.keep_note(promise)?;

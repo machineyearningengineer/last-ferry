@@ -1,6 +1,9 @@
 //! Where an app is, and the folder beside it where the other one waits. Everything about an update is kept there, on the
 //! same disk, so nothing in your library or your settings is part of it.
-use crate::R;
+use crate::{
+    R,
+    seal::{Seal, real, seal},
+};
 use ferry_renewal::{Journal, Phase, Step};
 use ferry_running::running;
 use rustix::fs::{CWD, FlockOperation, RenameFlags, flock, renameat_with};
@@ -10,7 +13,6 @@ use std::{
     io::{Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -26,16 +28,6 @@ pub struct Place {
     pub app: PathBuf,
     /// `/Applications/.Ferry.app.update`
     pub dir: PathBuf,
-}
-/// What its signature covers, which no two builds share, and who made it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seal {
-    /// The fingerprint of everything in it.
-    pub print: String,
-    /// `page.lastferry.app`
-    pub id: String,
-    /// Apple's name for whoever signed it, if Apple knows them.
-    pub team: Option<String>,
 }
 /// Nobody else changes anything here until this is dropped. If its owner dies, the system lets go of it.
 #[derive(Debug)]
@@ -67,6 +59,9 @@ impl Place {
         if self.app.components().any(|part| part.as_os_str() == "AppTranslocation") {
             return Some("Move Ferry to your Applications folder first, then open it from there");
         }
+        if !real(&self.app) {
+            return Some("Ferry was opened through a link. Open the app itself to update it");
+        }
         let free = self.app.parent().is_some_and(|dir| rustix::fs::access(dir, rustix::fs::Access::WRITE_OK).is_ok())
             && rustix::fs::access(&self.app, rustix::fs::Access::WRITE_OK).is_ok();
         (!free).then_some("Ferry can’t change the folder it’s in. Move it to a folder of your own")
@@ -81,7 +76,7 @@ impl Place {
         if self.ours() { Ok(()) } else { Err("Something else is in the way of the update".into()) }
     }
     /// A real folder that only we can write to. A link or somebody else's folder could lead anywhere.
-    fn ours(&self) -> bool {
+    pub(crate) fn ours(&self) -> bool {
         let Ok(it) = fs::symlink_metadata(&self.dir) else { return false };
         it.is_dir() && it.uid() == rustix::process::geteuid().as_raw() && it.mode() & 0o022 == 0
     }
@@ -180,7 +175,7 @@ impl Place {
         self.settle();
         self.write(&journal)?;
         self.drop_note();
-        Ok(fs::remove_dir_all(self.beside())?)
+        clear(&self.beside())
     }
     /// Which app is where.
     pub fn seals(&self) -> [Option<Seal>; 2] {
@@ -188,6 +183,18 @@ impl Place {
     }
 }
 
+/// Removes whatever is there. If that's a link, what it leads to is somebody else's and stays.
+pub(crate) fn clear(at: &Path) -> R<()> {
+    let done = match fs::symlink_metadata(at) {
+        Ok(it) if it.is_dir() => fs::remove_dir_all(at),
+        Ok(_) => fs::remove_file(at),
+        Err(e) => Err(e),
+    };
+    match done {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
 pub(crate) fn exchange(one: &Path, two: &Path) -> std::io::Result<()> {
     Ok(renameat_with(CWD, one, CWD, two, RenameFlags::EXCHANGE)?)
 }
@@ -198,31 +205,4 @@ fn sync(dir: &Path) -> R<()> {
         Err(e) if !matches!(e.kind(), std::io::ErrorKind::StorageFull) => Ok(rustix::fs::fsync(&file)?),
         other => Ok(other?),
     }
-}
-/// Runs one of the system's own tools, and says what it said.
-pub(crate) fn tool(path: &str, args: &[&OsStr]) -> Option<String> {
-    let done =
-        Command::new(path).args(args).env_clear().env("LC_ALL", "en_US.UTF-8").stdin(Stdio::null()).output().ok()?;
-    let all = [done.stdout, done.stderr].concat();
-    done.status.success().then(|| String::from_utf8_lossy(&all).into_owned())
-}
-/// Who an app says it is. This doesn't check that the rest of it is there.
-pub fn seal(app: &Path) -> Option<Seal> {
-    let said = tool("/usr/bin/codesign", &["-dvvv".as_ref(), app.as_ref()])?;
-    let field = |name: &str| said.lines().find_map(|line| line.strip_prefix(name)).map(String::from);
-    let team = field("TeamIdentifier=").filter(|team| team != "not set");
-    Some(Seal { print: field("CDHash=")?, id: field("Identifier=")?, team })
-}
-/// Whether every file in it is what its signature covers, and all of them are there.
-pub fn whole(app: &Path) -> bool {
-    tool("/usr/bin/codesign", &["--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(), app.as_ref()]).is_some()
-}
-/// One line of an app's own description.
-pub fn about(app: &Path, key: &str) -> Option<String> {
-    let list = app.join("Contents/Info.plist");
-    let said = tool(
-        "/usr/bin/plutil",
-        &["-extract".as_ref(), key.as_ref(), "raw".as_ref(), "-o".as_ref(), "-".as_ref(), list.as_ref()],
-    )?;
-    Some(said.trim_end().to_string()).filter(|s| !s.is_empty())
 }
