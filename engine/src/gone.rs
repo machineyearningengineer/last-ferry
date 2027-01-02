@@ -110,13 +110,13 @@ fn turn(root: &Path) -> R<fs::File> {
 const RESCAN: &str = "rescan restored";
 
 /// Does what was heard: moves files away, or back. Then lets go of whatever has been here for thirty days. Something that
-/// can't move now is tried again next time.
-pub(crate) fn settle(shelf: &Shelf) -> R<()> {
+/// can't move now is tried again next time. Says whether files came back, because the shelf has to be signed again with them.
+pub(crate) fn settle(shelf: &Shelf) -> R<bool> {
     if scan::plugged(shelf).is_err() {
-        return Ok(()); // its drive is away, so what has to move is still written down
+        return Ok(false); // its drive is away, so what has to move is still written down
     }
     let _turn = turn(&shelf.root)?;
-    settle_locked(shelf).map(drop)
+    Ok(!settle_locked(shelf)?.is_empty())
 }
 
 fn settle_locked(shelf: &Shelf) -> R<HashSet<Print>> {
@@ -135,6 +135,8 @@ fn settle_locked(shelf: &Shelf) -> R<HashSet<Print>> {
             let result = if version.as_ref().is_some_and(|(_, name)| !name.is_empty()) {
                 put(shelf, &same)
             } else {
+                // Another device may still list it, and that list may not have changed since we skipped it there.
+                shelf.unfollow()?;
                 restore(&same).map(|_| vec![])
             };
             match result {

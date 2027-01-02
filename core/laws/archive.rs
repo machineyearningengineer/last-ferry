@@ -100,6 +100,33 @@ fn a_page_that_grows_is_refused() {
     assert_eq!(entry(5 << 20).bytes(&small[..]).unwrap().len(), 5 << 20);
 }
 
+/// One that's gigabytes long and mostly nothing, as a stranger could send. Only its last bytes are really here.
+struct Hollow(u64, Vec<u8>, Cell<u64>);
+impl Source for Hollow {
+    fn size(&self) -> u64 {
+        self.0
+    }
+    fn read(&self, start: u64, count: u64) -> Option<Vec<u8>> {
+        self.2.update(|n| n + count);
+        let from = start.checked_sub(self.0 - self.1.len() as u64)?;
+        self.1[..].read(from, count)
+    }
+}
+/// The list of files can claim to be as long as the whole file. It's refused before any of it is read.
+#[test]
+fn an_endless_list_of_files_is_refused_unread() {
+    const LIST: u64 = 16 << 20;
+    for (long, fault) in [(LIST, Fault::Damaged), (LIST + 1, Fault::TooMany), (4 << 30, Fault::TooMany)] {
+        let mut end = b"PK\x05\x06".to_vec();
+        end.resize(22, 0);
+        end[10] = 1;
+        end[12..16].copy_from_slice(&u32::try_from(long).unwrap_or(u32::MAX).to_le_bytes());
+        let hollow = Hollow(4 << 30, end, Cell::new(0));
+        assert_eq!(list(&hollow), Err(fault));
+        assert!(fault == Fault::Damaged || hollow.2.take() == 22);
+    }
+}
+
 #[test]
 fn it_knows_a_damaged_page_and_never_reads_past_the_pages() {
     let files = [("1.png".into(), vec![1; 50]), ("2.png".into(), vec![2; 50])];

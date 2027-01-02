@@ -3,7 +3,7 @@
 use super::{
     Shelf,
     rows::{FOUND, Found, Series, Work},
-    yours::Fact,
+    yours::{At, Fact},
 };
 use crate::R;
 use ferry_core::{Place, Print};
@@ -85,11 +85,29 @@ impl Shelf {
         if let Some(last) = all.last_mut().filter(|last| last.chapter == work.chapter) {
             *last = work;
         }
-        for one in &all {
-            self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
-        }
+        self.finished(&all)?;
         change.finish()?;
         Ok(all)
+    }
+    /// What `read_to` does, for a work that was checked inside this change.
+    pub(crate) fn reads(&self, work: &Work, page: u32, skipped: bool) -> R<At> {
+        let pages = u32::try_from(work.pages).unwrap_or(u32::MAX);
+        let page = page.clamp(1, pages.max(1));
+        let done = page >= pages && !skipped;
+        let all = [("place", progress(page.into())), ("done", "1".into())];
+        self.does(work, all.into_iter().take(if done { 2 } else { 1 }))
+    }
+    /// Finishes whatever this picks. Nothing else changes between the two.
+    pub(crate) fn finish(&self, pick: impl FnOnce() -> R<Vec<Work>>) -> R<()> {
+        let change = self.begin()?;
+        self.finished(&pick()?)?;
+        change.finish()
+    }
+    fn finished(&self, all: &[Work]) -> R<()> {
+        for one in all {
+            self.does(one, [("place", progress(one.pages.max(1))), ("done", "1".into())].into_iter())?;
+        }
+        Ok(())
     }
     /// Says this device is on this page. One fact for each device, however much you read. Whatever the others were doing,
     /// you've seen it by now.

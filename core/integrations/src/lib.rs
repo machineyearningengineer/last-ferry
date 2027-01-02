@@ -2,6 +2,8 @@
 //! Authority ceiling for experimental, built-in adapters. The transport checks
 //! the selected connection and exact destination before sending anything.
 pub mod apps;
+mod head;
+pub mod komga;
 pub mod relay;
 pub mod sync;
 
