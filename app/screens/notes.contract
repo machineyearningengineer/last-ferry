@@ -1,6 +1,6 @@
 // What you write, highlight and draw on a page. It's kept apart from the comic, and guests never see it.
 use Noted, Notebook, NotePage, Said, Written from "./shapes.contract"
-use NightNote, Pale, Picture, Pill, Plain, Quiet, Round, Tool from "../look/parts.contract"
+use NightNote, Pale, Picture, Pill, Plain, Quiet, Round, Seek, Tool from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 use { page-desk, Lit } from "local/ferry"
 
@@ -194,12 +194,34 @@ members App:
     send book_left = stopNotebook()
 
   state notes_before = ""
-  resource noted_pages = jottings(visit, notes_before) as shape NotePage else empty() when top(nav).name == "notes"
+  // What you're looking for in them, and the series they're from if it's only one.
+  state notes_words = ""
+  state notes_sought = false
+  state notes_in = ""
+  state notes_of = ""
+  // The same, in the panel beside a page.
+  state pane_words = ""
+  resource noted_pages = jottings(visit, notes_before, notes_words.trim(), notes_in) as shape NotePage else empty() when top(nav).name == "notes"
   action retryNotes:
     refresh noted_pages
-  action toNotes:
+  action notesOf(series: string, called: string):
     notes_before = ""
+    notes_words = ""
+    notes_sought = false
+    notes_in = series
+    notes_of = called
+  action toNotes:
+    notesOf("", "")
     openSheet("notes", path("notes"), "")
+  action toSeriesNotes(series: string, called: string):
+    notesOf(series, called)
+    openSheet("notes", path("notes"), "")
+  action seekNotes(value: string):
+    notes_before = ""
+    notes_words = value
+    notes_sought = true
+  action seekPane(value: string):
+    pane_words = value
   action olderNotes:
     notes_before = noted_pages.next
   action newestNotes:
@@ -283,6 +305,31 @@ component NotebookFolder:
           Plain(says="Choose a folder", press=choose, id="notebook-choose")
       if wrong:
         text("Ferry couldn’t use that folder. Try another.", class=Small, color=look.alarm, role="alert", testId="notebook-wrong")
+
+// Finds one of them. When they're from one series it says which, and shows you the rest.
+component NotesSeek:
+  props:
+    words: string
+    // There's something to look through. It stays once you've typed, or it would go while you're still typing.
+    any: bool
+    of: string
+    edge: number
+    id: string
+    typed: action
+    send: action
+    all: action
+  inject:
+    look: Look
+  view:
+    column(gap=4, width="100%", box-sizing="border-box", padding=`4px ${edge}px 12px 20px`, flex-shrink=0):
+      if any:
+        Seek(value=words, typed=typed, send=send, hint=(of == "" ? "A word, or a comic" : "A word"), says="Find a note", now=false, id=id)
+      if of != "":
+        row(width="100%", gap=16, align-items="center"):
+          text(`In ${of}`, class=Strong, color=look.ink, line-clamp=1, flex=1, min-width=0, testId="notes-of")
+          Quiet(says="All your notes", press=all, id="notes-all")
+
+fn no_notes(words: string) -> string = words.trim() != "" ? "Nothing you kept says that." : "While you read, open the menu beside the page number and choose Write on page."
 
 component NotesList:
   props:
