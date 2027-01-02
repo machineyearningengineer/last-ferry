@@ -1,6 +1,7 @@
 // Being reached from another home, through a helper, with real programs. The helper, the home and the guest are all on this
 // computer, so this checks who gets in and what the helper sees. research/homes/homes.sh does it behind simulated routers.
 // node ferry/outside.test.mjs
+import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { connect, createServer } from "node:net"
@@ -75,9 +76,13 @@ const app = (await json("ann", "password", "Kobo")).is, basic = Buffer.from(`fer
 const catalogue = `GET /opds HTTP/1.1\r\nhost: 127.0.0.1\r\nauthorization: Basic ${basic}\r\nconnection: close\r\n\r\n`
 check("another app's password opens the catalogue on this network", (await hear(+ann.found[2], catalogue)).startsWith("HTTP/1.1 200"))
 check("and nothing from outside", await hear(+at, catalogue) === "")
+const places = `GET /opds/users/auth HTTP/1.1\r\nhost: 127.0.0.1\r\nx-auth-user: ferry\r\nx-auth-key: ${createHash("md5").update(app.password).digest("hex")}\r\nconnection: close\r\n\r\n`
+check("it keeps your place on this network", (await hear(+ann.found[2], places)).startsWith("HTTP/1.1 200"))
+check("and not from outside", await hear(+at, places) === "")
 const private_ = what => new Promise(ok => { let got = ""; const s = secure({ port: +at, host: "127.0.0.1", rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => s.write(what)); s.on("data", d => got += d); s.on("error", () => {}); s.on("close", () => ok(got)) })
 check("a private line from outside doesn't open the owner's page", !/^HTTP\/1\.1 200/.test(await private_(owner)))
 check("nor the catalogue, with that password", !/^HTTP\/1\.1 200/.test(await private_(catalogue)))
+check("nor your place", !/^HTTP\/1\.1 200/.test(await private_(places)))
 await run("ann", "public")
 const who = `GET /who HTTP/1.1\r\nhost: 127.0.0.1:${at}\r\nconnection: close\r\n\r\n`
 check("a public shelf is still only for invited people from outside", (await private_(who)).startsWith("HTTP/1.1 404"))
