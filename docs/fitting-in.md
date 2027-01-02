@@ -98,6 +98,14 @@ Files made by other software open too. They have no seal until you match them to
 
 If somebody re-saved a page, its fingerprint is new. When the pages either side match, the prototype says which page it probably is and asks you. It doesn’t compare pictures. **Tested**
 
+## I want to publish my own comic
+
+Add it to your shelf, open the series in the Mac or iPhone app and choose **⋯ → Publish**. Check what it says, choose the name you publish under and an empty folder, then publish. `ferry publish` does the same from a command line.
+
+Put everything in that folder on any web host, and tell Ferry its address. It looks there as a reader would, then gives you the link to send. Ferry never uploads anything or signs you up. A reader needs Ferry and the whole link.
+
+For the next chapter, choose **Publish** again and put the folder on your host again. Anybody who has a chapter keeps it, so you can’t take one back.
+
 ## I want to send someone a link
 
 **To share comics today**, run `ferry share --network ~/Comics` on a computer the reader can reach. Leave it running. In another terminal, run `ferry shown ~/Comics` to check what guests can see, then `ferry invite Sam ~/Comics`. For fewer titles, [invite Sam to one pile](#include-the-comics) instead.
@@ -272,7 +280,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 
 | You already use | How Ferry meets it |
 |---|---|
-| Any web host, S3 or R2 | It’s a dock. To copy from one with `ferry`, put `?plain` before the `#` in its link. Tested with plain file servers, not yet with S3 or R2 |
+| Any web host, S3 or R2 | It’s a dock. Its link is `https://HOST/FOLDER/#KEY`. Without HTTPS, put `?plain` before the `#`. [Ferry makes it for you](#i-want-to-publish-my-own-comic). Tested with plain file servers, not yet with S3 or R2 |
 | CBZ | In and out. **Tested** |
 | RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server, and [serve your own shelf as OPDS](other-apps.md) to an app you choose. **Tested with KOReader** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |

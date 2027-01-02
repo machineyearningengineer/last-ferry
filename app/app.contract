@@ -14,6 +14,8 @@ use Batch from "./screens/batch.contract"
 use Details from "./screens/details.contract"
 use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.contract"
 use Ties, Tie from "./screens/linked.contract"
+use MyProfile, Publish, Published from "./screens/publish.contract"
+use MadeBy, Publisher from "./screens/publisher.contract"
 use Discussion from "./screens/discussion.contract"
 use Clubs, NoClubs, Talk from "./screens/society.contract"
 use timing from "./look/motion.contract"
@@ -91,6 +93,8 @@ routes nav:
   pile "/pile" modal detents="fit-content,large"
   rail "/rail" modal detents="fit-content,large"
   linked "/linked/:tie/:called" modal detents="fit-content,large"
+  publish "/publish/:book" modal detents="fit-content,large"
+  publisher "/publisher/:maker" modal detents="fit-content,large"
   keys "/keys" modal detents="fit-content,large"
 
 // On a Mac a page comes over the one before it, and goes back the way it came. A phone slides its own.
@@ -113,7 +117,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "communities" => "Your communities", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "stats" => "Reading stats", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "communities" => "Your communities", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "stats" => "Reading stats", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case "publish" => "Publish", case "me" => "Your profile", case "publisher" => "Publisher", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -254,6 +258,8 @@ component App:
   members "./screens/society.contract"
   members "./screens/servers.contract"
   members "./screens/linked.contract"
+  members "./screens/publish.contract"
+  members "./screens/publisher.contract"
   members "./screens/columns.contract"
   members "./screens/backup.contract"
   members "./screens/details.contract"
@@ -2307,7 +2313,7 @@ component App:
   // How far into what it shows you are. A step that asks something of its own has one back.
   derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : showing == "communities" ? (code != "" ? "code" : club_step) : showing == "discussion" && talk_folder ? "folder" : ""
   derive deep = staged || inner_step != ""
-  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? "Community" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
+  derive heading = showing == "publish" && pub_done != none ? "Published" : showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? "Community" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
   derive fills = ["details", "topics", "discussion"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
@@ -2590,6 +2596,7 @@ component App:
                               if l.id == "about":
                                 column(width="100%", box-sizing="border-box", padding=`12px ${side}px 24px`):
                                   Shelved(it=story, picker=cover_picker, show_covers=showCovers, pick_cover=useCover, search=details_search, find_details=looking, lookup_now=askSource, apply_details=takeDetails, title=(story.title == "" ? called : story.title), at=at, wide=beside, open=read, step=step_here(story.id, story.here < story.chapters, moving, wishes), keep=steerHere, answer=answerHere, stays=(veil_wrong != "" ? veil_wrong : chapter_side ? "" : stays_here), look_for=lookFor, every=labels, asking=pending(labelled), save_failed=(failed(labelled) && labelled_screen == active_screen), above=(!mac && screen.height < 700), set_tag=tagStory)
+                                  MadeBy(it=made_by, open=toMaker)
                               else:
                                 text(`No chapter is called “${words.trim()}”`, padding=24, text-align="center", color=look.sub, testId="no-chapter")
                   Fold(list="chapters", src=`${at}/f/${story.cover ?? ""}`, title=(story.title == "" ? called : story.title), says=(match story.now { case some(now) => "Continue", case none => begin(story) }), press=read(match story.now { case some(now) => now.release ?? "", case none => story.first ?? "" }), ready=true, side=side, read=story.read, whole=story.chapters)
@@ -2750,6 +2757,16 @@ component App:
                   Clubs(step=club_step, edge=(20 + gutter), tall=tall, all=all_clubs, asking=pending(all_clubs), lost=failed(all_clubs), one=club_one, people=club_people, people_lost=(failed(club_people) && !pending(club_people)), invitation=club_invite, name=club_name, about=club_about, known_as=club_as, link=club_link, guest=club_guest, for_whom=club_for, sure=club_sure, wrong=club_wrong, busy=club_busy, code=code, making=pending(code_made), code_wrong=code_wrong, copied=code_copied, retry=retryClubs, start=toStart, enlist=toJoin, open=openClub, type_name=typeClubName, type_as=typeClubAs, type_link=typeClubLink, type_guest=typeClubGuest, make=startIt, find=lookIt, enter=joinClubNow, invite=inviteClub, copy=copyCode, done=clubCodeDone, part=partNow)
                 elif showing == "linked":
                   Ties(from=tie_from, title=tie_title, upto=tie_upto, is=tie_is, hosts=hosts, words=tie_words, all=ties, asking=pending(ties), busy=(pending(tied) || pending(let_story)), wrong="", edge=(20 + gutter), tall=tall, typed=typeTie, pick=pickTie, unlink=unlinkTie, seek_on=seekTie, connect=toServers, add=choose, forget=dropTie)
+                elif showing == "publish":
+                  match pub_done:
+                    some(d):
+                      Published(it=d, me=me, at=pub_at, there=pub_there, moved=pub_moved, wrong=pub_at_wrong, checking=pending(pub_placed), copied=pub_copied, mac=mac, typed=pubTypeAt, check=pubCheckAt, move=pubMoved, copy=pubCopy, edge=(20 + gutter), tall=tall)
+                    none:
+                      Publish(it=pub, me=me, lost=(match failure(pub) { case some(f) => said(f.message), case none => "" }), asking=(pending(pub) || pub_typed != pub_asked), busy=pending(pub_done), wrong=pub_wrong, leave=pub_leave, open=pub_open, told=pub_told, typed_title=pub_title, typed_lang=pub_lang, typed_people=pub_people, title=pubTitle, lang=pubLang, people=pubPeople, more=pubMore, flip=pubLeave, profile=toMe, folder=pubFolder, send_it=pubNow, again=pubAgain, edge=(20 + gutter), tall=tall)
+                elif showing == "me":
+                  MyProfile(it=me, told=me_told, name=me_name, about=me_about, links=me_links, wrong=me_wrong, busy=pending(me_saved), spare=me_spare, mac=mac, typed_name=typeMeName, typed_about=typeMeAbout, typed_links=typeMeLinks, save=saveProfile, save_spare=saveSpare, edge=(20 + gutter), tall=tall)
+                elif showing == "publisher":
+                  Publisher(it=maker, at=at, lost=failed(maker), copied=maker_copied, copy=copyTheirs, other=otherMaker, open=makerSeries, get=makerShelf, edge=(20 + gutter), tall=tall)
                 elif showing == "servers":
                   if access_at != "":
                     scroll(id="access-list", width="100%", max-height=tall, testId="server-review"):
@@ -2971,6 +2988,7 @@ component App:
               MenuRow(id="series-linked", says="Linked title", icon="icon.link", picked="", off=false, run=toTie(`here ${inside}`, (story.title == "" ? called : story.title)))
               MenuRow(id="series-notes", says="Your notes", icon="icon.marker", picked="", off=false, run=toSeriesNotes(inside, (story.title == "" ? called : story.title)))
               MenuRow(id="series-discuss", says="Discussions", icon="icon.talk", picked="", off=false, run=toTopics)
+              MenuRow(id="series-publish", says="Publish", icon="icon.share", picked="", off=false, run=toPublish)
               MenuRow(id="keep-private", says=(story.private ? (traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf") : "Keep private"), icon="icon.lock", picked="", off=false, run=flipPrivate)
               MenuTear()
               if roomy && story.here > 0 && story.here >= story.chapters:

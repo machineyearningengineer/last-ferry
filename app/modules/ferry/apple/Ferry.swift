@@ -204,26 +204,34 @@ final class FerryModule: ExactModule {
   func uncarry(context: CallContext, args: LocalFerry_UncarryArgs) async throws -> Bool { Self.kept.forget() }
   /// Where what you kept is written, for reading without Ferry. What's there stays when it stops.
   func notebookPlace(context: CallContext, args: LocalFerry_NotebookPlaceArgs) async throws -> String {
-    if args.how == "choose" {
-      let chosen = try await device.choose([.folder], many: false, copy: false) { $0.first.map { Self.notes.keep($0) } }
+    try await place(args.how, in: Self.notes)
+  }
+  /// Where your own comics are published to.
+  func publishPlace(context: CallContext, args: LocalFerry_PublishPlaceArgs) async throws -> String {
+    try await place(args.how, in: Self.published)
+  }
+  private func place(_ how: String, in kept: KeptFolder) async throws -> String {
+    if how == "choose" {
+      let chosen = try await device.choose([.folder], many: false, copy: false) { $0.first.map { kept.keep($0) } }
       guard let chosen else { return "" }
       guard chosen else { return "/" }
-    } else if args.how == "back" {
-      guard Self.notes.back() else { return "/" }
-    } else if args.how == "stop" {
-      return Self.notes.forget() ? "" : "/"
+    } else if how == "back" {
+      guard kept.back() else { return "/" }
+    } else if how == "stop" {
+      return kept.forget() ? "" : "/"
     }
     return await Task.detached(priority: .utility) {
-      guard Self.notes.chosen else { return "" }
-      if let folder = Self.notes.open() { return folder.path(percentEncoded: false) }
+      guard kept.chosen else { return "" }
+      if let folder = kept.open() { return folder.path(percentEncoded: false) }
       // One that can't be opened isn't worth losing the one before it.
-      if args.how == "choose" { _ = Self.notes.back() }
+      if how == "choose" { _ = kept.back() }
       return "/"
     }.value
   }
   private nonisolated static let kept = KeptFolder(Device.home.appending(path: "folder"))
   // Beside the engine's own folder. In there, a Mac's engine takes a file it doesn't know for a second library.
   private nonisolated static let notes = KeptFolder(Device.home.deletingLastPathComponent().appending(path: "ferry-notebook"))
+  private nonisolated static let published = KeptFolder(Device.home.deletingLastPathComponent().appending(path: "ferry-published"))
   private nonisolated static func carry() -> String {
     guard let folder = kept.open() else { return "" }
     for place in ["by", "f"] {

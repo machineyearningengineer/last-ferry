@@ -127,6 +127,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | List a whole library, and open chapters later | At first, only that you took every list and some covers. Then each chapter as you open it |
 | Look for something new | Your address, and that you’re still interested. If nothing changed, it’s one small question |
 | Have a damaged page mended | Which page of yours went bad. Only people whose shelf listed it are asked, and whoever you name yourself. While you’re sharing, this happens by itself |
+| Copy from a folder on a web host, over HTTPS | The host sees your address and each file you ask for, like any website. Anybody on the way sees which host |
 | Copy from a plain file server, with `?plain` | The same as any website. **Anybody on the way can read it too,** because it isn’t a private line |
 | Connect to a server, browse or save chapters | The server sees your address, any sign-in you supply and which lists and files you request. Ferry saves connection details on this device |
 | Read one page from a server | The server can see each page you request and when. It may record those requests and move your bookmark, even when Ferry asks Kavita to leave it alone. Ferry does not send your local reading place when streaming. The Apple apps also ask for the next few pages before you reach them, so the server can see up to four pages you never open. Recent pages stay in memory until you quit. Each passes through a temporary file that is deleted as soon as it’s read |

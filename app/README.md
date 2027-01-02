@@ -45,6 +45,14 @@ Tap a `ferry:` link, or use **Open a link** in the add menu and paste it. Press 
 
 The linked page opens without changing the saved position. Turn to another page to resume saving. [How portable links work](../docs/fitting-in.md#portable-comic-links).
 
+## Publish your own comic
+
+Open a series you added and choose **⋯ → Publish**. Check the title, who made it, the language and the chapters. Choose the name you publish under and an empty folder. Ferry signs the chapters into that folder. It uploads nothing, so [put the folder on a web host](../docs/fitting-in.md#i-want-to-publish-my-own-comic) and Ferry makes the link to send. Something that came from another publisher or a server is refused, with the reason.
+
+**Your profile** has your name, a line about you and your links. It says where your key is kept, and saves the spare code that gets your name back. To use the code, run `ferry restore` on a computer.
+
+On a series somebody published, press **Published by** to see their profile and everything else you have from them. If two publishers use one name, both show the start of their key.
+
 ## Adding a CBR or CB7
 
 Choose **Add to shelf**, then **From this device**. Select the file itself on a Mac or iPhone. Ferry makes a folder of numbered pictures in natural filename order, so page 2 comes before page 10. JPEG, PNG, WebP and AVIF pictures keep their original bytes. The original archive stays where it is. Other files inside it stay behind. A CBR or CB7 inside a folder you add stays untouched.
@@ -144,6 +152,7 @@ python3 app/tests/look.py APP OUT # pictures of the shelf, a server and a series
 node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest pause
 (cd app && exact test --target macos) # screen tests without a phone
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
+BIN=target/release/ferry python3 app/tests/publish-mac.py OUT [APP]  # one throwaway shelf publishes and two others read it, in the built Mac app
 python3 app/tests/keys-mac.py  # work the built Mac app with keys, on a throwaway shelf
 python3 app/tests/walk.py  # press things at random, and fail if anything you can see can't be pressed or Esc can't get you home
 python3 app/tests/reopen-mac.py  # quit in a chapter, and open again while the library is slow

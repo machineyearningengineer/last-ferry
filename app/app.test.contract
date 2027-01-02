@@ -56,6 +56,9 @@ answer call "marks" with {"items":[{"title":"Blue Hour - Chapter 2","label":"Cha
 
 answer call "servers" with []
 answer call "linkable" with []
+answer call "publishing" with {"title":"Low Tide","lang":"English","people":"Ann Lee","name":"Ann Lee","short":"abcd efgh jkmn","rows":[{"id":"r1","title":"Chapter 1","more":"12 pages","state":"new"},{"id":"r2","title":"Chapter 2","more":"1 page","state":"new"}],"more":0,"had":0,"refused":[],"ready":2,"reworded":false,"first":true,"why":"","wrong":"","check":"c1","folder":"Web","lost":false}
+answer call "publisherMe" with {"name":"Ann Lee","short":"abcd efgh jkmn","about":"I draw boats","links":"https://example.org","at":"","link":"","kept":"/home/key","spare":true,"folder":"","signed":false,"why":"","tried":""}
+answer call "publisherOf" with {"key":"","short":"","name":"","yours":false,"about":"","links":[],"alike":[],"also":[],"here":[],"more":[],"link":""}
 answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0,"updated":0,"other":0,"nocopy":0}
 answer call "piles" with [{"id":"p1","name":"Rainy days","title":"Rainy days","note":"","count":2,"here":2,"covers":["aa","bb"]}]
 answer call "inPile" with {"id":"p1","name":"Rainy days","note":"","tags":["Harbour"],"all":[{"number":7,"s":{"id":"1","title":"Blue Hour","here":10,"chapters":10,"missing":0,"read":1,"cover":"aa","first":"r1","sending":false,"matched":null,"now":null,"coming":null,"job":""}},{"number":8,"s":{"id":"","title":"Far Shore","here":0,"chapters":0,"missing":0,"read":0,"cover":null,"first":null,"sending":false,"matched":null,"now":null,"coming":null,"job":""}}]}
@@ -7895,3 +7898,178 @@ test "a chapter beside the page is timed while you're on it, and not once it's s
   tap "pane-close"
   clock settle
   expect state timing == ""
+
+
+test "publishing says what becomes public, and ends with a link to send":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  expect tree has "publish-title"
+  expect tree has "publish-public"
+  expect text "publish-go" == "Publish 2 chapters"
+  answer call "publishNow" with {"title":"Low Tide","added":2,"folder":"Web","path":"/w/Web"}
+  tap "publish-go"
+  clock data
+  clock settle
+  expect text "published-what" == "2 chapters of Low Tide"
+  expect tree missing "published-copy"
+  fail call "placeAt" as unavailable times 1
+  type "published-at" "example.org"
+  tap "published-check"
+  clock data
+  expect tree has "published-wrong"
+  answer call "publisherMe" with {"name": "Ann Lee", "short": "abcd efgh jkmn", "about": "I draw boats", "links": "https://example.org", "at": "https://example.org/", "link": "https://example.org/#ferry", "kept": "/home/key", "spare": true, "folder": "", "signed": false, "why": "", "tried": ""}
+  answer call "placeAt" with {"name": "Ann Lee", "short": "abcd efgh jkmn", "about": "I draw boats", "links": "https://example.org", "at": "https://example.org/", "link": "https://example.org/#ferry", "kept": "/home/key", "spare": true, "folder": "", "signed": false, "why": "", "tried": ""}
+  tap "published-check"
+  clock data
+  clock settle
+  expect text "published-next" == "Ferry can read it there. Send this link."
+  expect text "published-link" == "https://example.org/#ferry"
+  tap "published-copy"
+  expect text "published-copy" == "Copied"
+
+test "an address that can't be read yet says so, and still has its link":
+  answer call "publishNow" with {"title":"Low Tide","added":2,"folder":"Web","path":"/w/Web"}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  tap "publish-go"
+  clock data
+  clock settle
+  answer call "publisherMe" with {"name": "Ann Lee", "short": "abcd efgh jkmn", "about": "I draw boats", "links": "https://example.org", "at": "https://example.org/", "link": "https://example.org/#ferry", "kept": "/home/key", "spare": true, "folder": "", "signed": false, "why": "", "tried": ""}
+  answer call "placeAt" with {"name": "Ann Lee", "short": "abcd efgh jkmn", "about": "I draw boats", "links": "https://example.org", "at": "https://example.org/", "link": "https://example.org/#ferry", "kept": "/home/key", "spare": true, "folder": "", "signed": false, "why": "", "tried": "Ferry can’t read it there yet"}
+  type "published-at" "https://example.org/"
+  tap "published-check"
+  clock data
+  clock settle
+  expect text "published-wrong" == "Ferry can’t read it there yet."
+  tap "published-anyway"
+  expect text "published-next" == "Put everything in that folder on your web host. Then send this link."
+  expect text "published-link" == "https://example.org/#ferry"
+
+test "a comic that isn't yours can't be published, and says why":
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [], "more": 0, "had": 0, "refused": [], "ready": 0, "reworded": false, "first": true, "why": "It came from Komga, an online server", "wrong": "", "check": "", "folder": "Web", "lost": false}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  expect text "publish-why" == "It came from Komga, an online server."
+  expect tree missing "publish-go"
+
+test "a later chapter is one button, and one that's refused says why":
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [{"id": "r3", "title": "Chapter 3", "more": "9 pages", "state": "new"}], "more": 0, "had": 2, "refused": [{"why": "It was published by “Bo”. Only they can publish it", "says": "Chapter 4"}], "ready": 1, "reworded": false, "first": false, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  expect tree missing "publish-title"
+  expect text "publish-had" == "2 chapters already published"
+  expect text "publish-refused" == "It was published by “Bo”. Only they can publish it."
+  expect text "publish-go" == "Publish 1 chapter"
+  fail call "publishNow" as unavailable times 1
+  tap "publish-go"
+  clock data
+  expect tree has "publish-wrong"
+  tap "publish-more"
+  expect tree has "publish-title"
+
+test "a chapter left out isn't counted, and nothing is published with no name":
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "", "short": "abcd efgh jkmn", "rows": [{"id": "r1", "title": "Chapter 1", "more": "12 pages", "state": "new"}, {"id": "r2", "title": "Chapter 2", "more": "1 page", "state": "new"}], "more": 0, "had": 0, "refused": [], "ready": 1, "reworded": false, "first": true, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  tap "publish-r2"
+  clock data
+  expect state pub_leave == ["r2"]
+  expect text "publish-go" == "Publish 1 chapter"
+  expect disabled "publish-go"
+  tap "publish-me"
+  clock settle
+  clock data
+  expect tree has "me-name"
+  expect text "me-key" == "Your key starts abcd efgh jkmn"
+  answer call "spareAway" with false
+  tap "me-spare"
+  clock data
+  expect tree missing "me-spare-says"
+  answer call "spareAway" with true
+  tap "me-spare"
+  clock data
+  expect tree has "me-spare-says"
+  answer call "saveMe" with {"name":"Ann Lee","short":"abcd efgh jkmn","about":"I draw boats","links":"https://example.org","at":"","link":"","kept":"/home/key","spare":true,"folder":"","signed":false,"why":"","tried":""}
+  type "me-name" "Ann"
+  tap "me-save"
+  clock data
+  clock settle
+  expect tree has "publish-go"
+
+test "a comic says who published it, and what else of theirs there is":
+  answer call "publisherOf" with {"key":"k1","short":"abcd efgh jkmn","name":"Ann Lee","yours":false,"about":"I draw boats","links":["https://example.org/ann"],"alike":[],"also":[],"here":[{"id":"1","title":"Blue Hour","chapters":10,"cover":null}],"more":[{"title":"Low Tide","chapters":2}],"link":"ferry://x"}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "made-by" == "Published by Ann Lee"
+  tap "made-by"
+  clock settle
+  clock data
+  expect text "publisher-name" == "Ann Lee"
+  expect text "publisher-key" == "Key abcd efgh jkmn"
+  expect text "publisher-about" == "I draw boats"
+  expect text "publisher-more" == "Low Tide"
+  expect tree missing "publisher-alike"
+  tap "publisher-get"
+  clock settle
+  expect state link == "ferry://x"
+
+test "two publishers with one name are told apart by their keys":
+  answer call "publisherOf" with {"key": "k1", "short": "abcd efgh jkmn", "name": "Ann Lee", "yours": false, "about": "I draw boats", "links": ["https://example.org/ann"], "alike": [{"key": "k2", "short": "zzzz yyyy xxxx", "name": "Ann Lee", "yours": false}], "also": [], "here": [{"id": "1", "title": "Blue Hour", "chapters": 10, "cover": null}], "more": [{"title": "Low Tide", "chapters": 2}], "link": ""}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  expect text "made-by" == "Published by Ann Lee, key abcd efgh jkmn"
+  tap "made-by"
+  clock settle
+  clock data
+  expect tree has "publisher-alike"
+  expect tree has "alike-k2"
+  expect tree has "publisher-ask"
+  tap "alike-k2"
+  clock data
+  expect state maker_of == "key k2"
