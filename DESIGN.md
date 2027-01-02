@@ -181,6 +181,7 @@ Every screen is made of these, from [`app/look/`](app/look). Need something new?
 | `Problem` | Retry a read here. A failed edit stays with the controls that made it. A server's trouble brings its own way out. |
 | `Pager` | Back and on through a long list, a page at a time. Neither shows when there's nothing that way. |
 | `Quiet` | Something you may not need. It opens more, or takes something back, and never competes with the main button. |
+| `QuietOn` | The same beside one thing of many. `about` says which, for a screen reader. The second click of a double click does nothing, because by then something else can be under the pointer. |
 | `Ticket` | A link somebody can point a camera at. It's always dark on light, because some cameras need that. |
 | `Choice` | Up to four things to choose between. Every one is on the screen with its picture, so nobody opens a menu to find out. |
 | `Named` | One name you can choose. Filled is chosen. |

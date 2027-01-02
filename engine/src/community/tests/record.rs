@@ -1,16 +1,16 @@
 //! What the record says after one decision meets another, and what an older Ferry can read of it.
 use super::{
-    care::{asks, joined, no, told},
+    care::{asks, joined, told},
     many::{decides, joins, run},
     *,
 };
 use crate::discussion::{COMMENT, MODERATE, RULES};
 
-fn moderate(home: &Path, here: PublicKey, action: &str, target: String, why: Option<&str>) -> R<Value> {
+pub(super) fn moderate(home: &Path, here: PublicKey, action: &str, target: String, why: Option<&str>) -> R<Value> {
     let why = why.unwrap_or("");
     told(home, &MODERATE, json!({ "group": here.to_string(), "action": action, "target": target, "why": why }))
 }
-fn log(home: &Path, here: PublicKey) -> R<Vec<Value>> {
+pub(super) fn log(home: &Path, here: PublicKey) -> R<Vec<Value>> {
     let all = told(home, &LOG, json!({ "community": here.to_string() }))?;
     Ok(all["log"].as_array().cloned().unwrap_or_default())
 }
@@ -156,53 +156,39 @@ fn an_older_ferry_reads_a_ban_and_everybody_hears_why() -> R<()> {
     Ok(())
 }
 #[test]
-fn what_ended_already_cannot_be_appealed() -> R<()> {
-    let (home, other) = (Home::new("lifted")?, Home::new("lifted-two")?);
+fn what_you_reported_says_which_comment_and_spoils_nothing() -> R<()> {
+    let (home, other) = (Home::new("which")?, Home::new("which-two")?);
     let here = home.community("One")?;
     let (talk, member) = (Folder::managed(&home.0, here)?, joins(&other.0, here, "One")?);
-    let ben = member.key()?;
-    members::add(&home.0, here, "Ben", way(1).key(), false)?;
-    members::with(&home.0, way(1).key(), |row| {
-        row["by"] = json!(ben.public().to_string());
-        Ok(())
-    })?;
-    let (said, raw) = says(here, &ben, b"one", 1)?;
-    for talk in [&talk, &member] {
-        talk.store(&said, &raw)?;
+    let ben = SecretKey::from_bytes([[7; 32]; 2]);
+    let mut ids = vec![];
+    for (number, page) in [(1, None), (2, Some(3)), (3, None)] {
+        let (by, about, name, say) = (ben.public(), Print::of(b"one"), "Ben wins".into(), "They win".into());
+        let said = Comment { by, to: here, number, about, name, say, page, place: None, reply: None, pass: None };
+        let raw = list::seal(&said, &ben)?;
+        let m = Message::read(&raw, here).ok_or("it's a good message")?;
+        for talk in [&talk, &member] {
+            talk.store(&m, &raw)?;
+        }
+        ids.push(m.id);
+        told(
+            &other.0,
+            &REPORT,
+            json!({ "community": here.to_string(), "comment": m.id.to_string(), "say": "Unkind" }),
+        )?;
     }
-    let review = |action: &str| -> R<Value> {
-        let told_ = json!({
-            "group": here.to_string(), "action": action, "target": said.id.to_string(), "release": said.release.to_string(),
-        });
-        Ok(told(&home.0, &MODERATE, told_)?["latest"].clone())
-    };
-    let of = |v: &Value| v.as_str().and_then(Print::read).ok_or("it has an id");
-    let appeal = |n: u64, of: Print| -> R<Option<&'static str>> {
-        let (id, raw) = asks(here, &ben, n, "appeal", of)?;
-        Ok(no(notes::hear(&home.0, here, ben.public(), id, &raw, true)))
-    };
-    let ask = |of: Print| {
-        told(&other.0, &APPEAL, json!({ "community": here.to_string(), "decision": of.to_string(), "say": "Please" }))
-    };
-    // One that was sent in time has nothing left to ask for either.
-    let hide = of(&review("hide")?)?;
-    assert_eq!(appeal(1, hide)?, None);
-    let waiting =
-        || -> R<Value> { Ok(told(&home.0, &REPORTS, json!({ "community": here.to_string() }))?["appeals"].clone()) };
-    assert_eq!(waiting()?.as_array().map(Vec::len), Some(1));
-    review("approve")?;
-    assert_eq!(waiting()?, json!([]), "the comment is there again");
-    let again = of(&review("hide")?)?;
-    review("approve")?;
-    let ban = of(&moderate(&home.0, here, "ban", ben.public().to_string(), None)?["latest"])?;
-    moderate(&home.0, here, "unban", ben.public().to_string(), None)?;
+    let hide = json!({ "group": here.to_string(), "action": "hide", "target": ids[2].to_string(), "release": Print::of(b"one") });
+    told(&home.0, &MODERATE, hide)?;
     decides(&talk, &member)?;
-    for (n, id) in [(2, again), (3, ban)] {
-        assert_eq!(appeal(n, id)?, Some("gone"));
-        assert!(ask(id).is_err());
-        let mine = log(&other.0, here)?;
-        let mine = mine.iter().find(|d| d["id"] == json!(id)).ok_or("it's in the record")?;
-        assert!(mine["mine"] == true && mine["undone"] == false && mine["can_appeal"] == false, "{mine}");
+    for reveal in [false, true] {
+        let all = told(&other.0, &REPORTS, json!({ "community": here.to_string(), "reveal": reveal }))?;
+        let row = |n: usize| all["mine"].as_array().into_iter().flatten().find(|r| r["of"] == json!(ids[n]));
+        let (open, far, hidden) = (row(0).ok_or("one")?, row(1).ok_or("two")?, row(2).ok_or("three")?);
+        assert!(open["about"] == "They win" && open["called"] == "Ben wins" && open["covered"] == false, "{open}");
+        assert!(far["covered"] == !reveal && far["page"] == 3, "{far}");
+        assert_eq!((far["about"].is_string(), far["called"].is_string()), (reveal, reveal), "{far}");
+        // Asking for what's covered never shows what the host hid.
+        assert!(hidden["state"] == "hidden" && hidden["about"].is_null() && hidden["called"].is_null(), "{hidden}");
     }
     Ok(())
 }

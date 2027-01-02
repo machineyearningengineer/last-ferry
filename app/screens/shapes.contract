@@ -345,3 +345,6 @@ fn job_of(s: Series) -> string = s.job != "" ? s.job : s.id
 fn as_meant(s: Series, wishes: Wish[200]) -> Series = match s.coming { case some(c) => match last_wish(wishes, ["", s.id, job_of(s)]) { case some(w) => with_pause(s, c, w.is), case none => s }, case none => s }
 fn dropped(s: Series, wishes: Wish[200]) -> bool = match last_wish(wishes, ["", s.id, job_of(s)]) { case some(w) => w.is == "get", case none => false }
 fn with_pause(s: Series, c: Coming, is: string) -> Series = is == "" || c.over ? s : Series(id=s.id, title=s.title, here=s.here, chapters=s.chapters, missing=s.missing, read=s.read, cover=s.cover, first=s.first, sending=s.sending, matched=s.matched, now=s.now, job=s.job, coming=some(Coming(release=c.release, label=c.label, have=c.have, pages=c.pages, part=c.part, whole=c.whole, after=c.after, paused=(is == "hold"), stuck=(c.stuck && is == "hold"), from=c.from, why=(is == "hold" ? c.why : ""), over=c.over, odd=c.odd)))
+
+// A community on this device.
+type Club = { key: string, name: string, about: string, mine: bool, as: string, members: number, waiting: number, refused: number, state: string, hidden: number, why: string, ban: string, appeal: string }

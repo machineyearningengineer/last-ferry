@@ -851,10 +851,25 @@ component Quiet:
     says: string
     press: action
     id: string
+  view:
+    QuietOn(says=says, about="", off=false, press=press, id=id)
+
+// The same beside one thing of many. `about` says which, for a screen reader. The second click of a double click does nothing,
+// because by then something else can be under the pointer.
+component QuietOn:
+  props:
+    says: string
+    about: string
+    off: bool
+    press: action
+    id: string
   inject:
     look: Look
+  action once(e: MouseEvent):
+    if e.detail < 2:
+      press()
   view:
-    button(press=press, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, align-self="center", display="flex", align-items="center", testId=id):
+    button(press=once, disabled=off, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, align-self="center", display="flex", align-items="center", opacity=(off ? 0.45 : 1), aria-label=(about == "" ? says : `${says}: ${about}`), testId=id):
       text(says, class=Small, font-weight=600, color=look.sub, text-decoration="underline")
 
 // A link somebody can point a camera at. It's always dark on light, because some cameras need that.

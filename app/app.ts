@@ -1211,12 +1211,14 @@ export async function writeTalk(group: string, release: string, name: string, sa
 }
 
 // A community you started or joined. Ferry keeps what's said in it, so there's no folder to choose.
-type Club = { key: string; name: string; about: string; mine: boolean; as: string; members: number; waiting: number; refused: number; state: string };
+type Club = { key: string; name: string; about: string; mine: boolean; as: string; members: number; waiting: number; refused: number; state: string; hidden: number; why: string; ban: string; appeal: string };
 type Spoken = { id: string; name: string; who: string; say: string; page: number | null; votes: number; voted: boolean; mine: boolean; sent: boolean; refused: string; later: boolean; under: boolean };
 export async function clubs(_visit: number): Promise<Club[]> {
   const { communities } = await act("communities", {});
-  return communities.map((c: Record<string, unknown>) => ({
-    key: c.community, name: c.name, about: c.about ?? "", mine: c.mine, as: c.as ?? "", members: c.members, waiting: c.waiting, refused: c.refused, state: c.state,
+  return communities.map((c: Record<string, unknown> & { removed: { decision: string; why: string | null; appeal: string | null } | null }) => ({
+    key: c.community, name: c.name, about: c.about ?? "", mine: c.mine, as: c.as ?? "", members: c.members, waiting: c.waiting, refused: c.refused, hidden: c.hidden,
+    // Somebody who was removed may still have a link that works, so this comes before how the link is doing.
+    state: c.removed && c.state !== "unreadable" ? "removed" : c.state, why: c.removed?.why ?? "", ban: c.removed?.decision ?? "", appeal: c.removed?.appeal ?? "",
   })).filter((c: Club) => c.state !== "ended" || !c.mine);
 }
 export async function startClub(name: string, about: string, as: string): Promise<string> {
@@ -1230,9 +1232,10 @@ export async function lookClub(link: string): Promise<{ link: string; name: stri
 export async function joinClub(link: string, name: string): Promise<string> {
   return (await act("community-join", { link, name })).community;
 }
-export async function clubMembers(community: string, _visit: number): Promise<{ id: string; name: string; joined: boolean; twice: boolean }[]> {
+type Member = { id: string; name: string; joined: boolean; twice: boolean; by: string; fresh: boolean; trusted: boolean };
+export async function clubMembers(community: string, _visit: number): Promise<Member[]> {
   const { members } = await act("community-members", { community });
-  return members.map((m: { id: string; name: string; joined: boolean; twice: boolean }) => ({ id: m.id, name: m.name, joined: m.joined, twice: m.twice }));
+  return members.map((m: Omit<Member, "fresh"> & { by: string | null; new: boolean }) => ({ id: m.id, name: m.name, joined: m.joined, twice: m.twice, by: m.by ?? "", fresh: m.new, trusted: m.trusted }));
 }
 // `remove` takes one person out. `leave` and `end` are for all of it.
 export async function partClub(how: string, community: string, who: string): Promise<string> {
@@ -1286,6 +1289,89 @@ export async function sayClub(group: string, release: string, say: string, page:
 export async function answerClub(group: string, release: string, comment: string, action: string): Promise<string> {
   await act("respond", { group, release, comment, action });
   return action;
+}
+
+// Looking after one: what was reported and decided, and how fast people can talk.
+type Teller = { id: string; name: string; say: string; dismissed: number };
+type Reported = { id: string; release: string; name: string; say: string; covered: boolean; page: number | null; tellers: Teller[] };
+type Plea = { id: string; decision: string; action: string; name: string; why: string; about: string; covered: boolean; page: number | null; say: string };
+type Decided = { id: string; action: string; pace: string; why: string; when: number; name: string; say: string; covered: boolean; page: number | null; mine: boolean; undone: boolean; back_why: string; appeal: string; can_appeal: boolean };
+type Sent = { id: string; action: string; of: string; say: string; state: string; refused: string; about: string; called: string; covered: boolean; page: number | null };
+type Care = { key: string; pace: string; more: number; reports: Reported[]; pleas: Plea[]; log: Decided[]; sent: Sent[] };
+type Row = Record<string, string | null> & { number: number | null; when: number | null; covered?: boolean; page?: number | null; mine: boolean; undone: boolean; can_appeal: boolean; rules: { off: boolean; slow: boolean; trusted: boolean } | null };
+// The same answer with every word in it. Only the ones that were asked for are taken from it.
+const words = (all: { id: string; say: string }[], asked: string[]) => new Map(all.filter(one => asked.includes(one.id)).map(one => [one.id, one.say]));
+const shown = <T extends { id: string; say: string; covered: boolean }>(all: T[], open: Map<string, string>): T[] => all.map(one => open.has(one.id) ? { ...one, say: open.get(one.id)!, covered: false } : one);
+function decided(log: Row[]): Decided[] {
+  // Taking something back is part of what it took back, so each decision is there once.
+  const back = new Map(log.filter(d => d.action === "undo").map(d => [d.of, d.why ?? ""]));
+  // The rules it started with aren't a decision anybody made.
+  return log.filter(d => d.action !== "undo" && !(d.action === "rules" && d.number === 1)).map(d => ({
+    id: d.id!, action: d.action!, pace: !d.rules ? "" : d.rules.off ? "off" : d.rules.trusted ? "trusted" : d.rules.slow ? "slow" : "open",
+    why: d.why ?? "", when: d.when ?? 0, name: d.name ?? "", say: d.say ?? "", covered: d.covered ?? false, page: d.page ?? null, mine: d.mine, undone: d.undone, back_why: back.get(d.id) ?? "",
+    appeal: d.appeal ?? "", can_appeal: d.can_appeal,
+  }));
+}
+type Heard = { comment: string; release: string; name: string | null; called: string | null; say: string | null; covered?: boolean; page?: number | null; reports: (Teller & { name: string | null })[] };
+// `whole` is the sheet, with everything that was decided. Beside a chapter it's only what waits for the host, or what you sent.
+// `open` has the covered ones the host asked to see.
+export async function careFor(community: string, mine: boolean, whole: boolean, open: string, _visit: number): Promise<Care> {
+  const asked = open.split(" ").filter(Boolean);
+  const read = (reveal: object) => Promise.all([act("community-reports", { community, ...reveal }), whole ? act("community-log", { community, ...reveal }) : { log: [], pace: "" }]);
+  let [told, record] = await read({});
+  // Only the record knows whether what an appeal is about is still covered.
+  if (!whole && mine && told.appeals?.length) record = await act("community-log", { community });
+  let log = decided(record.log);
+  const heard = (all: Heard[] = []): Reported[] => all.map(r => ({
+    id: r.comment, release: r.release, name: r.name ?? r.called ?? "", say: r.say ?? "", covered: r.covered ?? false, page: r.page ?? null,
+    tellers: r.reports.slice(0, 500).map(t => ({ id: t.id, name: t.name ?? "", say: t.say, dismissed: t.dismissed })),
+  }));
+  let reports = heard(told.reports);
+  const yours = (all: (Omit<Sent, "refused" | "about" | "called"> & { refused: string | null; about?: string | null; called?: string | null })[] = []): Sent[] => all.slice(-5000).reverse().map(s => ({
+    id: s.id, action: s.action, of: s.of, say: s.say, state: s.state, refused: s.refused ? `${s.refused}.` : "", about: s.about ?? "", called: s.called ?? "", covered: s.covered ?? false, page: s.page ?? null,
+  }));
+  let sent = yours(told.mine);
+  if ([...log, ...reports, ...sent].some(one => one.covered && asked.includes(one.id))) {
+    const [all, every] = await read({ reveal: true });
+    log = shown(log, words(decided(every.log), asked));
+    // The name somebody chose is covered as well, so the whole report is taken.
+    const bare = new Map(heard(all.reports).map(r => [r.id, r]));
+    reports = reports.map(r => asked.includes(r.id) ? bare.get(r.id) ?? r : r);
+    const whose = new Map(yours(all.mine).map(s => [s.id, s]));
+    sent = sent.map(s => asked.includes(s.id) ? whose.get(s.id) ?? s : s);
+  }
+  const pleas = (told.appeals ?? []).slice(0, 500).map((p: Record<string, string | null>) => {
+    const was = log.find(d => d.id === p.decision);
+    return { id: p.id, decision: p.decision, action: p.action, name: p.name ?? "", why: p.why ?? "", about: was?.say ?? "", covered: was?.covered ?? p.action === "hide", page: was?.page ?? null, say: p.say };
+  });
+  return { key: community, pace: record.pace, more: told.more ?? 0, reports, pleas, log: log.slice(0, 4096), sent: mine ? [] : sent };
+}
+// How many things wait in each one you started. One that can't be read says so when it's opened, and never stops the list.
+export async function clubAsks(communities: string, _visit: number): Promise<{ key: string; n: number }[]> {
+  return Promise.all(communities.split(" ").filter(Boolean).map(async key => {
+    try {
+      const { reports, more, appeals } = await act("community-reports", { community: key });
+      return { key, n: reports.length + more + appeals.length };
+    } catch {
+      return { key, n: 0 };
+    }
+  }));
+}
+// Everything a host decides, and the two things anybody else can ask of them.
+export async function careClub(how: string, community: string, target: string, release: string, say: string): Promise<{ how: string; action: string; still: boolean; back: boolean | null; banned: boolean }> {
+  const why = say ? { why: say } : {};
+  // Showing a comment again because its writer asked also answers whoever reported it, or the same report would be back.
+  const asked = how !== "undo" ? [] : (await act("community-reports", { community }).catch(() => ({ appeals: [] }))).appeals ?? [];
+  const again = asked.find((a: { decision: string; action: string }) => a.decision === target && a.action === "hide");
+  const done = how === "report" ? await act("community-report", { community, comment: target, say })
+    : how === "appeal" ? await act("community-appeal", { community, decision: target, say })
+    : how === "dismiss" ? await act("community-dismiss", { community, what: target })
+    : how === "pace" ? await act("community-pace", { community, pace: target })
+    : how === "remove" ? await act("community-remove", { community, name: target, ...why })
+    : await act("moderate", { group: community, action: how, target, ...(release ? { release } : {}), ...why });
+  // It may have none, and then there's nothing to close.
+  if (again && !done.still) await act("community-dismiss", { community, what: again.target }).catch(() => {});
+  return { how, action: done.undid ?? "", still: done.still ?? false, back: done.back ?? null, banned: done.banned ?? false };
 }
 
 type BackupChoice = { id: string; title: string; state: string; upto: string };

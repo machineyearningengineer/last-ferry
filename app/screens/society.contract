@@ -1,21 +1,21 @@
 // Communities: a few people you know, talking about what you all read. Whoever starts one keeps it on their own computer, and
 // everybody else needs a link from them. Talk in a folder of your own is in discussion.contract.
 use Deed, Talked from "./end.contract"
+use Asks, ClubCare, Did, Sent, Settled, Undone, outcome, pace_says, plea_says, to_look from "./care.contract"
 use Names, Pick from "../look/choice.contract"
-use Field, Go, Pill, Plain, Quiet, Secret, Ticket from "../look/parts.contract"
+use Field, Go, Pill, Plain, Quiet, QuietOn, Secret, Ticket from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
-use many, said from "./shapes.contract"
+use Club, many, said from "./shapes.contract"
 
-type Club = { key: string, name: string, about: string, mine: bool, as: string, members: number, waiting: number, refused: number, state: string }
 type Spoken = { id: string, name: string, who: string, say: string, page: number?, votes: number, voted: bool, mine: bool, sent: bool, refused: string, later: bool, under: bool }
 type ClubTalk = { group: string, release: string, covered: number, last: string, said: Spoken[4096] }
 // What you’ve typed in one community about one chapter, what it answers and the page that was about, and why it wasn’t sent.
 type Draft = { at: string, say: string, reply: string, page: number, whole: bool, wrong: string }
 type Invitation = { link: string, name: string, about: string, host: string }
-type Member = { id: string, name: string, joined: bool, twice: bool }
+type Member = { id: string, name: string, joined: bool, twice: bool, by: string, fresh: bool, trusted: bool }
 
 // How one is doing, in a few words.
-fn club_says(c: Club) -> string = c.state == "unreadable" ? "Ferry can’t read this one" : [c.mine ? "Started by you" : c.state == "ended" ? "No longer open to you" : c.state == "away" ? "Away" : c.state == "never" ? "Not reached yet" : "Joined", c.mine && c.members == 0 ? "nobody has joined yet" : c.members < 1 || c.state == "ended" ? "" : c.mine ? many(c.members, "member") : `you and ${many(c.members, "other")}`, c.waiting > 0 ? `${many(c.waiting, "comment")} ${c.state == "ended" ? "not sent" : "waiting to send"}` : "", c.refused > 0 ? `${many(c.refused, "comment")} not kept` : ""].filter(s => s != "").join(", ")
+fn club_says(c: Club) -> string = c.state == "unreadable" ? "Ferry can’t read this one" : c.state == "removed" ? "You were removed" : [c.mine ? "Started by you" : c.state == "ended" ? "No longer open to you" : c.state == "away" ? "Away" : c.state == "never" ? "Not reached yet" : "Joined", c.mine && c.members == 0 ? "nobody has joined yet" : c.members < 1 || c.state == "ended" ? "" : c.mine ? many(c.members, "member") : `you and ${many(c.members, "other")}`, c.waiting > 0 ? `${many(c.waiting, "comment")} ${c.state == "ended" ? "not sent" : "waiting to send"}` : "", c.refused > 0 ? `${many(c.refused, "comment")} not kept` : "", c.hidden > 0 ? `${many(c.hidden, "comment")} hidden` : ""].filter(s => s != "").join(", ")
 
 members App:
   // The one you last talked in, and what you called yourself there.
@@ -29,7 +29,7 @@ members App:
     after(1, holdClub)
   action holdClub:
     club_pin = club_key
-  derive club = first(all_clubs.filter(c => c.key == club_pin).concat(all_clubs.filter(c => c.key == club_last)).concat(all_clubs.filter(c => c.state != "ended" && c.state != "unreadable")).concat(all_clubs).slice(0, 1))
+  derive club = first(all_clubs.filter(c => c.key == club_pin).concat(all_clubs.filter(c => c.key == club_last)).concat(all_clubs.filter(c => !["ended", "removed", "unreadable"].includes(c.state))).concat(all_clubs).slice(0, 1))
   derive club_key = match club { case some(c) => c.key, case none => "" }
 
   // What's said about the chapter.
@@ -166,13 +166,14 @@ members App:
   state club_guest = ""
   // Who the link on the screen is for.
   state club_for = ""
+  state club_for_id = ""
   state club_sure = ""
   derive club_one = first(all_clubs.filter(c => c.key == club_at))
   // A slow answer only changes the step that asked. Each one you open has a number.
   state club_turn = 0
   state club_asked = 0
   derive club_waits = showing == "communities" && club_turn == club_asked
-  derive club_busy = pending(club_made) || pending(club_looked) || pending(club_parted)
+  derive club_busy = pending(club_made) || pending(club_looked) || pending(club_parted) || pending(club_cared)
   mutation club_made as shape string then clubMade
     on failed(e):
       if club_waits:
@@ -181,9 +182,21 @@ members App:
     on failed(e):
       if club_step == "join":
         club_wrong = said(e.message)
+  // Who's being taken out, and where they were, so what came of it is said there.
+  state club_parting = ""
+  state club_part_at = ""
+  state club_out: Member? = none
+  state club_out_at = 0
+  action keepPlace(id: string):
+    club_out = first(club_people.filter(m => m.id == id))
+    club_out_at = club_people.map(m => m.id).indexOf(id)
+  derive club_gone = match club_out { case some(m) => !club_people.some(p => p.id == m.id) && care_did.some(d => d.at == m.id && !d.wrong), case none => false }
+  derive club_rows = club_gone ? club_people.slice(0, club_out_at).concat(match club_out { case some(m) => [m], case none => [] }).concat(club_people.slice(club_out_at)).slice(0, 4096) : club_people
   mutation club_parted as shape string then clubParted
     on failed(e):
-      if club_waits:
+      if club_parting != "" && club_part_at == club_at:
+        care_did = care_did.filter(d => d.at != club_parting).concat([Did(at=club_parting, says=said(e.message), wrong=true)]).slice(-100)
+      elif club_waits:
         club_wrong = said(e.message)
   derive club_invite = match club_looked { case some(i) => i.link == club_link.trim() && club_link != "" ? some(i) : none, case none => none }
   // A link lets somebody in, so an answer that comes once you've left isn't kept.
@@ -192,12 +205,11 @@ members App:
       club_looked = none
   resource club_people = clubMembers(club_at, club_visit) as shape Member[4096] else empty() when showing == "communities" && club_step == "one" && (match club_one { case some(c) => c.mine, case none => false })
   action clubStep(step: string):
-    club_step = step
-    club_turn = club_turn + 1
-    club_wrong = ""
-    club_sure = ""
-    club_guest = ""
+    careTo(step)
+    careAfresh()
     hideCode()
+    club_trail = []
+    club_guest = ""
   action toClubs:
     clubStep("")
     openSheet("communities", path("communities"), "")
@@ -230,6 +242,9 @@ members App:
   action openClub(key: string):
     clubStep("one")
     club_at = key
+    // What you reported or asked may have been answered since.
+    if all_clubs.some(c => c.key == key && !c.mine) && !pending(club_synced):
+      send club_synced = syncClub(key, false)
   action typeClubName(value: string):
     club_name = value
     club_wrong = ""
@@ -272,6 +287,8 @@ members App:
   action inviteClub(name: string, id: string):
     if name.trim() != "" && !pending(code_made):
       club_for = name.trim()
+      club_for_id = id
+      care_late = false
       askCode(id == "" ? `club ${club_at}` : `again ${club_at}`, id == "" ? name.trim() : id)
   action clubCodeDone:
     hideCode()
@@ -285,11 +302,19 @@ members App:
     elif !club_busy:
       club_wrong = ""
       club_asked = club_turn
+      club_parting = who
+      club_part_at = club_at
+      care_late = false
+      if who != "":
+        care_did = care_did.filter(d => d.at != who)
+        keepPlace(who)
       send club_parted = partClub(how, club_at, who)
   action clubParted:
     club_visit = club_visit + 1
     match club_parted:
       some(how):
+        if club_parting != "" && club_part_at == club_at:
+          care_did = care_did.filter(d => d.at != club_parting).concat([Did(at=club_parting, says="Removed. Their link doesn’t work any more.", wrong=false)]).slice(-100)
         if club_waits:
           club_sure = ""
           if how != "remove":
@@ -304,8 +329,13 @@ component Saying:
     reply: bool
     here: string
     open: bool
+    // What you reported about it, if you did.
+    told: Sent?
+    // You started this community, so you can hide it yourself.
+    hosts: bool
     answer: action
     respond: action
+    report: action
   inject:
     look: Look
   state taking = false
@@ -329,13 +359,18 @@ component Saying:
             text(`Page ${n}`, class=Small, color=look.sub, flex-shrink=0)
           none:
             column(width=0)
-      text(m.say, color=look.ink, user-select="text")
-      if m.refused != "":
-        text(`${m.refused}.${m.later && open ? " Ferry tries again later." : ""}`, class=Small, color=look.alarm, testId=`said-refused-${m.id}`)
+      text(m.say, color=look.ink, user-select="text", overflow-wrap="break-word")
+      if m.refused != "" && (open || !m.later):
+        // One that only has to wait hasn’t gone wrong.
+        text(`${m.refused}.${m.later ? " Ferry tries again later." : ""}`, class=Small, color=(m.later ? look.sub : look.alarm), testId=`said-refused-${m.id}`)
       elif !m.sent:
         text(open ? `Sends when ${here} is open` : "This wasn’t sent", class=Small, color=look.sub, testId=`said-waiting-${m.id}`)
+      match told:
+        some(s):
+          text(s.state == "dismissed" ? "You reported this. They’ve left it up." : s.state == "refused" ? `Your report wasn’t taken. ${s.refused}` : s.state == "waiting" ? `You reported this. It’s sent when ${here} is open.` : "You reported this.", class=Small, color=look.sub, testId=`said-told-${m.id}`)
+        none:
       if open:
-        row(gap=20, align-items="center"):
+        row(gap=20, align-items="center", flex-wrap="wrap"):
           if m.mine:
             if m.votes > 0:
               text(many(m.votes, "like"), class=Small, color=look.sub, testId=`said-likes-${m.id}`)
@@ -344,6 +379,10 @@ component Saying:
           Deed(icon="icon.talk", says=(reply ? "Replying" : "Reply"), label=`Reply to ${m.name}`, press=answer(m.id), id=`said-reply-${m.id}`)
           if m.mine:
             Deed(icon="icon.undo", says=(taking ? "Take it back?" : "Take back"), label=(taking ? "Press again to take it back. Copies people already have may keep the words" : "Take back what you said"), press=take, id=`said-take-${m.id}`)
+          elif hosts:
+            Deed(icon="icon.off", says="Hide", label=`Hide what ${m.name} said`, press=report(m.id), id=`said-hide-${m.id}`)
+          elif match told { case some(s) => s.state == "refused", case none => true }:
+            Deed(icon="icon.flag", says="Report", label=`Report what ${m.name} said`, press=report(m.id), id=`said-report-${m.id}`)
 
 // What a community says about one chapter, with somewhere to say something always at the bottom.
 component Talk:
@@ -375,8 +414,14 @@ component Talk:
     hidden: number
     more: action
     folder: action
+    sent: Sent[5000]
+    asks: number
+    report: action
+    appeal: action
+    look_at: action
   inject:
     look: Look
+  derive shut = ["ended", "removed", "unreadable"].includes(is.state)
   derive here = is.mine ? "your Ferry" : `the Ferry that keeps ${is.name}`
   derive answering = first(talk.said.filter(m => m.id == reply))
   view:
@@ -390,12 +435,28 @@ component Talk:
             column(gap=2):
               text(is.name, class=Strong, color=look.ink, testId="club-on")
               text(label, class=Small, color=look.sub)
-          if is.state == "ended":
+          if is.state == "removed":
+            column(gap=4, testId="club-removed"):
+              text("You were removed from this community. You can still read what was said before.", class=Small, color=look.ink, role="status")
+              if is.why != "":
+                text(`Reason: ${is.why}`, class=Small, color=look.ink, overflow-wrap="anywhere", testId="club-removed-why")
+              if is.appeal == "":
+                row(width="100%", gap=20, flex-wrap="wrap"):
+                  Quiet(says="Ask them to think again", press=appeal, id="club-appeal")
+              else:
+                text(plea_says(is.appeal), class=Small, color=look.sub, testId="club-appealed")
+          elif is.state == "ended":
             text("You can’t take part here any more. You can still read what was said.", class=Small, color=look.sub, role="status", testId="club-ended")
           elif !is.mine && (is.state == "away" || is.state == "never"):
             text(`The Ferry that keeps ${is.name} isn’t open right now. What you say is sent when it is.`, class=Small, color=look.sub, role="status", testId="club-away")
           elif is.state == "partly":
             text("Some of what was said is still on its way.", class=Small, color=look.sub, role="status", testId="club-partly")
+          if asks > 0:
+            row(width="100%", gap=20, flex-wrap="wrap"):
+              Quiet(says=to_look(asks), press=look_at("reports"), id="club-asks")
+          if is.hidden > 0 && is.state != "removed":
+            row(width="100%", gap=20, flex-wrap="wrap"):
+              Quiet(says=`${many(is.hidden, "comment")} of yours hidden. See why`, press=look_at("log"), id="club-hidden")
           if is.state == "unreadable":
             text("Ferry can’t read its files for this community, so you can’t say anything here for now.", class=Small, color=look.alarm, role="alert", testId="club-unreadable")
             Plain(says="Try again", press=reload, id="club-reread")
@@ -412,14 +473,14 @@ component Talk:
                 text(talk.covered > 0 ? "Nothing up to your page yet" : "Nobody has said anything yet", class=Strong, color=look.ink)
                 text("People with another copy of this chapter talk about theirs, so you might not see each other here.", class=Small, color=look.sub)
             for m in talk.said.slice(hidden) key=m.id:
-              Saying(m=m, reply=(m.id == reply), here=here, open=(is.state != "ended" && is.state != "unreadable"), answer=answer, respond=respond)
+              Saying(m=m, reply=(m.id == reply), here=here, open=!shut, told=first(sent.filter(s => s.action == "report" && s.of == m.id)), hosts=is.mine, answer=answer, respond=respond, report=report)
             if talk.covered > 0:
               text(`${many(talk.covered, "comment")} ahead of where you’ve read`, class=Small, color=look.sub, testId="club-covered")
           row(width="100%", gap=20, flex-wrap="wrap"):
             Quiet(says=(is.mine ? "People and invitations" : "About this community"), press=people(is.key), id="club-people")
             Quiet(says="Your communities", press=others, id="club-others")
             Quiet(says="Use a folder instead", press=folder, id="club-folder")
-      if is.state != "ended" && is.state != "unreadable":
+      if !shut:
         column(width="100%", flex-shrink=0, box-sizing="border-box", padding=`12px ${edge}px 20px 20px`, gap=8, background-color=look.bg):
           if wrong != "":
             text(wrong, class=Small, role="alert", color=look.alarm, testId="club-wrong")
@@ -458,6 +519,54 @@ component NoClubs:
       Plain(says="Join with a link", press=enlist(""), id="club-join")
       if folders:
         Quiet(says="Use a folder instead", press=folder, id="club-folder")
+
+// Somebody in a community you started, and what you can do about them.
+component Belongs:
+  props:
+    m: Member
+    pace: string
+    sure: bool
+    did: Did
+    trusted: Did
+    busy: bool
+    off: bool
+    acting: string
+    making: bool
+    wrong: string
+    invite: action
+    part: action
+    trust: action
+    remove: action
+  inject:
+    look: Look
+  derive out = did.at != "" && !did.wrong
+  // Somebody else joined with the same name, so this is what tells them apart.
+  derive who = m.twice ? `${m.name}, ${m.id.slice(0, 6)}` : m.name
+  view:
+    column(width="100%", id=`member-at-${m.id}`, testId=`member-${m.name}`):
+      text(m.name, class=Strong, color=look.ink, overflow-wrap="anywhere")
+      if m.twice:
+        text(`${m.id.slice(0, 6)}, one of two or more called ${m.name}`, class=Small, color=look.sub, testId=`member-twice-${m.id}`)
+      text(out ? "Not in it any more" : sure ? "Their link stops working" : !m.joined ? "Hasn’t used the link yet" : m.trusted ? "Joined, trusted to comment" : "Joined", class=Small, color=look.sub, testId=`member-is-${m.id}`)
+      if out:
+        Settled(says=did.says, id=m.id)
+      else:
+        row(width="100%", gap=20, flex-wrap="wrap", align-items="center"):
+          // Until they're trusted, being new or the choice above holds them back.
+          if m.joined && trusted.at != "" && !trusted.wrong:
+            text("Trusted", class=Small, role="status", color=look.ink, testId=`did-${m.by}`)
+          elif m.joined && !m.trusted && (m.fresh || pace == "trusted"):
+            QuietOn(says=(busy && acting == `trust ${m.by}` ? "Trusting…" : "Trust"), about=who, off=off, press=trust("trust", m.by), id=`member-trust-${m.name}`)
+          if !sure:
+            QuietOn(says=(making ? "Making a link…" : "New link"), about=who, off=off, press=invite(m.name, m.id), id=`member-again-${m.name}`)
+          if m.joined:
+            QuietOn(says="Remove", about=who, off=off, press=remove("remove", m.id, "", m.name, ""), id=`member-remove-${m.name}`)
+          else:
+            QuietOn(says=(sure ? (busy ? "Removing…" : "Remove them") : "Remove"), about=who, off=off, press=part("remove", m.id), id=`member-remove-${m.name}`)
+        Undone(did=trusted)
+        Undone(did=did)
+        if wrong != "":
+          text(wrong, class=Small, role="alert", color=look.alarm, testId=`trouble-link-${m.id}`)
 
 // Your communities, and everything you do with one that isn't talking.
 component Clubs:
@@ -500,6 +609,21 @@ component Clubs:
     copy: action
     done: action
     part: action
+    care: ClubCare
+    care_ready: bool
+    care_lost: bool
+    asks: Asks[200]
+    pace: string
+    did: Did[100]
+    acting: string
+    // Something is taking a while, so the other buttons wait.
+    off: bool
+    again_for: string
+    look_at: action
+    record: action
+    set_pace: action
+    trust: action
+    remove: action
   inject:
     look: Look
   view:
@@ -544,26 +668,50 @@ component Clubs:
                 if c.as != "":
                   text(`Others see you as ${c.as}`, class=Small, color=look.sub)
               if c.mine:
+                // It has the same room whatever it says, so where you type a name never moves.
+                row(width="100%", min-height=54, gap=20, align-items="center", testId="club-look"):
+                  if care_lost:
+                    text("Ferry couldn’t load what was reported and decided.", class=Small, role="alert", color=look.alarm, flex=1, min-width=0, testId="club-care-lost")
+                    Quiet(says="Try again", press=retry, id="club-care-again")
+                  elif !care_ready:
+                    text("Opening…", class=Small, color=look.sub, role="status")
+                  elif care.reports.length + care.pleas.length > 0:
+                    Plain(says=to_look(care.reports.length + care.pleas.length + care.more), press=look_at, id="club-reports")
+                  else:
+                    text("Nothing to look at", class=Small, color=look.sub, testId="club-look-none")
                 Field(value=guest, typed=type_guest, send=invite(guest, ""), hint="Who’s it for?", says="Name of the person you’re inviting", id="club-guest")
-                if code_wrong != "":
+                if code_wrong != "" && again_for == "":
                   text(code_wrong, class=Small, role="alert", color=look.alarm, testId="club-invite-wrong")
-                Go(says=(making ? "Making a link…" : "Invite"), press=invite(guest, ""), off=(making || guest.trim() == ""), id="club-invite")
+                Go(says=(making && again_for == "" ? "Making a link…" : "Invite"), press=invite(guest, ""), off=(making || guest.trim() == ""), id="club-invite")
+                if care_ready && !care_lost:
+                  if pace == "off":
+                    text("Comments are off in this community. That was set outside the app, with ferry rules, and is changed there too.", class=Small, color=look.sub, testId="club-pace-says")
+                  else:
+                    column(width="100%", gap=8):
+                      Names(says="Who can comment", all=[Pick(id="open", says="Everybody", icon=""), Pick(id="slow", says="Everybody, slowly", icon=""), Pick(id="trusted", says="People I trust", icon="")], is=pace, pick=set_pace, id="club-pace")
+                      text(pace == "slow" ? "Everybody but you waits 5 minutes between comments. What they write meanwhile is sent later." : pace == "trusted" ? "Press Trust beside somebody to let them comment. What anybody else writes waits on their own device." : "People who joined in the last 7 days can have 20 comments an hour.", class=Small, color=look.sub, role="status", testId="club-pace-says")
+                      Undone(did=outcome(did, "pace"))
                 if people_lost:
                   text("Ferry couldn’t load who’s in it.", class=Small, role="alert", color=look.alarm, testId="club-people-lost")
                   Plain(says="Try again", press=retry, id="club-people-again")
-                for m in people key=m.id:
-                  row(width="100%", gap=12, align-items="center", testId=`member-${m.name}`):
-                    column(flex=1, min-width=0):
-                      text(m.name, class=Strong, color=look.ink, line-clamp=1)
-                      // Somebody else joined with the same name, so this is what tells their comments apart.
-                      if m.twice:
-                        text(`${m.id.slice(0, 6)}, one of two or more called ${m.name}`, class=Small, color=look.sub, testId=`member-twice-${m.id}`)
-                      text(sure == `remove ${m.id}` ? (m.joined ? "Their way in ends and what they said is hidden" : "Their link stops working") : m.joined ? "Joined" : "Hasn’t used the link yet", class=Small, color=look.sub)
-                    if sure != `remove ${m.id}`:
-                      Quiet(says="New link", press=invite(m.name, m.id), id=`member-again-${m.name}`)
-                    Quiet(says=(sure == `remove ${m.id}` ? "Remove them" : "Remove"), press=part("remove", m.id), id=`member-remove-${m.name}`)
+                // What can be done beside each one depends on the choice above, so they come with it and don't move.
+                if care_ready || care_lost:
+                  for m in people key=m.id:
+                    Belongs(m=m, pace=pace, sure=(sure == `remove ${m.id}`), did=outcome(did, m.id), trusted=outcome(did, m.by), busy=busy, off=off, acting=acting, making=(making && again_for == m.id), wrong=(again_for == m.id ? code_wrong : ""), invite=invite, part=part, trust=trust, remove=remove)
               else:
-                text("It’s kept on the computer of whoever started it. They see everything, and only they can take something down.", class=Small, color=look.sub)
+                if c.state == "removed":
+                  if c.why != "":
+                    text(`Reason: ${c.why}`, color=look.ink, overflow-wrap="anywhere", testId="club-removed-why")
+                  if c.appeal == "":
+                    Plain(says="Ask them to think again", press=remove("appeal", c.ban, "", "You were removed", c.why), id="club-appeal")
+                  else:
+                    text(plea_says(c.appeal), class=Small, color=look.sub, testId="club-appealed")
+                else:
+                  text("It’s kept on the computer of whoever started it. They see everything, and only they can take something down.", class=Small, color=look.sub)
+              if c.mine:
+                Quiet(says="What was decided", press=record, id="club-record")
+              else:
+                Plain(says="What was decided and reported", press=record, id="club-record")
               if wrong != "":
                 text(wrong, class=Small, role="alert", color=look.alarm, testId="clubs-wrong")
               if sure == "end " || sure == "leave ":
@@ -592,6 +740,6 @@ component Clubs:
               button(press=open(c.key), appearance="none", width="100%", min-height=64, display="flex", align-items="center", testId=`club-${c.key}`):
                 column(flex=1, min-width=0, gap=2, align-items="flex-start"):
                   text(c.name, class=Strong, color=look.ink, line-clamp=1)
-                  text(club_says(c), class=Small, color=look.sub, text-align="left")
+                  text([club_says(c), first(asks.filter(a => a.key == c.key && a.n > 0).map(a => to_look(a.n))) ?? ""].filter(t => t != "").join(", "), class=Small, color=look.sub, text-align="left", testId=`club-says-${c.key}`)
           Go(says="Start a community", press=start, off=false, id="club-start")
           Plain(says="Join with a link", press=enlist(""), id="club-join")

@@ -59,6 +59,9 @@ fn log(a: &Asked) -> R<Answer> {
         let found = care::appealed(&sent, &json!(of));
         if listed.contains(&of) && !policy.stands(of) { found.map(|_| "undone") } else { found }
     };
+    // Once they're out or it's over, nobody is there to answer, except about the removal itself.
+    let gone = &row["removed"];
+    let (open, removal) = (talk.open_still().is_ok(), notes::print(gone, "decision"));
     let mut seen = own.then(|| Seen::new(a));
     let (mut out, mut text) = (vec![], vec![]);
     for (id, d) in &all {
@@ -91,7 +94,7 @@ fn log(a: &Asked) -> R<Answer> {
             "target": if d.action == "undo" { None } else { d.target.as_ref() },
             "of": if d.action == "undo" { d.target.as_ref() } else { None },
             "mine": mine, "undone": undone, "appeal": appeal,
-            "can_appeal": mine && policy.stands(*id) && appeal.is_none() && notes::against(d, me),
+            "can_appeal": mine && (open || removal == Some(*id)) && policy.stands(*id) && appeal.is_none() && notes::against(d, me),
             "rules": (d.action == "rules").then(|| json!({
                 "preset": d.preset, "off": d.off == Some(1), "slow": d.slow == Some(1), "trusted": d.pause == Some(1),
             })),
@@ -103,8 +106,7 @@ fn log(a: &Asked) -> R<Answer> {
         }));
     }
     // Somebody who was removed can't read the record any more, and still knows about their own.
-    let gone = &row["removed"];
-    if let Some(id) = notes::print(gone, "decision").filter(|id| !listed.contains(id)) {
+    if let Some(id) = removal.filter(|id| !listed.contains(id)) {
         let appeal = appealed(id);
         text.push(format!("You were removed. {}", word(gone, "why")));
         out.push(json!({

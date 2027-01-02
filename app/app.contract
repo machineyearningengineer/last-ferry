@@ -16,6 +16,7 @@ use ChapterRow, Editions, Fold, Others, Shelved, begin from "./screens/series.co
 use Ties, Tie from "./screens/linked.contract"
 use Discussion from "./screens/discussion.contract"
 use Clubs, NoClubs, Talk from "./screens/society.contract"
+use Care from "./screens/care.contract"
 use timing from "./look/motion.contract"
 use Chapters, Under from "./screens/drawer.contract"
 use Deeper from "./screens/deeper.contract"
@@ -252,6 +253,7 @@ component App:
   members "./screens/stats.contract"
   members "./screens/discussion.contract"
   members "./screens/society.contract"
+  members "./screens/care.contract"
   members "./screens/servers.contract"
   members "./screens/linked.contract"
   members "./screens/columns.contract"
@@ -2307,7 +2309,7 @@ component App:
   // How far into what it shows you are. A step that asks something of its own has one back.
   derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : showing == "communities" ? (code != "" ? "code" : club_step) : showing == "discussion" && talk_folder ? "folder" : ""
   derive deep = staged || inner_step != ""
-  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? "Community" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
+  derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? care_heading : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
   derive fills = ["details", "topics", "discussion"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
@@ -2349,8 +2351,8 @@ component App:
     elif showing == "communities" && club_step == "join" && club_invite != none:
       club_turn = club_turn + 1
       club_looked = none
-    elif showing == "communities" && club_step != "" && !(staged && all_clubs.isEmpty()):
-      clubStep("")
+    elif showing == "communities" && club_step != "" && !care_from_talk && !(staged && all_clubs.isEmpty()):
+      clubBack()
     elif showing == "discussion" && talk_folder:
       talk_folder = false
     elif showing == "devices" && adding:
@@ -2740,14 +2742,17 @@ component App:
                   else:
                     match club:
                       some(c):
-                        Talk(label=talk_label, page=club_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=(club_draft.wrong != "" ? club_draft.wrong : club_unsaid_at == club_here ? club_unsaid : ""), words=club_draft.say, reply=club_reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=rereadClub, people=toClub, others=toClubs, folder=toFolder, hidden=club_hidden, more=moreClub)
+                        Talk(label=talk_label, page=club_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=(club_draft.wrong != "" ? club_draft.wrong : club_unsaid_at == club_here ? club_unsaid : ""), words=club_draft.say, reply=club_reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=rereadClub, people=toClub, others=toClubs, folder=toFolder, hidden=club_hidden, more=moreClub, sent=(care_ready ? club_care.sent : []), asks=(care_ready && club_mine ? club_care.reports.length + club_care.pleas.length + club_care.more : 0), report=tellAbout, appeal=appealBan, look_at=careFromTalk)
                       none:
                         if failed(all_clubs):
                           Problem(message="Ferry couldn’t load your communities.", code=(match failure(all_clubs) { case some(f) => f.code, case none => "" }), retry=true, press=retryClubs)
                         elif !pending(all_clubs):
                           NoClubs(about=talk_label, edge=(20 + gutter), start=toStart, enlist=toJoin, folder=toFolder, folders=true)
                 elif showing == "communities":
-                  Clubs(step=club_step, edge=(20 + gutter), tall=tall, all=all_clubs, asking=pending(all_clubs), lost=failed(all_clubs), one=club_one, people=club_people, people_lost=(failed(club_people) && !pending(club_people)), invitation=club_invite, name=club_name, about=club_about, known_as=club_as, link=club_link, guest=club_guest, for_whom=club_for, sure=club_sure, wrong=club_wrong, busy=club_busy, code=code, making=pending(code_made), code_wrong=code_wrong, copied=code_copied, retry=retryClubs, start=toStart, enlist=toJoin, open=openClub, type_name=typeClubName, type_as=typeClubAs, type_link=typeClubLink, type_guest=typeClubGuest, make=startIt, find=lookIt, enter=joinClubNow, invite=inviteClub, copy=copyCode, done=clubCodeDone, part=partNow)
+                  if code == "" && ["reports", "log", "say"].includes(club_step):
+                    Care(step=club_step, edge=(20 + gutter), tall=tall, club=club_one, care=club_care, rows=care_rows, ready=care_ready, lost=(failed(club_care) && !pending(club_care)), doing=club_doing, why=club_why, busy=club_busy, off=care_off, acting=care_acting, did=care_did, shown=care_shown, now=care_now, retry=retryClubs, typed=typeWhy, send=sayWhyNow, ask=sayWhy, do=careDo, more=moreLog, reveal=careOpen)
+                  else:
+                    Clubs(step=club_step, edge=(20 + gutter), tall=tall, all=all_clubs, asking=pending(all_clubs), lost=failed(all_clubs), one=club_one, people=club_rows, people_lost=(failed(club_people) && !pending(club_people)), invitation=club_invite, name=club_name, about=club_about, known_as=club_as, link=club_link, guest=club_guest, for_whom=club_for, sure=club_sure, wrong=club_wrong, busy=club_busy, code=code, making=pending(code_made), code_wrong=code_wrong, copied=code_copied, retry=retryClubs, start=toStart, enlist=toJoin, open=openClub, type_name=typeClubName, type_as=typeClubAs, type_link=typeClubLink, type_guest=typeClubGuest, make=startIt, find=lookIt, enter=joinClubNow, invite=inviteClub, copy=copyCode, done=clubCodeDone, part=partNow, care=club_care, care_ready=care_ready, care_lost=(failed(club_care) && !pending(club_care)), asks=club_asks, pace=pace_now, did=care_did, acting=care_acting, off=care_off, again_for=club_for_id, look_at=toReports, record=toLog, set_pace=setPace, trust=careDo, remove=sayWhy)
                 elif showing == "linked":
                   Ties(from=tie_from, title=tie_title, upto=tie_upto, is=tie_is, hosts=hosts, words=tie_words, all=ties, asking=pending(ties), busy=(pending(tied) || pending(let_story)), wrong="", edge=(20 + gutter), tall=tall, typed=typeTie, pick=pickTie, unlink=unlinkTie, seek_on=seekTie, connect=toServers, add=choose, forget=dropTie)
                 elif showing == "servers":
