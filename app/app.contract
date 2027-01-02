@@ -2300,7 +2300,7 @@ component App:
   derive deep = staged || inner_step != ""
   derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && club_link_here ? "An invitation" : showing == "communities" && inner_step == "start" ? "Start a community" : showing == "communities" && inner_step == "join" ? "Join a community" : showing == "communities" && inner_step != "" ? "Community" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
-  derive fills = ["details", "topics"].includes(top(nav).name)
+  derive fills = ["details", "topics", "discussion"].includes(top(nav).name)
   // Once something has arrived on its stage, the next thing comes from further in, unless you step back.
   task stage_set key=`${active_screen} ${showing} ${inner_step}`:
     after(20, stageSet)
@@ -2726,7 +2726,7 @@ component App:
                   else:
                     match club:
                       some(c):
-                        Talk(label=talk_label, page=talk_page, edge=(20 + gutter), tall=(screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=club_wrong, words=club_draft.say, reply=club_draft.reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=refreshTalk, people=toClub, others=toClubs, folder=toFolder)
+                        Talk(label=talk_label, page=talk_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=club_wrong, words=club_draft.say, reply=club_draft.reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=refreshTalk, people=toClub, others=toClubs, folder=toFolder)
                       none:
                         if failed(all_clubs):
                           Problem(message="Ferry couldn’t load your communities.", code=(match failure(all_clubs) { case some(f) => f.code, case none => "" }), retry=true, press=retryClubs)

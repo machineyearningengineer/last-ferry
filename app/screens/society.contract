@@ -108,11 +108,11 @@ members App:
     after(60, toNewest)
   action toNewest:
     club_fell = club_here
-    scrollIntoView("talk-list", `said-${club_talk.last}`, block="end")
+    scrollIntoView(`said-${club_talk.last}`, block="end")
   task club_went when club_ready && club_go != "" && club_talk.said.some(m => m.id == club_go) key=club_go:
     after(60, toSaid)
   action toSaid:
-    scrollIntoView("talk-list", `said-${club_go}`, block="nearest", behavior="smooth")
+    scrollIntoView(`said-${club_go}`, block="nearest", behavior="smooth")
     club_go = ""
   // The end of the chapter shows the last thing said.
   action keepClub:
@@ -322,9 +322,9 @@ component Talk:
   action more:
     most = most + 50
   view:
-    column(width="100%", max-height=tall, testId="club-talk"):
+    column(width="100%", flex="1 1 auto", min-height=0, max-height=tall, testId="club-talk"):
       // The list gives way to what you type with, however big the letters are.
-      scroll(id="talk-list", width="100%", flex="0 1 auto", min-height=0, keyboardDismissMode="interactive", testId="club-list"):
+      scroll(id="talk-list", width="100%", flex="1 1 auto", min-height=0, keyboardDismissMode="interactive", testId="club-list"):
         column(width="100%", box-sizing="border-box", padding=`4px ${edge}px 16px 20px`, gap=16):
           if all.length > 1:
             Names(says=label, all=all.map(c => Pick(id=c.key, says=c.name, icon="")), is=is.key, pick=pick, id="club-pick")
