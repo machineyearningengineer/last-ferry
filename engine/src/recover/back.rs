@@ -1,7 +1,7 @@
 //! The other end of a recovery code: a device that may never have seen any of it.
 use super::{
     Asked, Code, Folder, Made, Ours, Path, PublicKey, R, SecretKey, Shelf, State, Value, devices, disk, fs, group,
-    invite, json, link, named, ours, secret_now, signed, spare, whoami,
+    invite, json, link, named, ours, secret_now, spare, sure::signed, whoami,
 };
 use crate::action::Answer;
 
