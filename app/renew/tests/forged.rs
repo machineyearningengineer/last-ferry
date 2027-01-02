@@ -67,6 +67,7 @@ fn nor_does_one_in_place_of_the_old_one() {
             forge(&place.beside(), OLD, &print);
         }
     });
+    assert!(steps.contains(&"Stuck".to_string()), "{steps:?}");
     assert_eq!((version(&place.app).as_str(), lab.trace()), (NEW, vec!["new".to_string(); 2]), "{steps:?}");
 }
 /// A program can be made for two kinds of computer at once, and each half has a signature of its own.

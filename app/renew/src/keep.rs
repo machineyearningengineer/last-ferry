@@ -182,13 +182,7 @@ impl Place {
                     };
                     match done {
                         Some(true) => journal.took(next),
-                        // Nobody can choose between one that doesn't start and one that isn't what it was, but you.
-                        Some(false) if back => {
-                            journal.took(Step::Forget);
-                            drop(self.write(&journal));
-                            step("Stuck");
-                            return Ok(true);
-                        }
+                        Some(false) if back => return Ok(self.stuck_here(journal, step)),
                         // On a full disk it stays where it is, and is found out again next time.
                         Some(false) => {
                             drop(self.throw_away());
@@ -223,9 +217,20 @@ impl Place {
                     journal.took(next);
                     drop(self.write(&journal));
                 }
+                // Nothing beside it is the old one any more.
+                Step::Forget if back && at.as_ref() == Some(&journal.to[0]) => {
+                    return Ok(self.stuck_here(journal, step));
+                }
                 Step::Rest | Step::Forget => return Ok(false),
             }
         }
+    }
+    /// Nobody can choose between one that doesn't start and one that isn't what it was, but you.
+    fn stuck_here(&self, mut journal: Journal, step: &mut dyn FnMut(&str)) -> bool {
+        journal.took(Step::Forget);
+        drop(self.write(&journal));
+        step("Stuck");
+        true
     }
     /// Puts the other one in place, if that's still `right` once it's there. False, if it wasn't, and then it's out again.
     /// Nothing, if nothing could move.
