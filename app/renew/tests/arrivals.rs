@@ -153,13 +153,14 @@ fn fills_up(how: &str) {
         tries += usize::from(step == "Try");
         if step == "Exchanged" && !moved {
             moved = true;
-            disk.fill();
-            // Those few blocks may be enough for something small, so that's stopped for certain.
+            // The few blocks a disk keeps back may be enough for something small, so that's stopped for
+            // certain. It comes first, because a disk that's really full has no room for this either.
             if how == "works" {
                 locked(&place.dir, true);
             } else {
                 fs::create_dir(place.dir.join("journal.part")).unwrap();
             }
+            disk.fill();
         }
     };
     drop(place.keep(held, &opening(30_000), &mut fill));
