@@ -110,6 +110,6 @@ fn what_was_put_aside_in_a_chapter_still_counts_when_you_write() -> R<()> {
             },
         )
     };
-    assert!(writes(CANDIDATES).is_err_and(|e| e.to_string().contains("Too many files")));
-    writes(CANDIDATES - 1).map(|_| ())
+    assert!(writes(CANDIDATES - ADMISSION).is_err_and(|e| e.to_string().contains("full")));
+    writes(CANDIDATES - ADMISSION - 1).map(|_| ())
 }

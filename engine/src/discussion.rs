@@ -212,6 +212,9 @@ impl Thread {
         if self.candidates >= CANDIDATES {
             return Err("Too many files for this chapter. Check for duplicate or damaged copies".into());
         }
+        if !retract && f.row.is_some() && self.candidates >= CANDIDATES - ADMISSION {
+            return Err(Refused("chapter").into());
+        }
         // One vote per writer and post. A retraction never competes for the final place.
         let writers = || self.posts.values().map(|post| post.by).chain(self.votes.iter().map(|(_, by)| *by));
         if !retract && writers().filter(|by| !h.policy.banned(*by)).count() >= ADMISSION {

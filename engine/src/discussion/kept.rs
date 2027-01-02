@@ -24,7 +24,7 @@ const WHY: [(&str, bool, &str); 12] = [
     ("off", true, "Comments are off in this community just now"),
     ("paused", true, "New people can't comment in this community just now"),
     ("full", true, "This community is full, so nothing more can be added"),
-    ("chapter", true, "This chapter is full. It has 4,096 comments and votes"),
+    ("chapter", true, "This chapter is full, so nothing more can be added"),
     ("share", true, "You've said as much as one member can in this chapter"),
     ("most", true, "You've said as much as one member can in this community"),
     ("removed", true, "You can't write in this community any more"),
@@ -172,8 +172,8 @@ impl Kept {
         if self.full(m.retracts) {
             return Err(Refused("full").into());
         }
-        // What was put aside is still a file, and it may come back.
-        if self.files(m.release) >= CANDIDATES {
+        // What was put aside is still a file, and it may come back. The last places are for taking something back.
+        if self.files(m.release) >= CANDIDATES - if m.retracts { 0 } else { ADMISSION } {
             return Err(Refused("chapter").into());
         }
         if m.retracts || m.by == group {
@@ -286,7 +286,7 @@ impl Folder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::discussion::{Comment, json};
+    use crate::discussion::{Response, json};
 
     #[test]
     fn what_is_put_aside_still_counts_towards_the_most_there_can_be() {
@@ -311,12 +311,17 @@ mod tests {
             let id = Print::of(&n.to_le_bytes());
             Message { id, by: eve, number: 1, retracts: false, answers: None, release }
         };
-        let aside = (0..CANDIDATES).map(|n| (m(n).id, (eve, release, PathBuf::new()))).collect();
-        let mut kept = Kept { all: BTreeMap::new(), aside, passed: BTreeMap::new(), policy: Policy::new(eve) };
-        assert!(kept.admits(&m(CANDIDATES), eve).is_err(), "one more could never be listed");
-        assert!(kept.admits(&Message { release: Print::of(b"two"), ..m(CANDIDATES) }, eve).is_ok());
-        kept.aside.pop_last();
-        assert!(kept.admits(&m(CANDIDATES), eve).is_ok());
+        let some = CANDIDATES - ADMISSION;
+        let aside = (0..some).map(|n| (m(n).id, (eve, release, PathBuf::new()))).collect();
+        let all = BTreeMap::from([(m(TOTAL).id, (m(TOTAL), PathBuf::new()))]);
+        let mut kept = Kept { all, aside, passed: BTreeMap::new(), policy: Policy::new(eve) };
+        let no = kept.admits(&m(some), eve).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(no.contains("full") && !no.contains("4,096"), "it may show only a few comments: {no}");
+        assert!(kept.admits(&Message { release: Print::of(b"two"), ..m(some) }, eve).is_ok());
+        let back = Message { retracts: true, answers: Some(m(TOTAL).id), ..m(some) };
+        assert!(kept.admits(&back, eve).is_ok(), "the last places are for taking something back");
+        kept.aside.extend((some..CANDIDATES - 1).map(|n| (m(n).id, (eve, release, PathBuf::new()))));
+        assert!(kept.admits(&back, eve).is_err(), "one more could never be listed");
     }
     #[test]
     fn a_host_leaves_room_for_what_you_say_while_a_swap_goes_on() -> R<()> {
@@ -327,23 +332,15 @@ mod tests {
         let ben = ferry_core::SecretKey::from_bytes([[7; 32]; 2]);
         let (group, release) = (ben.public(), Print::of(b"one"));
         let f = Folder { group, dir, identity, row: Some(json!({ "mine": false })) };
-        let (name, say) = ("Ben".into(), "Hi".into());
-        let said = Comment {
-            by: group,
-            to: group,
-            number: 1,
-            about: release,
-            name,
-            say,
-            page: None,
-            place: None,
-            reply: None,
-            pass: None,
-        };
-        let (id, sent) = (said.id()?, [b"{}\n", &ferry_core::list::seal(&said, &ben)?[..]].concat());
-        let most = CANDIDATES - 2 * SHARE;
+        let comment = Print::of(b"said");
+        let said = Message { id: comment, by: group, number: 1, retracts: false, answers: None, release };
+        let back = Response { by: group, number: 2, to: group, about: release, comment, action: "retract".into() };
+        let sent = [b"{}\n", &ferry_core::list::seal(&back, &ben)?[..]].concat();
+        let id = Print::of(&serde_json::to_vec(&back)?);
+        let most = CANDIDATES - 2 * SHARE - 1;
         let aside = (0..most).map(|n| (Print::of(&n.to_le_bytes()), (group, release, PathBuf::new()))).collect();
-        let mut kept = Kept { all: BTreeMap::new(), aside, passed: BTreeMap::new(), policy: Policy::new(group) };
+        let all = BTreeMap::from([(comment, (said, PathBuf::new()))]);
+        let mut kept = Kept { all, aside, passed: BTreeMap::new(), policy: Policy::new(group) };
         assert!(!f.hear(&mut kept, id, &sent)?);
         kept.aside.pop_last();
         assert!(f.hear(&mut kept, id, &sent)?);

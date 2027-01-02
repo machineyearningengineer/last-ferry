@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 
 const ASIDE: &str = "aside";
 /// How many are put back in one go.
-const AT_ONCE: usize = if cfg!(test) { 4 } else { 256 };
+const AT_ONCE: usize = if cfg!(test) { 4 } else { 1024 };
 
 /// Everything in a folder. One that isn't there has nothing in it.
 fn inside(dir: &Path) -> R<Vec<PathBuf>> {
