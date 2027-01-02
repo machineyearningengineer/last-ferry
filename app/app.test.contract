@@ -2783,6 +2783,28 @@ test "leaving the recovery screen forgets the code":
   expect tree missing "recovery-code"
   expect state recovery_code == none
 
+test "leaving the whole sheet forgets the code too":
+  answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":false,"pending":false,"asks":false,"folder":"Ferry","near":false,"older":false,"paired":false,"invited":false,"hosts":false}
+  size 466x678
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  tap "recovery-open"
+  clock data
+  clock settle
+  tap "recovery-make"
+  clock settle
+  clock data
+  tap "recovery-go"
+  clock data
+  clock settle
+  expect tree has "recovery-code"
+  tap "close"
+  clock settle
+  expect state saving == ""
+  expect state recovery_code == none
+
 test "a code you wrote down can still be typed back after Ferry was closed":
   answer call "recoveryNow" with {"state":"none","why":"","days":0,"waiting":true,"pending":false,"asks":false,"folder":"Ferry","near":false,"older":false,"paired":false,"invited":false,"hosts":false}
   size 466x678
@@ -2902,7 +2924,7 @@ test "shutting out a device says what it can still do":
   clock settle
   tap "recovery-stolen"
   clock settle
-  expect tree has "recovery-own-name"
+  expect tree has "recovery-own-later"
   tap "recovery-go"
   clock data
   clock settle
@@ -2944,7 +2966,7 @@ test "shutting out a device says nothing that isn’t so":
   clock settle
   tap "recovery-stolen"
   clock settle
-  expect tree missing "recovery-own-name"
+  expect tree missing "recovery-own-later"
   tap "recovery-go"
   clock data
   clock settle
@@ -2955,7 +2977,7 @@ test "shutting out a device says nothing that isn’t so":
   clock data
   clock settle
   expect tree has "recovery-next"
-  expect text "recovery-only" == "Any older one doesn’t."
+  expect text "recovery-only" == "The one before it doesn’t."
   expect tree missing "recovery-key"
   expect tree missing "recovery-left"
   expect tree missing "recovery-invited"

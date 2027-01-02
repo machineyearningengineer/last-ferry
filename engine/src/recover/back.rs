@@ -23,7 +23,11 @@ pub(super) fn back(a: &Asked, shelf: &Shelf, mut state: State, code: &Code) -> R
     let (here, others) = (secret_now(home), others(shelf, home)?);
     // What your devices shared before you shut one out. Its copy still has your name, but joining it again would be letting
     // that device back in.
-    let shut = state.shut.contains(&group(&secret));
+    let was = group(&secret);
+    if kept::is_shut(&at, &secret)? && !state.shut.contains(&was) {
+        state.shut.push(was.clone());
+    }
+    let shut = state.shut.contains(&was);
     if shut && state.late.is_some() {
         return Err(
             "What you've read hasn't arrived yet. Wait for it, or go on without it with `ferry recovery --lost \
@@ -100,7 +104,11 @@ pub(super) fn back(a: &Asked, shelf: &Shelf, mut state: State, code: &Code) -> R
         state.save(home)?;
     }
     let mut text = match &heard {
-        Ok(_) if shut => format!("You're {} now. The device you shut out stays shut out", signs.public()),
+        Ok(_) if shut => format!(
+            "You're {} now. Only the name came back, because one of the devices it shared with was shut out. Pair this one with \
+             those you still have, with `ferry pair FOLDER`",
+            signs.public()
+        ),
         Ok(heard) => format!("You're {} again. {heard} things you did came back", signs.public()),
         Err(why) => format!(
             "You're {} again, but what you've read isn't here yet: {why}. It comes by itself once it's there. If it never \

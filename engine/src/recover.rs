@@ -52,8 +52,8 @@ pub(crate) const RECOVERY: Action = Action {
 const FILE: &str = "recovery";
 /// Each device shares under a name of its own, and this one can only replace the key of the name it has.
 const OWN_NAME: &str = "The stolen device can still share under its own name. If it had a recovery code of its own, get that \
-    name here first, with `ferry recovery --back --again --at DIR --code FOLDER`. Then shut it out with `ferry recovery --make \
-    --stolen --code FOLDER`";
+    name here once this is done, with `ferry recovery --back --again --at DIR --code FOLDER`. Then shut it out again with `ferry \
+    recovery --make --stolen --code FOLDER`";
 
 /// The name of what your devices share, which gives nothing away, or nothing if they don't.
 fn group(secret: &[u8]) -> String {

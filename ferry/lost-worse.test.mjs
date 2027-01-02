@@ -110,5 +110,14 @@ for (const first of ["the Mac's name first", "the shut-out first"]) {
   const fake = await share("thief"), fooled = await ferry("friend", "copy", fake); await stop("thief")
   T(`${first}: a friend refuses the thief under the Mac's name`, done.sure.code === 0 && done.sure.is.key === true && link.split("#")[1] === mac && fake.split("#")[1] === mac && fooled.code !== 0 && /replaced/.test(fooled.said), fooled.said.trim().slice(0, 80))
   await ferry("thief", "read", await release("thief"), "--page", "1"); await ferry("thief", "sync"); await ferry("phone", "sync"); T("and the phone keeps what you've read", await page("phone") === 4 && Q !== M)
+  // A device that never heard of the theft. What an older code led to is what the thief has.
+  for (const [whose, typed] of [["the phone's", Q], ["the Mac's", M]]) {
+    await fresh("new"); const r = await back("new", typed), with_thief = existsSync(`${home("new")}/ours`) && read("new", "ours").equals(read("thief", "ours"))
+    T(`and ${whose} own code never leads a new device to the thief`, !with_thief && (whose === "the phone's" ? r.is.back === true : r.code === 2), r.said.trim().slice(0, 200))
+  }
+}
+for (const more of [false, true]) {
+  reset(start); await thief(); await code("phone", P, "--stolen"); if (more) { await ferry("thief", "sync"); await ferry("thief", "sync", "--folder", cloud) }
+  await fresh("new"); const r = await back("new", M); T(`the Mac's code brings only its name to a new device${more ? ", with the thief still in the folder" : ""}`, r.code === 0 && r.is.shut === true && r.is.name === mac && !(existsSync(`${home("new")}/ours`) && read("new", "ours").equals(read("thief", "ours"))), r.said.trim().slice(0, 200))
 }
 exit()

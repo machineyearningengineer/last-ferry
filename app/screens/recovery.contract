@@ -231,7 +231,7 @@ component Saving:
           if theft:
             text("This shuts out the device you don’t have. Then you pair the others again.", color=look.ink, testId="recovery-theft")
             if recovery.paired:
-              OwnName(press=goBack)
+              text("It can still share under its own name. If it had its own recovery code, you can stop that afterwards.", class=Small, color=look.sub, testId="recovery-own-later")
           if recovery.folder == "":
             text("A locked copy goes in a folder. Choose one that’s still there without this device, like one in iCloud Drive.", color=look.ink)
             Go(says="Choose a folder", press=chooseRecoveryFolder, off=recovery_busy, id="recovery-folder")
@@ -267,7 +267,7 @@ component Saving:
             some(c):
               column(gap=2, width="100%"):
                 text((c.works ? "Your code works" : "You need a new code"), class=Strong, color=look.ink, role="status", testId="recovery-done")
-                text((!c.works ? said(c.why) : c.older ? old_code : "Any older one doesn’t."), class=Small, color=look.sub, testId="recovery-only")
+                text((!c.works ? said(c.why) : c.older ? old_code : "The one before it doesn’t."), class=Small, color=look.sub, testId="recovery-only")
               if c.pending:
                 text("Its folder can’t be reached now. Ferry finishes this by itself once it can.", color=look.ink, testId="recovery-pending")
               if c.stolen:
@@ -300,7 +300,7 @@ component Saving:
             some(r):
               text((r.here && !r.shut ? "You’re back" : "Your name is back"), class=Strong, color=look.ink, role="status", testId="recovery-returned")
               if r.shut:
-                text("The device you shut out stays shut out. Now press “It was stolen”, so it can’t use this name.", color=look.ink, testId="recovery-shut")
+                text("Only your name came back, because a device was shut out. If that device had this name, press “It was stolen”. Then pair this one with your others.", color=look.ink, testId="recovery-shut")
               else:
                 text((r.here ? "What you’ve read is here again." : "What you’ve read hasn’t reached this folder yet. It comes by itself once it’s there."), color=look.ink, testId="recovery-heard")
                 text("Your comics come back from your other devices, or from wherever you kept the files. Anyone you invited needs a new invitation.", class=Small, color=look.sub)

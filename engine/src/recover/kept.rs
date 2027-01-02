@@ -190,6 +190,24 @@ pub(super) fn retired(folder: &Path, id: &str) -> bool {
         fs::read_dir(folder.join("recovery")).is_ok()
     }
 }
+/// Where a folder says that what your devices shared was given up, because one was shut out. Only they can work out its name, so
+/// nobody else can say so.
+fn shut_at(folder: &Path, secret: &[u8]) -> R<PathBuf> {
+    let mut id = [0; 16];
+    let root = Salt::new(HKDF_SHA512, LABEL).extract(secret);
+    root.expand(&[b"shut"], Long(16)).and_then(|okm| okm.fill(&mut id)).map_err(|_| "couldn't make a name")?;
+    Ok(at(folder, &hex(&id)))
+}
+/// Every code from before still leads to what a stolen device has, also on a device that never heard of the theft.
+pub(super) fn shut_out(folder: &Path, secret: &[u8]) -> R<()> {
+    if !is_shut(folder, secret)? {
+        disk::secret(&shut_at(folder, secret)?, REPLACED)?;
+    }
+    Ok(())
+}
+pub(super) fn is_shut(folder: &Path, secret: &[u8]) -> R<bool> {
+    Ok(fs::symlink_metadata(shut_at(folder, secret)?).is_ok())
+}
 /// Takes away one that nobody typed the code of, and says whether it's gone.
 pub(super) fn forget(folder: &Path, id: &str) -> bool {
     match fs::remove_file(at(folder, id)) {

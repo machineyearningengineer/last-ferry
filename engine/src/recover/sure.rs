@@ -1,7 +1,7 @@
 //! From the moment a code is typed back: it counts, and everything that follows from it is done, however often we're stopped.
 use super::{
     Answer, Code, FILE, Folder, OWN_NAME, Ours, Path, R, Shelf, State, back, community, devices, disk, fs, group, hex,
-    invite, json, notes, older, olds, others, ours, secret_now, sign, spare, status, unhex,
+    invite, json, kept, notes, older, olds, others, ours, secret_now, sign, spare, status, unhex,
 };
 
 /// Typing it back is what makes it count.
@@ -128,6 +128,7 @@ fn finish(state: &mut State, shelf: &Shelf, home: &Path, notes: Option<&Path>) -
         signed(shelf, home)?;
         let at = notes.filter(|_| !next.made.at.is_dir()).unwrap_or(&next.made.at).to_path_buf();
         Ours::from(&was)?.clear(&at)?;
+        kept::shut_out(&at, &was)?;
         // The folder is there, so from here on it's like any sync: one that can't be done is tried again with the next.
         left = Ours::from(&new)?.swap(shelf, &mut Folder::new(at));
         let was = group(&was);
