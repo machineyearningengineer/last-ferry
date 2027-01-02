@@ -407,7 +407,7 @@ Nobody pushes. **The device that wants a chapter asks for it,** so a phone that�
 
 - **Each device says what it is, in `kind`.** A computer fetches what’s on your phones. A phone lists everything and fetches what you open. Either can be told `all` or `none`.
 - **A device that hears a new `list` looks at that library again.** It looks again after being stopped halfway too, because it only writes down that it looked once it has.
-- **Each chapter comes by itself once.** What you deleted, stopped or made room with stays away until you open it. So does a chapter with a file Ferry can’t open.
+- **What was here once doesn’t come back by itself,** however it got here. A device writes down the pages of every chapter it has, and keeps that when its index is made again. So what you deleted, stopped, changed or made room with stays away until you open it. So does a chapter with a file Ferry can’t open. This is only about one device, so the others aren’t told.
 - **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait.
 - **A device whose address changed is looked for.** Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
 - **Which devices have a chapter is asked with `GET /verified/RELEASE`,** the same as for making room. The last yes is kept with its time, to show while that device is away. Nothing is ever deleted because of it.

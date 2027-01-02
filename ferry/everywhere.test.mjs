@@ -1,34 +1,10 @@
 // Your own chapters on all your devices, checked from outside: real ferries that fetch from each other by themselves, are
 // killed halfway, and stop once a device is removed. node ferry/everywhere.test.mjs
-import { fileURLToPath } from "node:url"
-import { command, png, reporter } from "./fixtures.mjs"
-import { spawn } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { connect, createServer } from "node:net"
-import { tmpdir } from "node:os"
-import { zip } from "../prototype/onefile.mjs"
-import { guest, link as invited } from "./invited.mjs"
-import { DatabaseSync } from "node:sqlite"
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
+import { devices } from "./everywhere.mjs"
+import { guest } from "./invited.mjs"
 
-const FERRY = process.env.FERRY ?? fileURLToPath(new URL("../target/release/ferry", import.meta.url))
-const tmp = mkdtempSync(tmpdir() + "/ferry-everywhere-"), stops = new Map()
-const { check: T, exit } = reporter()
-process.on("exit", () => { for (const stop of stops.values()) stop(); rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }) })
-const wait = ms => new Promise(ok => setTimeout(ok, ms))
-const until = async (yes, most = 30000) => { for (const end = Date.now() + most; Date.now() < end; await wait(100)) { const is = await yes(); if (is) return is } return null }
-
-const ferry = command(FERRY, tmp, true)
-const share = (who, port = 0) => new Promise(ok => {
-  const p = spawn(FERRY, ["share", `${tmp}/${who}`, "--network", "--port", `${port}`, "--data", `${tmp}/${who}-data`])
-  stops.set(who, () => new Promise(gone => { if (p.exitCode !== null || p.signalCode) return gone(); p.on("exit", gone); p.kill("SIGKILL") }))
-  invited(FERRY, p, `${tmp}/${who}`, `${tmp}/${who}-data`).then(ok)
-})
-const files = who => readdirSync(`${tmp}/${who}`).filter(d => !d.startsWith(".")).flatMap(d => readdirSync(`${tmp}/${who}/${d}`).filter(f => f.endsWith(".cbz")).map(f => `${d}/${f}`)).sort()
-const has = (who, name) => existsSync(`${tmp}/${who}/${name}.cbz`)
-const book = (pages = 4, size = 20000) => { const one = png(size); return zip(Array.from({ length: pages }, (_, n) => [`${n + 1}.png`, one()])) }
-const add = (who, name, what = book()) => { mkdirSync(`${tmp}/${who}/${name.split("/")[0]}`, { recursive: true }); writeFileSync(`${tmp}/${who}/${name}.cbz`, what) }
-const works = async who => (await ferry(who, "series")).is.series.reduce(async (all, s) => [...await all, ...(await ferry(who, "shelf", "--series", s.id)).is.works.map(w => ({ ...w, series: s.title }))], [])
-const work = async (who, label) => (await works(who)).find(w => w.label === label)
+const { tmp, stops, T, exit, wait, until, ferry, share, files, has, book, add, works, work, slowly, through } = devices("everywhere")
 
 for (const who of ["desk", "phone"]) mkdirSync(`${tmp}/${who}`)
 add("desk", "Night Garden/Chapter 1"); add("phone", "Low Tide/Chapter 1")
@@ -65,25 +41,14 @@ T("what was on the phone comes to the computer by itself", await until(() => has
 // Broken off halfway, from each end. A slow line stands between them, so there is a halfway.
 const PAGES = 6, SIZE = 3_000_000, total = PAGES * SIZE, MB = n => `${(n / 1e6).toFixed(1)} MB`
 const partial = who => { const dir = `${tmp}/${who}/.ferry-coming/pages`; return existsSync(dir) ? readdirSync(dir).reduce((n, f) => { try { return n + statSync(`${dir}/${f}`).size } catch { return n } }, 0) : 0 }
-const own = (who, sql, ...args) => { const home = `${tmp}/${who}-data`, db = new DatabaseSync(`${home}/${readdirSync(home).find(f => /^[0-9a-f]+-.*\.db$/.test(f))}`, { timeout: 5000 }); try { return db.prepare(sql).all(...args) } finally { db.close() } }
-let sent = 0
-const slow = createServer(a => {
-  const b = connect(phonePort, "127.0.0.1"); let free = 0
-  for (const s of [a, b]) { s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy() }) }
-  a.pipe(b)
-  // About 1.5 MB a second for each line, and only as much read ahead as that takes.
-  b.on("data", d => { sent += d.length; a.write(d); b.pause(); free = Math.max(free, Date.now()) + d.length / 1500; setTimeout(() => b.resume(), free - Date.now()) })
-})
-await new Promise(ok => slow.listen(0, "127.0.0.1", ok))
-{ // The computer is told that it found the phone again, and it's the slow line.
-  const said = own("phone", "select value from own where name = 'door'")[0].value, id = (await ferry("desk", "sync")).is.devices[0].id
-  own("desk", "insert or replace into own (name, value) values (?, ?)", `near ${id}`, `${said} http://127.0.0.1:${slow.address().port}/#${said.split("#")[1]}`)
-  T("a device that was found somewhere else is asked there", (await ferry("desk", "sync")).is.devices[0].link.includes(`:${slow.address().port}/`)) }
+const slow = await slowly(phonePort)
+{ await through("desk", "phone", slow)
+  T("a device that was found somewhere else is asked there", (await ferry("desk", "sync")).is.devices[0].link.includes(`:${slow.port}/`)) }
 for (const [who, name, back] of [["phone", "Chapter 20", phonePort], ["desk", "Chapter 21", port]]) {
-  sent = 0; add("phone", `Low Tide/${name}`, book(PAGES, SIZE))
+  add("phone", `Low Tide/${name}`, book(PAGES, SIZE))
   const half = await until(() => partial("desk") > total / 3 && partial("desk")); await stops.get(who)()
-  const kept = partial("desk"), before = sent; T(`the ${who} is killed halfway through a chapter`, half && kept > total / 4 && kept < total && !has("desk", `Low Tide/${name}`), `${MB(kept)} of ${MB(total)}`)
-  await share(who, back); const done = await until(() => has("desk", `Low Tide/${name}`), 60000), again = sent - before
+  const kept = partial("desk"), before = slow.sent(); T(`the ${who} is killed halfway through a chapter`, half && kept > total / 4 && kept < total && !has("desk", `Low Tide/${name}`), `${MB(kept)} of ${MB(total)}`)
+  await share(who, back); const done = await until(() => has("desk", `Low Tide/${name}`), 60000), again = slow.sent() - before
   T("it goes on by itself from where it was", done && again < total - kept + total / 5, `${MB(again)} more`)
   const [a, b] = ["desk", "phone"].map(w => readFileSync(`${tmp}/${w}/Low Tide/${name}.cbz`)); T("and nothing's missing", a.length >= total && b.length >= total && (await ferry("desk", "where", (await work("desk", name)).release)).is.devices[0].has)
 }

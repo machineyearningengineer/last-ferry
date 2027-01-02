@@ -155,6 +155,7 @@ impl Copier<'_> {
                 let copied = done.copied;
                 if let Err(e) = self.chapter(&note, done, &mut lines) {
                     if e.is::<Lie>() {
+                        self.shelf.had(&note.release)?;
                         coming::drop(self.shelf, &note)?;
                     } else {
                         note.stuck(root, Some(&e.to_string()));

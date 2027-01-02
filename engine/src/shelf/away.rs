@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 fn prints(rows: Vec<[u8; 32]>) -> Vec<Print> {
     rows.into_iter().map(Print::from_bytes).collect()
 }
+const HAD: &str =
+    "insert or ignore into yours.choice(shelf, name, value) select ?1, 'came ' || lower(hex(same)), '1' from work";
+
 impl Shelf {
     /// The shelf of a folder that isn't there now, if everything in it was known once. Its drive may be away.
     pub(crate) fn last(home: &Path, folder: &Path) -> R<Option<Shelf>> {
@@ -41,6 +44,32 @@ impl Shelf {
     pub(crate) fn by_another(&self, same: &Print, by: PublicKey) -> R<Option<Work>> {
         let (by, all) = (Some(by.to_string()), self.like(same)?);
         Ok(all.into_iter().filter(|w| w.by != by).min_by_key(|w| !w.here()))
+    }
+    /// Writes down that these pages were here once. They're known by what's in them, because another device may have signed
+    /// the same ones. Nothing happens for a chapter that's still coming.
+    pub(super) fn was_here(&self, work: i64) -> R<()> {
+        self.db
+            .run(&format!("{HAD} where id = ?2 and away = 0 and same is not null"), params![self.folder(), work])
+            .map(drop)
+    }
+    /// The same for everything that's here, once for a shelf that's older than this. It comes before a look at the folder,
+    /// because that forgets what you deleted.
+    pub(crate) fn all_were_here(&self) -> R<()> {
+        if self.own("came all")?.is_none() {
+            self.db.run(&format!("{HAD} where away = 0 and same is not null"), [self.folder()])?;
+            self.set("came all", "1")?;
+        }
+        Ok(())
+    }
+    /// One that's still coming, and that nobody wants to come by itself again.
+    pub(crate) fn had(&self, release: &Print) -> R<()> {
+        let sql = format!("{HAD} where release = ?2 and same is not null");
+        self.db.run(&sql, params![self.folder(), release.as_bytes()]).map(drop)
+    }
+    /// Whether the pages of this one were ever here.
+    pub(crate) fn came_once(&self, release: &Print) -> R<bool> {
+        let sql = "select 1 from work join yours.choice on choice.shelf = ? and choice.name = 'came ' || lower(hex(same)) where release = ?";
+        Ok(self.db.one(sql, params![self.folder(), release.as_bytes()], |_| Ok(()))?.is_some())
     }
     // Both lists repeat the condition on work_away so SQLite can use that index for each value.
     /// What's on its way, in the order it was listed.
@@ -81,6 +110,10 @@ impl Shelf {
     }
     pub(crate) fn wake(&self, release: &Print) -> R<()> {
         self.db.run("update work set away = 1 where release = ? and away = 2", [release.as_bytes()]).map(drop)
+    }
+    /// Only its list is wanted again.
+    pub(crate) fn sleep(&self, release: &Print) -> R<()> {
+        self.db.run("update work set away = 2 where release = ? and away = 1", [release.as_bytes()]).map(drop)
     }
     /// One screen of what's really here, for people who look at your shelf.
     pub(crate) fn shared(&self, spot: &[u8], most: usize) -> R<Vec<Work>> {

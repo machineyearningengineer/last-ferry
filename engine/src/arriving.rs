@@ -191,7 +191,7 @@ pub(crate) fn forget(a: &Asked) -> R<Answer> {
     coming::hold(&shelf, Some(id), false)?;
     let mine: Vec<Note> = coming::all(&shelf)?.into_iter().filter(|n| n.is(id)).collect();
     let change = shelf.begin()?;
-    mine.iter().try_for_each(|note| coming::drop(&shelf, note))?;
+    mine.iter().try_for_each(|note| shelf.had(&note.release).and_then(|()| coming::drop(&shelf, note)))?;
     change.commit()?;
     coming::tidy(&shelf)?;
     let left_out = a.text("of").map_or(Ok(0), |of| keeping::skip(a.home, &shelf, of, id))?;

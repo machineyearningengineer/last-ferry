@@ -146,18 +146,16 @@ impl Copier<'_> {
         }
         listed
     }
-    /// Wakes what one device has listed here. Each chapter comes by itself once. So what you stopped, deleted or let go of to
-    /// make room waits until you open it. A chapter with files that nobody here can open waits too.
+    /// Wakes what one device has listed here, except what was here once, however it got here. So what you stopped, deleted,
+    /// changed or let go of to make room doesn't come back until you open it. A chapter with files that nobody here can open waits too.
     fn wake_all(&self, by: PublicKey) -> R<()> {
         let root = &self.shelf.root;
         for release in self.shelf.asleep()? {
-            let came = format!("came {release}");
             let Some(note) = Note::open(root, release).filter(|n| n.turn > 0) else { continue };
             let theirs = link(&note.from).is_ok_and(|place| place.by == by);
-            if theirs && self.shelf.own(&came)?.is_none() && coming::opens(&note, root) {
+            if theirs && !self.shelf.came_once(&release)? && coming::opens(&note, root) {
                 note.by_itself(root)?;
                 note.wake(self.shelf)?;
-                self.shelf.set(&came, "1")?;
                 nudge(); // somebody has to fetch it now
             }
         }
