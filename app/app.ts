@@ -1236,3 +1236,50 @@ export async function mihonHistory(skip: number): Promise<{ jobs: ImportJob[]; n
 export async function feedbackDraft(category: string, observed: string, expected: string, reproduction: string, workaround: string): Promise<string> {
   return JSON.stringify(await act("feedback", { category, observed, expected, reproduction, workaround }), null, 2);
 }
+
+// How long you read for. The engine keeps it on this device and adds it up. This only puts it in words.
+type Timed = { on: boolean; begun: boolean; left: string; since: string; missed: string; total: string; also: string; most: string; spoken: string; more: string; hours: { at: number; part: number }[]; series: { id: string; title: string; time: string; also: string }[] };
+const spell = (seconds: number): string => {
+  const [h, m] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
+  return h === 0 ? (m === 0 ? "Under a minute" : `${m} min`) : m === 0 ? `${h} h` : `${h} h ${m} min`;
+};
+const several = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+const clock = (hour: number): string => `${String(hour % 24).padStart(2, "0")}:00`;
+const longDay = (day: string): string => {
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const [year, month, date] = day.split("-").map(Number);
+  return `${date} ${names[(month ?? 1) - 1]} ${year}`;
+};
+export async function timeSpent(over: string, _visit: number): Promise<Timed> {
+  const it = await act("stats", { op: "look", over });
+  const [hours, whole] = [it.hours as number[], it.seconds as number];
+  const top = Math.max(1, ...hours);
+  const share = (seconds: number): string => { const n = Math.round(100 * seconds / Math.max(1, whole)); return n === 0 ? "under 1%" : `${n}%`; };
+  const ends = (n: number): string => n === 0 ? "" : `${several(n, "chapter")} finished`;
+  const busiest = hours.indexOf(Math.max(...hours));
+  return {
+    on: it.on, begun: it.since !== null, left: it.owed ? "What you forgot is still in Ferry’s files, because something else is using them. Ferry will keep trying to clear it." : "", since: it.since === null ? "" : longDay(it.since),
+    missed: it.missed === 0 ? "" : `${several(it.missed, "day")} in this time ${it.missed === 1 ? "wasn’t" : "weren’t"} counted`,
+    total: whole === 0 && it.finished === 0 ? "" : spell(whole),
+    also: [`On ${several(it.days, "day")}`, ends(it.finished)].filter(s => s !== "").join(", "),
+    most: whole === 0 ? "" : `Most between ${clock(busiest)} and ${clock(busiest + 1)}`,
+    spoken: hours.map((s, at) => s === 0 ? "" : `${clock(at)}, ${share(s)}`).filter(s => s !== "").join(". "),
+    more: it.count > it.series.length ? `And ${it.count - it.series.length} more` : "",
+    hours: hours.map((s, at) => ({ at, part: s / top })),
+    series: it.series.map((s: { id: string; title: string; seconds: number; finished: number }) => ({ id: s.id, title: s.title, time: spell(s.seconds), also: ends(s.finished) })),
+  };
+}
+export async function countTime(on: boolean): Promise<boolean> {
+  await act("stats", { op: on ? "on" : "off" });
+  return true;
+}
+// One series, or everything.
+export async function forgetTime(series: string): Promise<boolean> {
+  await act("stats", series ? { op: "forget", series } : { op: "forget" });
+  return true;
+}
+export async function saveTime(): Promise<boolean> {
+  const file = await draft({ name: "Reading stats.txt" });
+  await act("stats", { op: "save", file });
+  return save({ file });
+}

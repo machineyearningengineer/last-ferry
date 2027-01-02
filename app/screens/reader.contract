@@ -276,6 +276,7 @@ members App:
     saving_page = n
     saving_jump = jump
     send place = readTo(release, n, jump)
+    turnedTo(release, n >= total && !jump)
   action retryPage:
     if unsaved:
       savePage(saving_page, saving_jump)
