@@ -40,9 +40,14 @@ members App:
     lost_code = false
     saving = step
   action openRecovery:
-    closeRecovery()
+    forgetRecovery()
     saving = "home"
+  // Every way off the sheet closes this, so it's one line, and what you saw and typed is forgotten straight after.
   action closeRecovery:
+    saving = ""
+  task recovery_gone when saving == "":
+    after(0, forgetRecovery)
+  action forgetRecovery:
     recoveryStep("")
     theft = false
     recovery_code = none
@@ -50,9 +55,12 @@ members App:
     recovered = none
   action recoveryBack:
     let to = ["home", "done", "returned"].includes(saving) ? "" : saving == "check" && recovery_code != none ? "show" : "home"
-    if to != "show":
+    if to == "":
       closeRecovery()
-    recoveryStep(to)
+    elif to == "home":
+      openRecovery()
+    else:
+      recoveryStep(to)
   action newCode(stolen: bool):
     recovery_code = none
     recoveryStep("make")
