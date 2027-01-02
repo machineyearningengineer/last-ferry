@@ -4,7 +4,8 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{many, now},
-    community, devices, disk, ours,
+    community, devices, disk, ours, outside,
+    owner::From,
     share::Site,
     shelf::Shelf,
     way::Way,
@@ -82,8 +83,9 @@ fn proved(shelf: &Shelf, home: &Path, me: PublicKey, line: Print, proof: Print) 
 /// Who somebody is, from what they proved when they came in. It's worked out again for each question, so an invitation that
 /// ends stops working on a line that's already open, and is forgotten.
 /// Anybody may come in at a public shelf's `ferry share`, which somebody started to share it. An app's door opens for your
-/// devices and guests, on whatever network you're on, so there everybody has to prove it.
-fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>, app: bool) -> R<Caller> {
+/// devices and guests, on whatever network you're on, and so does the way in from outside your home. There everybody has to
+/// prove it.
+fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>, invited: bool) -> R<Caller> {
     if way.is_some() {
         let all = ways(shelf, home);
         way.take_if(|way| !all.contains(way));
@@ -91,10 +93,16 @@ fn caller(shelf: &Shelf, home: &Path, way: &mut Option<Way>, app: bool) -> R<Cal
     if let Some(way) = way {
         return Ok(way.caller);
     }
-    Ok(if !app && is_public(shelf)? { Caller::Guest } else { Caller::Stranger })
+    Ok(if !invited && is_public(shelf)? { Caller::Guest } else { Caller::Stranger })
 }
 /// Who's asking, after everything they've proved on this line. If we can't tell, they're a stranger.
-pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, way: &mut Option<Way>) -> Caller {
+pub(crate) fn asking(
+    site: &Site,
+    line: Option<Print>,
+    asked: Option<&Request>,
+    way: &mut Option<Way>,
+    from: From,
+) -> Caller {
     let found = site.with(|shelf| {
         if let Some(line) = line
             && let Some(Request { thing: Some(Thing::Line(Some(proof))), gives: None, .. }) = asked
@@ -102,7 +110,7 @@ pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, 
         {
             *way = Some(new);
         }
-        caller(shelf, &site.home, way, site.pass.out.is_some())
+        caller(shelf, &site.home, way, site.pass.out.is_some() || from == From::Outside)
     });
     found.inspect_err(|e| eprintln!("ferry: {e}")).unwrap_or(Caller::Stranger)
 }
@@ -156,6 +164,7 @@ pub(crate) fn reach(a: &Asked) -> R<String> {
     Ok(match a.text("at") {
         Some(at) if has_port(at) && http::welcome(at, false) => at.to_string(),
         Some(_) => return Err("`at` is an address and a port, like 100.64.0.7:7077".into()),
+        None if let Some(at) = outside::address(&a.shelf()?, a.home)? => at,
         None => {
             let door = devices::door(&a.shelf()?)?.ok_or(
                 "They have to be able to reach this computer. Leave `ferry share --network` running, then try again",
@@ -232,11 +241,13 @@ fn guests(a: &Asked) -> R<Answer> {
             "This shelf is public, so anybody else can come in too. `ferry public --off FOLDER` stops that".into(),
         );
     }
+    let (outside, says) = outside::told(&shelf, a.home)?;
+    text.push(says);
     let rows: Vec<Value> = all
         .iter()
         .map(|row| json!({ "name": row["name"], "made": row["made"], "limited":row.get("limited").is_some() }))
         .collect();
-    Ok(Answer::new(json!({ "guests": rows, "public": open }), text.join("\n")))
+    Ok(Answer::new(json!({ "guests": rows, "public": open, "outside": outside }), text.join("\n")))
 }
 /// The invitation that `uninvite` would end.
 pub(crate) fn stands(shelf: &Shelf, home: &Path, who: &str) -> R<BTreeSet<String>> {

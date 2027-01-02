@@ -171,6 +171,16 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | Each chapter on a server is counted by a code made from its id | In one row for all of them, finishing three counted as one, and adding up every finish would count each look back at the last page. The code says no more than the places Ferry already keeps for those chapters |
 | Quitting waits a second or two at most to write down the last stretch | Somebody else can be writing for longer than that. Losing a minute or so is better than an app that won’t quit |
 | A chapter finished on both sides of midnight is finished once | Going back to the last page after twelve isn’t reading it again. So a chapter you do read again the very next day isn’t counted twice either |
+| People in other homes come in by the router first, and by a helper if it won’t | Most home routers can be asked to open one port, and then nobody else is involved. When that can’t work, somebody has to be in the middle, and it should be somebody you know |
+| `ferry helper` is part of the same program, and there’s no list of helpers in it | Anyone can run one, and nobody has to. A default would make us the one thing that everybody needs, and the one place that sees who calls whom |
+| A helper joins two calls byte for byte, under the private line | So it can’t read, change or answer anything, and the format is the same either way. It never dials out, so it can’t be made to reach somebody else |
+| Each home gets a port of its own at a helper, and keeps it | The link is only an address, so an app from before helpers can use one. Two homes never share a port, so a wrong one can’t be confused for another |
+| A helper you choose is the only way in, even if the router would do | Then guests never see your home’s address. Somebody may choose one for that |
+| Coming in from outside always takes an invitation, even to a public shelf | Opening to everybody on your network isn’t the same as opening to everybody |
+| An invitation fails with a reason when other homes can’t get in | A link that leads nowhere looks like it worked, and the person you sent it to is the one who finds out |
+| Ferry never says another home can definitely reach you | The router said yes, and only somebody outside can tell if that’s true. Asking a service to check would tell it where you live |
+| We ask routers ourselves, in about 300 lines | The two old ways, NAT-PMP and UPnP, are small. The libraries for them bring an async runtime, or trust what the router says about its size |
+| No hole punching, and no IPv6 way in, for now | Hole punching needs somebody in the middle to start, and fails for the homes that need it most. IPv6 needs its own question to the router. Either can be added without changing a link |
 
 ## No
 

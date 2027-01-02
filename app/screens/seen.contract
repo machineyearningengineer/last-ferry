@@ -2,6 +2,7 @@ use Seen, Sharing, many from "./shapes.contract"
 use Switch from "../look/choice.contract"
 use Field, Go, Quiet, Ticket from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
+use Outside, Way from "./outside.contract"
 
 // What the people you invite can see, and what you keep to yourself.
 component Guests:
@@ -25,6 +26,14 @@ component Guests:
     copied: bool
     copy: action
     done: action
+    way: Way
+    way_link: string
+    way_wrong: string
+    way_busy: bool
+    type_way: action
+    flip_way: action
+    helper: action
+    router: action
   inject:
     look: Look
   state choosing = false
@@ -34,7 +43,7 @@ component Guests:
     scroll(id="seen-list", width="100%", max-height=tall, testId="seen"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if code != "":
-          Ticket(code=code, typed="", says=`For ${name.trim()} only. They can copy your shelf while Ferry is open here and you’re on the same network.`, copied=copied, copy=copy, close=done)
+          Ticket(code=code, typed="", says=`For ${name.trim()} only. They can copy your shelf while Ferry is open here${way.open ? "" : " and you’re on the same network"}.`, copied=copied, copy=copy, close=done)
         else:
           for g in all key=g:
             row(width="100%", gap=12, align-items="center"):
@@ -44,6 +53,7 @@ component Guests:
           if code_wrong != "":
             text(code_wrong, class=Small, color=look.alarm, role="alert", testId="invite-wrong")
           Go(says=(making ? "Making a code…" : "Invite"), press=invite, off=(making || name.trim() == ""), id="invite-go")
+          Outside(it=way, link=way_link, typed=type_way, flip=flip_way, helper=helper, router=router, busy=way_busy, wrong=way_wrong)
           Quiet(says=(choosing ? "Hide what they can see" : "Choose what they can see"), press=choose, id="seen-choose")
         if code == "" && choosing:
           if wrong != "":

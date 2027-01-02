@@ -26,6 +26,8 @@ answer call "uninvite" with true
 answer call "passwords" with []
 answer call "newPassword" with {"name":"Kobo","address":"http://192.168.1.4:7077/opds","user":"ferry","password":"abcdefgh23456789"}
 answer call "endPassword" with true
+answer call "outside" with {"on":false,"open":false,"now":"off"}
+answer call "letIn" with true
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
 answer call "bare" with true
@@ -2038,6 +2040,53 @@ test "somebody is invited by name, and can be stopped":
   clock data
   clock data
   expect tree missing "end-Sam"
+
+test "other homes are let in, and it says what to do when they can't come":
+  size 466x678
+  clock data
+  tap "other"
+  tap "seen-open"
+  clock settle
+  clock data
+  expect text "outside-on-more" == "Only people on your network can copy."
+  expect tree missing "outside-link"
+  answer call "outside" with {"on":true,"open":false,"now":"looking"}
+  tap "outside-on"
+  clock data
+  clock data
+  expect text "outside-on-more" == "Looking for a way in…"
+  answer call "outside" with {"on":true,"open":false,"now":"second"}
+  clock +2100
+  clock data
+  expect text "outside-on-more" == "Other homes can’t reach you. Your router is behind another one."
+  expect tree has "outside-next"
+  answer call "outside" with {"on":true,"open":true,"now":"helper"}
+  type "outside-link" "ferry://203.0.113.5:7070/?help=ab#key"
+  tap "outside-helper"
+  clock data
+  clock data
+  expect tree missing "outside-link"
+  expect tree missing "outside-next"
+  expect tree has "outside-router"
+  type "invite-name" "Sam"
+  tap "invite-go"
+  clock data
+  expect tree has "ticket"
+
+test "a helper's link that doesn't work says so, and can be changed":
+  size 466x678
+  answer call "outside" with {"on":true,"open":false,"now":"shut"}
+  clock data
+  tap "other"
+  tap "seen-open"
+  clock settle
+  clock data
+  fail call "letIn" as unavailable times 1
+  type "outside-link" "hello"
+  tap "outside-helper"
+  clock data
+  expect tree has "outside-wrong"
+  expect tree has "outside-link"
 
 test "Ferry opens on the series you left":
   size 1120x760

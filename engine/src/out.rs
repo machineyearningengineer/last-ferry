@@ -3,7 +3,7 @@
 use crate::{
     R,
     answers::my_address,
-    apps, community, devices, disk, invite, ours,
+    apps, community, devices, disk, invite, ours, outside,
     owner::{self, PORT, Pass},
     share,
     shelf::Shelf,
@@ -67,7 +67,8 @@ fn needed(shelf: &Shelf, home: &Path) -> R<bool> {
         || devices::waiting(shelf, home)?.is_some()
         || invite::any(shelf, home)?
         || community::hosting(home)?
-        || apps::any(shelf, home)?)
+        || apps::any(shelf, home)?
+        || outside::on(shelf, home)?)
 }
 /// Opens the door if there's a reason to. Nothing happens if it's open already, or another Ferry here is sharing the folder.
 pub(crate) fn again(out: &Arc<Out>, folder: &Path, home: &Path) -> R<()> {

@@ -4,6 +4,7 @@
 pub mod apps;
 mod head;
 pub mod komga;
+pub mod outside;
 pub mod relay;
 pub mod sync;
 

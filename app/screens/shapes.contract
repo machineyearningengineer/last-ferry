@@ -248,7 +248,9 @@ type Closet = { wearing: string, look: string[16], covers: string, under: string
 
 // The engine's own sentence, without the note the runtime puts round it about where in our code it was said. The engine
 // writes for a terminal, so here it gets a screen's marks and a full stop.
-fn said(why: string) -> string = ended(quoted((why.includes("Error: ") ? why.split("Error: ").slice(1).join("Error: ").split(" at read (").slice(0, 1).join("") : why).trim().replaceAll("'", "’")))
+fn said(why: string) -> string = ended(quoted(untraced(why.includes("Error: ") ? why.split("Error: ").slice(1).join("Error: ") : why).trim().replaceAll("'", "’")))
+// What was said in app.ts ends with the name of every function it came through: ` at showCode (app.bundle.mjs:755:30)`.
+fn untraced(why: string) -> string = why.includes(" (app.bundle.mjs") ? why.split(" (app.bundle.mjs").slice(0, 1).join("").split(" at ").slice(0, -1).join(" at ") : why.split(" at read (").slice(0, 1).join("")
 fn quoted(why: string) -> string = why.split("`").map((s, i) => i == 0 ? s : i % 2 == 1 ? "“" + s : "”" + s).join("")
 fn ended(why: string) -> string = why == "" || why.endsWith(".") || why.endsWith("!") || why.endsWith("?") ? why : why + "."
 

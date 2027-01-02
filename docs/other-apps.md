@@ -4,7 +4,7 @@ KOReader runs on Kobo, Kindle, reMarkable, PocketBook, Android and Linux. Mihon 
 
 ## Before you start
 
-- **Ferry has to be running** on the computer with your comics, and both have to be on the same network.
+- **Ferry has to be running** on the computer with your comics, and both have to be on the same network. **Let in other homes** doesn’t let an app in from outside.
 - **It isn’t a private line.** These apps can’t open one. Anybody who can watch your network can read the password, the names of your comics and the pages, and can use the password until you end it. At home that’s the people on your Wi-Fi. Don’t use it on a café’s network.
 - **The password only opens your shelf for reading.** It can also say how far you’ve read. It can’t add, remove or change a comic.
 

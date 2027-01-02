@@ -221,6 +221,25 @@ A browser won’t open these lines, because it only accepts certificates from th
 - **A pairing link opens the pairing and nothing else.** A guest can’t read or write the owner’s notes between devices.
 - **It never starts with `http`,** because a browser would send `SECRET` in the open.
 
+### From another home
+
+**Nothing in a link says how its address is reached.** `HOST` can be the owner’s router or a helper, and whoever calls does the same either way.
+
+A call from outside opens a private line and proves an invitation, or it hears nothing it could use. That goes for a public shelf too, and no typed code works from there.
+
+**A helper** passes bytes between a home and whoever calls it. Its link is `ferry://HOST/?help=SECRET#KEY`, where `KEY` is the helper’s. A home opens a [private line](#private-lines) to it. Straight after the handshake, it sends `PROOF` as 32 bytes, with `WHO` as `guest`, and `K` from `SECRET`. The helper answers with two bytes of length and its signed `line` list. After that every message is 64 bytes: a number for its kind, what it holds, then zeros.
+
+| Kind | From | Holds |
+|---|---|---|
+| 1, join | Home | 32 random bytes that only this home has. The same ones get the same port next time |
+| 2, here | Home | |
+| 3, open | Helper | The port people can call, two bytes, biggest first |
+| 4, full | Helper | |
+| 5, ring | Helper | A ticket of 32 random bytes, then 16 bytes that stand for the caller’s address |
+| 6, still there? | Helper | |
+
+For each `ring`, the home calls the helper again, and sends `ferry calls back` and the ticket, 48 bytes in the open. From there, the helper joins the two calls and adds nothing. A ticket works once. Anything that isn’t exactly one of these ends the line.
+
 ### Pairing by a typed code
 
 A device that can’t scan the link can type eight digits instead. As a number they’re `SECRET × 1024 + DOOR × 256 + LAST`, where `SECRET` is random and below 97,656, `LAST` is the last number of the ferry’s IPv4 address, and its port is 7077 + `DOOR`, from 0 to 3. The other device takes the rest of the address from its own, so **the first three numbers of both addresses have to match**. On a bigger network, or with a VPN on, they may not, and then only the link works. A ferry has no code if its address isn’t private (10, 172.16 to 172.31, or 192.168), or its port isn’t one of those four.

@@ -83,6 +83,7 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 - **A whole-shelf invitation includes later additions.** A normal copy from another Ferry can be shared immediately with existing guests or anyone allowed by your public setting. Copy into a separate closed shelf if you need to review it first. Files kept from a connected server with `keep` start private.
 - **Sharing** next to a connected server lets you review all series kept from it on this shelf. Preview the change and check who can see them before confirming. New series still start private. Later chapters in a shared series are shared too. Making a series private again cannot recall copies. If Ferry can’t trace every chapter to that server, review the series individually.
 - **A [second address](fitting-in.md#i-want-to-send-someone-a-link)** is optional. If the first address is unreachable, the second can see your IP address and connection timing. Ferry remembers the route privately with that invitation for downloads and repairs.
+- **Let in other homes** is off until you turn it on. It asks your router for a way in, or uses a helper you choose. Only people you’ve invited can come in that way, even if your shelf is public. Everyone you invite then sees your home’s address on the internet in their link. With a helper, they see the helper’s address instead. [Who sees what](#when-another-home-calls).
 - **Keep private** turns **Include on shared shelf** off. On a public shelf, the switch says **Include on public shelf**. Your paired devices still see the series. Turning it back on lets people with shelf access see it again. It doesn't start sharing. Check `ferry shown` for other series affected by the change.
 - **Pause guest sharing** blocks new guest requests, including public readers. Your own devices can still copy. An answer already in flight can finish. Resuming restores the same audience.
 - **Pair** gives another device access to your private library and reading history. Use it only for your own devices. The app opens a door on your network when you show a code or invite somebody, and again each time it starts while that device is paired or that invitation is open. Only your devices and the people you invited can come in there, even if your shelf is public. A device that joined yours opens no door by itself. The same door opens for [another app’s password](other-apps.md). It closes within a minute once nobody needs it. **Choose a folder** lets them exchange encrypted notes through a service like iCloud Drive. The service can see file sizes and when they change. **Stop using this folder** stops syncing through it. It doesn't erase copies already there.
@@ -92,6 +93,21 @@ An invitation goes one way. They see yours, and you don’t see theirs until the
 - **An [RSS file](fitting-in.md#follow-new-releases-with-rss)** lists up to 100 public releases. Ferry writes it locally. If you publish it, replace it when you hide a series and take it down when you close the shelf.
 
 **If you connect an [AI agent](../ferry/README.md#for-ai-agents)** with `ferry mcp`, the connection and tool list reveal no reading history or private window drafts. If it asks about the selected shelf, it can read private titles, pages, reading progress and bookmarks. It can resume downloads already queued there. MCP excludes the device-wide remembered list, arbitrary file paths and browsing other servers. Choices for identical chapters may follow them across folders or paired devices. Check where the agent sends its results. Individual actions can change your library directly. A batch script needs your separate approval before its changes take effect.
+
+## When another home calls
+
+| Who | Sees |
+|---|---|
+| Your router | That this computer wants calls on one port. It already sees everything you connect to |
+| Somebody you invited, through your router | Your home’s address on the internet |
+| Somebody you invited, through a helper | The helper’s address, and not yours |
+| You, when they come through a helper | Who was invited, and not their address |
+| A helper | Your address and theirs, when each of you calls, and how many bytes go by. **Somebody who knows the size of a chapter might guess it** |
+| Somebody who finds the port | That something answers there. Nothing is said to them in the open, and without an invitation a private line gets the usual refusal |
+
+**A helper can’t read what it passes on, change it, or pretend to be you.** Your guest checks your key at the other end of the line, and the line is sealed between the two of you. It writes down a made-up name for each home, its port, and when it was last there. It writes down nothing about who called. **Tested** by [the real programs](../ferry/outside.test.mjs), and by [two homes behind routers](../research/homes/homes.sh) with everything the helper saw written down and searched.
+
+Your router is asked for an hour at a time, so a way in closes by itself if Ferry is stopped suddenly. Turning it off closes it at once.
 
 ## Who can ask your ferry
 
@@ -179,13 +195,13 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 
 # Proposed, not built
 
-**None of this protects you today.** It’s a plan for letting strangers help each other without a list of who reads what. It waits for homes behind a router to be reachable, for more testing, and for somebody outside to review it.
+**None of this protects you today.** It’s a plan for letting strangers help each other without a list of who reads what. It waits for more testing, and for somebody outside to review it.
 
 ## What has been checked locally
 
 The [relay rules](../core/integrations/src/relay.rs) and [tests](../core/laws/relay.rs) cover a proposed choice. In Fast mode an unanswered question means wait for permission. A refusal stops further prompts. Friends only rules out passing traffic for strangers even after an earlier yes. Helping a friend requires a current invitation and a separate agreement on both sides. Either side can end it. A replacement invitation needs a new agreement.
 
-**Ferry has no live relay service.** These tests use invented invitation identities. They save no permissions, publish no addresses and carry no traffic. The rules leave [existing guest and public access](#who-can-ask-your-ferry) unchanged. Whole-shelf guests can still receive later shared additions.
+**Ferry runs no relay, and never uses one you didn’t choose.** [A helper](#when-another-home-calls) is a program somebody you know runs, for invitations only, and it isn’t part of this plan. These tests use invented invitation identities. They save no permissions, publish no addresses and carry no traffic. The rules leave [existing guest and public access](#who-can-ask-your-ferry) unchanged. Whole-shelf guests can still receive later shared additions.
 
 ## The idea
 

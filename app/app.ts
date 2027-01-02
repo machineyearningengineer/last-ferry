@@ -780,6 +780,11 @@ export async function stopCarrying(): Promise<boolean> {
 }
 // A link and its drawing, for one more device of yours or for somebody you invite.
 export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {
+  // A link that leads nowhere would only look like it worked.
+  if (kind === "invite") {
+    const way = await outside(0);
+    if (way.on && !way.open) throw new Error("Other homes can’t reach you yet. To invite someone on your own network, turn off “Let in other homes” first.");
+  }
   try {
     // For a community, the kind says which. `again` makes another for somebody, and a link nobody has used stops working.
     const [what, community] = kind.split(" ");
@@ -792,6 +797,15 @@ export async function showCode(kind: string, name: string): Promise<{ link: stri
 }
 export async function invited(_visit: number): Promise<string[]> {
   return (await act("guests", {})).guests.map((g: { name: string }) => g.name);
+}
+// Whether people you've invited can come in from other homes, and how that's going.
+export async function outside(_visit: number): Promise<{ on: boolean; open: boolean; now: string }> {
+  const { on, open, now } = (await act("guests", {})).outside;
+  return { on, open, now };
+}
+export async function letIn(how: string, link: string): Promise<boolean> {
+  await act("outside", how === "stop" ? { off: true } : how === "helper" ? { helper: link } : how === "router" ? { router: true } : {});
+  return true;
 }
 export async function uninvite(name: string): Promise<boolean> {
   await act("uninvite", { name });
