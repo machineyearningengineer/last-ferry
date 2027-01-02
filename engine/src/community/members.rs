@@ -1,8 +1,9 @@
 //! Who was invited to the communities you started. It's never in the list of guests: an older Ferry turns away a list with
 //! rows it doesn't know, and a member is never a guest.
-use super::{called, is, key, same, word};
-use crate::{R, answers::now, disk, way::Way};
+use super::{called, is, key, notes, same, word};
+use crate::{R, answers::now, discussion::Folder, disk, way::Way};
 use ferry_core::{Print, PublicKey, http::Caller};
+use ferry_discussion::Decision;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -157,8 +158,8 @@ pub(super) struct Gone {
     pub(super) by: Option<PublicKey>,
     /// Links with the same name that somebody else could still use.
     pub(super) unused: usize,
-    /// A way in was ended, and no decision says so yet.
-    pub(super) owes: bool,
+    /// The last decision there was when each way in was ended, until the ban that says so is written down.
+    owes: Vec<Value>,
 }
 /// Ended because somebody was removed, so letting them back opens it again.
 pub(super) fn put_out(row: &mut Value) {
@@ -185,7 +186,7 @@ pub(super) fn known(all: &[Value], community: PublicKey, by: PublicKey) -> (Opti
 }
 /// Ends one person's invitation and every other one they use. Somebody whose invitation ended already is found again, so it
 /// can be done twice.
-pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
+pub(super) fn end(home: &Path, community: PublicKey, said: &str, last: &str) -> R<Gone> {
     change(home, |all| {
         let ours: Vec<_> = all.iter().filter(|row| is(row, community)).collect();
         let back = writers(ours.iter().copied().filter(|row| live(row)));
@@ -208,12 +209,13 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
             if print(row).is_some_and(|key| keys.contains(&key)) || belongs(row, by) {
                 // Written down with it, so a removal that stops here is finished when it's done again.
                 if live(row) && by.is_some() {
-                    row["owes"] = json!(true);
+                    row["owes"] = json!(last);
                 }
                 put_out(row);
             }
         }
-        let owes = all.iter().any(|row| is(row, community) && belongs(row, by) && row["owes"] == true);
+        let owes = all.iter().filter(|row| is(row, community) && belongs(row, by) && !row["owes"].is_null());
+        let owes = owes.map(|row| row["owes"].clone()).collect();
         let unused = |row: &&Value| is(row, community) && live(row) && same(row, &name) && whose(row).is_none();
         Ok(Gone { unused: all.iter().filter(unused).count(), name, by, owes })
     })
@@ -231,9 +233,18 @@ pub(super) fn remove(
     said: &str,
     hide: impl Fn(&str, PublicKey, bool) -> R<()>,
 ) -> R<Gone> {
-    let gone = end(home, community, said)?;
+    let (all, policy) = Folder::managed(home, community)?.record()?;
+    let gone = end(home, community, said, &all.last().map(|(id, _)| id.to_string()).unwrap_or_default())?;
     if let Some(by) = gone.by {
-        hide(&gone.name, by, gone.owes)?;
+        // It may have stopped after the ban was written down. That one counts, so undoing it is enough to let them back.
+        let since = |owed: &Value| match owed.as_str() {
+            Some("") => Some(0),
+            Some(last) => all.iter().position(|(id, _)| id.to_string() == last).map(|at| at + 1),
+            None => None,
+        };
+        let bans = |(id, d): &(Print, Decision)| d.action == "ban" && notes::against(d, by) && policy.stands(*id);
+        let said = |owed: &Value| since(owed).is_some_and(|from| all[from..].iter().any(bans));
+        hide(&gone.name, by, !gone.owes.iter().all(said))?;
         change(home, |all| {
             for row in all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by))) {
                 put_out(row);

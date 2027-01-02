@@ -204,7 +204,8 @@ fn received(a: &Asked, talk: &Folder, all: &[Value], (decided, policy): &Record)
         if let Some(said) = &said {
             location(&mut at, said)?;
         }
-        let called = said.as_ref().and_then(|said| super::called(&said.name));
+        // A name can say as much as the words do.
+        let called = said.as_ref().filter(|_| !covered).and_then(|said| super::called(&said.name));
         text.push(format!(
             "{} · {}\n{at}{}\n{of}",
             many(from.len() as u64, "report"),

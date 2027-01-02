@@ -70,13 +70,13 @@ fn ending_an_invitation_ends_every_one_that_writer_uses() -> R<()> {
             Ok(())
         })?;
     }
-    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer));
-    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer), "doing it again finds the same writer");
+    assert_eq!(members::end(&home.0, one, "Ben", "")?.by, Some(writer));
+    assert_eq!(members::end(&home.0, one, "Ben", "")?.by, Some(writer), "doing it again finds the same writer");
     let left: Vec<_> = members::of(&home.0, one)?.iter().map(|row| word(row, "name").to_string()).collect();
     assert_eq!(left, ["Cat"]);
     assert_eq!(live(&home.0)?, 2, "the other community isn't touched");
     assert!(members::with(&home.0, way(1).key(), |_| Ok(()))?.is_none(), "nothing changes once it's over");
-    assert!(members::end(&home.0, one, "Nobody").is_err());
+    assert!(members::end(&home.0, one, "Nobody", "").is_err());
     Ok(())
 }
 #[test]

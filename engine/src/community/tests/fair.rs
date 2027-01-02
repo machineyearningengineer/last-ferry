@@ -210,6 +210,6 @@ fn a_name_an_older_ferry_wrote_down_is_still_that_name() -> R<()> {
     members::add(&home.0, here, "José", way(4).key(), false)?;
     let text = run(&MEMBERS, json!({ "community": "Café" }))?.text;
     assert_eq!(text.matches("Another one has this name too").count(), 2, "{text}");
-    assert_eq!(members::end(&home.0, here, "José")?.by, PublicKey::read(&writer(7)));
+    assert_eq!(members::end(&home.0, here, "José", "")?.by, PublicKey::read(&writer(7)));
     Ok(())
 }

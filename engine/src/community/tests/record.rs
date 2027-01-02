@@ -79,6 +79,26 @@ fn removing_somebody_who_was_banned_is_a_decision_of_its_own() -> R<()> {
     Ok(())
 }
 #[test]
+fn a_removal_that_stopped_after_its_ban_is_one_ban() -> R<()> {
+    let home = Home::new("stopped")?;
+    let here = home.community("One")?;
+    let talk = Folder::managed(&home.0, here)?;
+    let ben = joined(&home.0, here, 1, json!(5))?.public();
+    // The ban is written down, and then it breaks off.
+    let stops = members::remove(&home.0, here, "M1", |_, by, ended| {
+        assert!(ended, "no decision says so yet");
+        talk.ban_again(by, None)?;
+        Err("the disk is full".into())
+    });
+    assert!(stops.is_err() && talk.banned(ben)?);
+    told(&home.0, &REMOVE, json!({ "community": here.to_string(), "name": "M1" }))?;
+    let all = log(&home.0, here)?;
+    assert_eq!(all.iter().filter(|d| d["action"] == "ban").count(), 1, "{all:?}");
+    let back = moderate(&home.0, here, "undo", all[0]["id"].as_str().unwrap_or("").into(), None)?;
+    assert!(back["back"] == true && back["still"] == false && live(&home.0)? == 1, "{back}");
+    Ok(())
+}
+#[test]
 fn the_answer_says_what_really_happens_now() -> R<()> {
     let home = Home::new("says")?;
     let here = home.community("One")?;
@@ -262,7 +282,7 @@ fn the_host_gets_no_spoilers_from_a_report_or_the_record() -> R<()> {
     let ben = joined(&home.0, here, 1, Value::Null)?;
     let place = ferry_core::format::Place::read(r#"{"file":1,"seconds":45}"#).ok_or("it's a place")?;
     for (n, page, place) in [(1, None, None), (2, Some(3), None), (3, None, Some(place))] {
-        let (by, about, name, say) = (ben.public(), Print::of(b"one"), "Ben".into(), "They win".into());
+        let (by, about, name, say) = (ben.public(), Print::of(b"one"), "Ben wins".into(), "They win".into());
         let said = Comment { by, to: here, number: n, about, name, say, page, place, reply: None, pass: None };
         let raw = list::seal(&said, &ben)?;
         let m = Message::read(&raw, here).ok_or("it's a good message")?;
@@ -286,6 +306,10 @@ fn the_host_gets_no_spoilers_from_a_report_or_the_record() -> R<()> {
             }
             if list == "reports" {
                 assert_eq!(all.text.matches(spoils).count(), if reveal { 3 } else { 1 }, "{}", all.text);
+                let named = |row: &&Value| row["called"] == "Ben wins";
+                let rows = all.data[list].as_array().ok_or("it's a list")?;
+                assert_eq!(rows.iter().filter(named).count(), if reveal { 3 } else { 1 }, "a name can be a spoiler");
+                assert!(rows.iter().all(|row| row["covered"] == false || row["called"].is_null()));
                 assert!(all.text.contains("Page 3") && all.text.contains("Covered until you read further") != reveal);
             }
         }

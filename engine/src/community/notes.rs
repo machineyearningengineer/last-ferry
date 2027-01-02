@@ -60,6 +60,10 @@ pub(super) fn hear(home: &Path, community: PublicKey, by: PublicKey, id: Print, 
     if note.by != by || note.to != community || Print::of(&serde_json::to_vec(&note)?) != id {
         return Err(Refused("wrong").into());
     }
+    // The same one again changes nothing, so nothing is written.
+    if rows(home, community)?.iter().any(|row| print(row, "id") == Some(id)) {
+        return Ok(());
+    }
     let talk = Folder::managed(home, community)?;
     let _turn = talk.turn()?;
     let (all, policy) = talk.record()?;
