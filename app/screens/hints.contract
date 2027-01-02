@@ -15,7 +15,7 @@ fn briefly(k: Key) -> string = match k.id { case "right" => "right", case "down"
 fn handy(keys: string) -> string = first(keys.split(" ").filter(c => c.startsWith("Key"))) ?? (has(keys, "Space") ? "Space" : first(keys.split(" ")) ?? "")
 // You know it once you've used it three times. Somebody who's seen it six times and never used it doesn't want it.
 fn known(log: string[], id: string) -> bool = log.filter(x => x == id).length >= 3 || log.filter(x => x == `~${id}`).length >= 6
-fn to_say(all: Key[82], ids: string[], place: string, log: string[]) -> Key[] = ids.map(id => all.filter(k => k.id == id && has(k.on, place) && !known(log, id))).flat().slice(0, 4)
+fn to_say(all: Key[82], ids: string[], place: string, log: string[]) -> Key[] = ids.map(id => all.filter(k => k.id == id && k.keys != "" && has(k.on, place) && !known(log, id))).flat().slice(0, 4)
 
 members App:
   // Each key's name once for every time you've used it, and with ~ in front for every time it was shown.
@@ -26,7 +26,9 @@ members App:
   state hinting = false
   // Where it was last shown. It doesn't come back until you've been somewhere else.
   state hint_told = ""
-  derive hint_keys = to_say(keys, hint_one != "" ? [hint_one] : worth(keys_at).split(" "), hint_one != "" && !has(first(keys.filter(k => k.id == hint_one).map(k => k.on)) ?? "", keys_at) ? "" : keys_at, hint_log)
+  // A Mac can be set to stop at every button with Tab, and then ours doesn't go by part.
+  resource every_stop = everyStop() as shape bool else empty() when mac && (hint_due > 0 || hinting)
+  derive hint_keys = to_say(keys, hint_one != "" ? [hint_one] : worth(keys_at).split(" ").filter(x => x != "part-on" || !every_stop), hint_one != "" && !has(first(keys.filter(k => k.id == hint_one).map(k => k.on)) ?? "", keys_at) ? "" : keys_at, hint_log)
   derive hint_fits = mac && front == "bare" && !greeting && (top(nav).name != "read" || (ready && bars))
   task hint_wait when hint_due > 0 key=hint_due:
     after(hint_one == "" ? 1000 : 300, hintNow)
@@ -45,10 +47,11 @@ members App:
   action hintUsed(id: string):
     hinting = false
     hint_one = ""
-    hint_due = hint_due + 1
+    // A search takes what you type next, so nothing comes over it.
+    hint_due = id == "find" ? 0 : hint_due + 1
     if !known(hint_log, id):
       hint_log = hint_log.concat([id]).slice(-600)
-  // Something was pressed with a pointer. `part-on` is Tab, which the window hears before the page does.
+  // Something was pressed with a pointer, or a word is being typed. `part-on` is Tab, which the window hears before the page does.
   action hintFelt(what: string):
     if what == "part-on" || what == "part-back":
       hintUsed(what)

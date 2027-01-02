@@ -33,6 +33,8 @@ import ExactAppModules
       self?.keyed = event.type == .keyDown
       if event.type == .keyDown { self?.mend() }
       if event.type == .leftMouseDown { self?.pressed(event) }
+      // Words being typed have the window to themselves.
+      if event.type == .keyDown, self?.window?.firstResponder is NSText { self?.felt?("typing") }
       if event.type == .keyDown, self?.tab(event) == true || self?.typed(event) == true { return nil }
       self?.draw()
       return event
