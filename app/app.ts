@@ -489,7 +489,7 @@ export async function starred(series: string, _visit: number): Promise<string[]>
   const { marks } = await act("marks", { series, most: 500 });
   return marks.filter((m: { page: number | null; release: string | null }) => m.page === null && m.release).map((m: { release: string }) => m.release);
 }
-type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; release?: string; print?: string };
+type Jotting = { id: string; page: number; note: string; quote: string; boxes: number[][]; line: number[][]; pen: number | null; title?: string; series?: string | null; release?: string; print?: string };
 const noted = (n: Jotting) => ({ id: n.id, page: n.page, kind: n.line.length ? "pen" : n.boxes.length ? "light" : "page", note: n.note, quote: n.quote, title: n.title ?? "", release: n.release ?? "", print: n.print ?? "" });
 // What you wrote, highlighted and drew in one chapter.
 export async function writtenIn(release: string, _opening: number): Promise<{ release: string; raw: string; all: ReturnType<typeof noted>[] }> {
@@ -513,13 +513,20 @@ export async function jot(release: string, page: number, id: string, how: string
   if (desk) pageNote = { desk, id: how === "off" ? "" : id || made.id };
   return id || how === "note" ? "" : made.id;
 }
-// The latest first. However many lines you drew on a page, it's one drawing.
-export async function jottings(_visit: number, before: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
+// Whether a chapter's name already starts with its series. "Salt 2" does for Salt, and "Salty Dogs" doesn't.
+const begins = (title: string, series: string): boolean => {
+  if (!title.toLowerCase().startsWith(series.toLowerCase())) return false;
+  const rest = title.slice(series.length);
+  return !/^[\p{L}\p{M}]/u.test(rest) && !(/\p{N}$/u.test(series) && /^\p{N}/u.test(rest));
+};
+// The latest first, with all of these words in it, and only in this series if there is one. Otherwise each says its series. However many lines you drew on a
+// page, it's one drawing.
+export async function jottings(_visit: number, before: string, words: string, series: string): Promise<{ items: ReturnType<typeof noted>[]; next: string }> {
   const items: ReturnType<typeof noted>[] = [], drawn = new Set<string>();
   let next: string | null = before;
   do {
-    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(next ? { before: next } : {}) });
-    for (const n of more.notes.map(noted)) {
+    const more: { notes: Jotting[]; next: string | null } = await act("notes", { most: 100, ...(words ? { words } : {}), ...(series ? { series } : {}), ...(next ? { before: next } : {}) });
+    for (const n of more.notes.map(n => noted(!series && n.series && !begins(n.title ?? "", n.series) ? { ...n, title: `${n.series}, ${n.title}` } : n))) {
       const page = `${n.release} ${n.page}`;
       if (n.kind === "pen" && !n.note && drawn.has(page)) continue;
       if (n.kind === "pen") drawn.add(page);
@@ -686,6 +693,16 @@ export async function undo(id: string): Promise<boolean> {
 }
 export async function emptyBin(): Promise<boolean> {
   return (await act("empty", {})).deleted > 0;
+}
+// Files in your folder with something wrong, and what. Some are comics that still open, with a page or two missing. Twenty are
+// plenty to see, and `count` is how many there are.
+export async function unread(_visit: number): Promise<{ count: number; all: { file: string; name: string; why: string; more: number }[] }> {
+  const { troubles } = await act("state", {});
+  const all = troubles.slice(0, 20).map(({ file, why }: { file: string; why: string }) => {
+    const [first = "", ...more] = why.split("\n");
+    return { file, name: file.split("/").at(-1) ?? file, why: first.charAt(0).toUpperCase() + first.slice(1), more: more.length };
+  });
+  return { count: troubles.length, all };
 }
 type Removed = { id: string; title: string; chapters: number; days: number; here: number; bytes: number };
 export async function removed(_visit: number): Promise<(Omit<Removed, "bytes"> & { size: string })[]> {

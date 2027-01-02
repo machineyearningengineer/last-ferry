@@ -35,4 +35,4 @@
 
 ## Not built or tested
 
-Real S3 or R2, phones, Safari, Firefox, a live network, KOReader, Mihon, working out a company from a network address, Withdraw in the fleet code, picture patches, books, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.
+Real S3 or R2, phones, Safari, Firefox, a live network, KOReader on an e-reader, Mihon on a phone, working out a company from a network address, Withdraw in the fleet code, picture patches, books, shelves of shelves, several sizes of a page. Communities run in one process and have never met a real crowd.

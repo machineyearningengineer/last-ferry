@@ -23,7 +23,7 @@ fn a_search_spelling_never_renames_a_book_or_displaces_its_literal_match() -> R<
     assert_eq!(names("Сакура")?, ["Сакура"]);
     assert_eq!(names("by sak")?, ["Sakura by night"]);
     assert_eq!(names("kura")?.len(), 4);
-    assert_eq!(shelf.named("sakura", &[Kind::Series])?.len(), 4);
+    assert_eq!(shelf.named("sakura", &[Kind::Series], Sees::You)?.len(), 4);
     shelf.forget(Path::new("/comics/さくら/Chapter 1.cbz"))?;
     assert_eq!(names("sakura")?.len(), 3);
     Ok(())

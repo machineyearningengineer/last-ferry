@@ -244,9 +244,9 @@ impl Shelf {
         Ok(hits)
     }
     /// The series with a name of one of these kinds that fits.
-    pub(super) fn named(&self, asked: &str, kinds: &[Kind]) -> R<BTreeSet<i64>> {
+    pub(super) fn named(&self, asked: &str, kinds: &[Kind], sees: Sees) -> R<BTreeSet<i64>> {
         Ok(self
-            .fitting(asked, Sees::You)?
+            .fitting(asked, sees)?
             .into_iter()
             .filter(|(_, n)| kinds.contains(&n.kind))
             .map(|(_, n)| n.part)

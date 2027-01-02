@@ -29,7 +29,7 @@ nonisolated final class PageTone: Sendable {
     return it
   }
   static func look(_ data: Data, foot: Bool) -> PageTone? {
-    guard let file = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+    guard let (wide, tall) = Dots.of(data), wide * tall <= Dots.full, let file = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(file, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
     let thin = min(image.height, max(rows, image.width / 100))
     guard let edge = image.cropping(to: CGRect(x: 0, y: foot ? image.height - thin : 0, width: image.width, height: thin)), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
     var dots = [UInt8](repeating: 0, count: parts * rows * 4)

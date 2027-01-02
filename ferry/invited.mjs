@@ -43,5 +43,7 @@ export const guest = async (at, link) => {
   })
   const only = createHash("sha256").update(s.exportKeyingMaterial(32, "EXPORTER-Channel-Binding", Buffer.alloc(0))).digest("hex")
   if (link) await ask(`/line/${proof(link, only)}`)
-  return { ask, device: (secret, key) => ask(`/line/${device(secret, key, only)}`), end: () => s.destroy() }
+  /** Asks for something and stops reading once it starts. What they're sending stays with them until this line ends. */
+  const taste = path => new Promise(ok => { s.once("close", () => ok(0)); s.once("data", d => { s.pause(); ok(+d.toString("latin1").slice(9, 12)) }); s.write(`GET ${path} HTTP/1.1\r\nhost: ${at}\r\n\r\n`) })
+  return { ask, taste, device: (secret, key) => ask(`/line/${device(secret, key, only)}`), end: () => s.destroy() }
 }

@@ -21,7 +21,7 @@ use std::{
 };
 
 /// What's known about one version.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Fix {
     /// The work that opens instead of this one.
     pub(super) opens: Option<i64>,
