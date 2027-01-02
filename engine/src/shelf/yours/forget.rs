@@ -193,5 +193,13 @@ mod tests {
         reader.execute_batch("begin; select count(*) from fact").unwrap();
         let (text, data) = clear();
         assert!(data["owed"] == true && text.contains("still in Ferry’s files"), "{text}");
+        let (text, data) = ask(json!({}));
+        assert!(
+            data["owed"] == true && text.contains("\nWhat you forgot is still in"),
+            "looking again says so too: {text}"
+        );
+        reader.execute_batch("rollback").unwrap();
+        shelf.stats(r#"{"op":"look","day":"2026-03-02","over":"all"}"#).unwrap();
+        assert_eq!(ask(json!({})).1["owed"], false);
     }
 }

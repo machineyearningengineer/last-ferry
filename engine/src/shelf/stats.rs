@@ -111,9 +111,6 @@ impl Shelf {
         if !matches!(request, Request::Add { leaving: true, .. }) {
             self.db.settle(PASSING);
         }
-        if !matches!(request, Request::Add { .. }) {
-            self.right_the_days()?;
-        }
         match request {
             Request::Look { day, over } => {
                 let day = self.day(&day)?;
@@ -128,6 +125,7 @@ impl Shelf {
             Request::On { day } => {
                 let day = self.day(&day)?;
                 let change = self.begin()?;
+                self.right_the_start()?;
                 if !self.counting()? {
                     self.start(&day)?;
                 }
@@ -135,6 +133,7 @@ impl Shelf {
                 Ok(json!(true))
             }
             Request::Off { day } => {
+                self.right_the_start()?;
                 let sql = "update yours.counting set ended = max(began, ?) where shelf = ? and ended is null";
                 self.db.run(sql, params![self.day(&day)?, self.folder()])?;
                 Ok(json!(false))
@@ -190,7 +189,7 @@ impl Shelf {
         if !self.counting()? {
             return Ok(false);
         }
-        self.right_the_days()?;
+        self.right_the_start()?;
         let about = if let Some(online) = release.strip_prefix("online.") {
             // Its book, and then the list it was opened from, which can be another one next time.
             let book = online.split('.').next().unwrap_or(online);
@@ -282,8 +281,10 @@ impl Shelf {
 
     /// The first day counted, and how many days since then, from this one on, weren't counted at all.
     fn missed(&self, from: Option<&str>, to: &str) -> R<(Option<String>, i64)> {
-        let sql = "select began, cast(julianday(max(began, ?1)) as integer),
-            cast(julianday(min(coalesce(ended, ?2), ?2)) as integer) from yours.counting where shelf = ?3 order by spot";
+        // One that hasn't come yet was written down with the wrong clock.
+        let sql = "select case when ended is null then min(began, ?2) else began end, cast(julianday(max(began, ?1)) as integer),
+            cast(julianday(min(coalesce(ended, ?2), ?2)) as integer) from yours.counting
+            where shelf = ?3 and (ended is null or began <= date(?2, '+1 day')) order by spot";
         let read = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?));
         let spans = self.db.all(sql, params![from.unwrap_or("0000-01-01"), to, self.folder()], read)?;
         let (mut missed, mut last) = (0, None::<i64>);

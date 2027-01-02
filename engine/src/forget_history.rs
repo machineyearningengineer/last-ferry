@@ -18,7 +18,7 @@ fn forget(a: &Asked) -> R<Answer> {
     let confirm = a.text("confirm");
     let shelf = a.shelf()?;
     let (count, token, stats) = shelf.forget_history(&a.home.canonicalize()?, confirm)?;
-    let owed = confirm.is_some() && shelf.still_there()?;
+    let owed = shelf.still_there()?;
     let forgotten = if confirm.is_some() { count } else { 0 };
     let chapters = many(count as u64, "chapter");
     // They were only ever on this device, so there's nothing to sync.
@@ -42,7 +42,7 @@ fn forget(a: &Asked) -> R<Answer> {
         )
     };
     if owed {
-        text += ". What you forgot is still in Ferry’s files, because another program is using them. Ferry tries again each time it opens this shelf";
+        text += "\nWhat you forgot is still in Ferry’s files, because another program is using them. Ferry tries again each time it opens this shelf";
     }
     Ok(Answer::new(
         json!({ "count": count, "confirm": token, "forgotten": forgotten, "stats": stats, "owed": owed }),

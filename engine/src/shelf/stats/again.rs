@@ -104,6 +104,29 @@ fn starting_with_the_clock_ahead_still_counts_once_its_put_right() {
 }
 
 #[test]
+fn a_wrong_clock_leaves_finished_stretches_alone() {
+    let temp = Temp::new();
+    let (shelf, all) = library(&temp);
+    let today = shelf.db.one("select date('now', 'localtime')", [], |r| r.get::<_, String>(0)).unwrap().unwrap();
+    // To a clock that's behind, real days look like they haven't come.
+    ask(&shelf, json!({"op":"on","day":"2098-01-01"}));
+    shelf.db.run("update yours.counting set ended = '2098-02-01'", []).unwrap();
+    ask(&shelf, json!({"op":"on","day":"2098-03-01"}));
+    let rows = || {
+        let read = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?));
+        shelf
+            .db
+            .all("select began, ended from yours.counting where shelf = ? order by spot", [shelf.folder()], read)
+            .unwrap()
+    };
+    let before = rows();
+    assert_eq!(look(&shelf, &today)["since"], json!(today));
+    assert_eq!(rows(), before, "looking changes nothing");
+    assert_eq!(add(&shelf, &all[0], &today, 9, 60, false), true);
+    assert_eq!(rows(), [before[0].clone(), (today, None)]);
+}
+
+#[test]
 fn forgetting_a_long_series_doesnt_look_at_every_row_for_each_chapter() {
     let steps = |chapters: u32| {
         let temp = Temp::new();
