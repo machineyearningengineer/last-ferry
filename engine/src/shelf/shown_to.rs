@@ -49,6 +49,12 @@ impl Shelf {
         );
         self.db.one(&sql, params![same.as_bytes(), private], Work::read)
     }
+    /// Whether this chapter is only out of an app's sight until it's worked out if its series is private.
+    pub(crate) fn app_waits(&self, same: &Print) -> R<bool> {
+        let sql = "select 1 from work where same = ? and away = 0
+            and exists(select 1 from series where series.id = part and private = 0 and checked = 0) limit 1";
+        Ok(self.db.one(sql, [same.as_bytes()], |_| Ok(()))?.is_some())
+    }
     /// Whether there's a page of it that an app can show.
     pub(super) fn app_opens(&self, work: &Work) -> R<bool> {
         Ok(work.here() && work.same().is_some() && !self.pictures(work)?.is_empty())
@@ -57,6 +63,10 @@ impl Shelf {
     pub(crate) fn pictures(&self, work: &Work) -> R<Vec<(u32, Found)>> {
         let all = (1..).zip(self.pages_of(work.id)?);
         Ok(all.filter(|(_, page)| page.opens()).collect())
+    }
+    /// When you were last in a chapter, in seconds since 1970.
+    pub(crate) fn read_at(&self, work: &Work) -> Option<i64> {
+        work.seen.map(|at| at / 1000)
     }
     /// The one file a chapter is, if it's a CBZ that isn't known to be damaged.
     pub(crate) fn whole(&self, work: &Work) -> R<Option<(PathBuf, Stamp)>> {

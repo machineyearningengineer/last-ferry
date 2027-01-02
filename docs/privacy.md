@@ -97,7 +97,7 @@ Without `--network`, `ferry share` only answers your own computer. With it, or w
 | `/talk` and everything under it | People you invited to a community you started | That community’s comments and votes, its rules, and how many are in it. Nothing from your shelf |
 | Your notes between devices | Your own devices | What you’ve read, closed so only they can open it |
 | A recovery copy, if you make a code | The folder you chose | A few kilobytes, locked. Whoever has the code and this folder can be you, so keep the paper somewhere else. Ferry never keeps the code |
-| `/opds` and everything under it | An app with a password you made | Your series, covers, pages and place. Private ones only if you said so. **It isn’t a private line,** so anybody who can watch that network can read the password and all of this, and use the password until you end it |
+| `/opds` and everything under it | An app with a password you made | Your series, covers, pages and place. Private ones only if you said so. An app that syncs your place also sends the page you’re on and the name of its device, which Ferry keeps with that chapter. **It isn’t a private line,** so anybody who can watch that network can read the password and all of this, and use the password until you end it |
 | `/PASS/` and everything under it | Your own computer, with the secret in the link | Everything: your shelf, your place, your bookmarks |
 
 **A stranger gets the same refusal whatever they ask,** nonsense included. So they can’t tell whose ferry it is, what’s on it, or whether you have a certain book. **Tested** with [the real program](../ferry/test.mjs), and by [the core’s own rules](../core/laws/asking.rs).
