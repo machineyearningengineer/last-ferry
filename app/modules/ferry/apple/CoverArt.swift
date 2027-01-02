@@ -65,10 +65,11 @@ private final class Art: ExactNativeView {
   #endif
 }
 
-/// A cover in the theme's two colours. In its own colours it's an ordinary picture.
+/// A cover in the theme's two colours. In its own colours it's an ordinary picture, unless that didn't load. An ordinary one
+/// can't come from a file over 16 MB, and a good scan is bigger.
 final class CoverArt: LocalFerry_CoverArt {
   private let art = Art()
-  private var cover = "", drawn = "", tint: CoverTint?, most = 0, load: Task<Void, Never>?, lost: LostMark?
+  private var cover = "", drawn = "", own = false, tint: CoverTint?, most = 0, load: Task<Void, Never>?, lost: LostMark?
   private let watch = TintWatch()
   override var view: ExactNativeView { art }
   override init(events: ExactNativeEvents) {
@@ -83,13 +84,13 @@ final class CoverArt: LocalFerry_CoverArt {
   override func update(_ props: Props) {
     art.print.cornerRadius = CGFloat(Double(props.round.dropLast(2)) ?? 0)
     art.print.contentsGravity = props.whole ? .resizeAspect : .resizeAspectFill
-    cover = props.cover
+    (cover, own) = (props.cover, props.own)
     show()
   }
   /// Its colours and its size may only be known after the cover is, so this is asked again when they change.
   private func show() {
-    let (new, size) = (cover, art.most)
-    guard let now = CoverTint.now, size > 0, new != drawn || size > most || now != tint || (art.print.contents == nil && load == nil) else { return }
+    let (new, size, now) = (cover, art.most, own ? nil : CoverTint.now)
+    guard own || now != nil, size > 0, new != drawn || size > most || now != tint || (art.print.contents == nil && load == nil) else { return }
     load?.cancel()
     // A bigger one of the same cover can take its place when it's ready.
     let same = new == drawn && now == tint, ready = Prints.shared.now(new, most: size, tint: now)?.image
@@ -100,7 +101,7 @@ final class CoverArt: LocalFerry_CoverArt {
       var ready = await Prints.shared.get(new, most: size, tint: now), pause = 1
       // Asked for again for as long as it's on the screen, less and less often.
       while ready == nil, !Task.isCancelled, self != nil {
-        if !same { self?.lose() }
+        if !same, self?.own == false { self?.lose() }
         pause = min(30, pause * 2)
         try? await Task.sleep(for: .seconds(pause))
         if !Task.isCancelled, self != nil { ready = await Prints.shared.get(new, most: size, tint: now) }
@@ -124,6 +125,7 @@ final class CoverArt: LocalFerry_CoverArt {
     CATransaction.setDisableActions(true)
     art.print.contents = image
     CATransaction.commit()
+    if own, image != nil { try? emitDrew("") }
   }
   override func destroy() {
     watch.stop()

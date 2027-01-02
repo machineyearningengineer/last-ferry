@@ -15,8 +15,8 @@ nonisolated enum Asked {
   case coming
   case lost
   static func once(_ url: URL, within: TimeInterval = 10) async -> Asked {
-    guard let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: within)) else { return .lost }
-    switch (response as? HTTPURLResponse)?.statusCode {
+    guard let (data, code) = await Post.get(URLRequest(url: url, timeoutInterval: within)) else { return .lost }
+    switch code {
     case 200: return .here(data)
     case 404: return .coming
     default: return .lost
@@ -33,6 +33,39 @@ nonisolated enum Asked {
       try? await Task.sleep(for: .milliseconds(pause))
     }
     return nil
+  }
+}
+
+/// Fetches one picture. An enormous one goes to a file with no name and is read from there, a bit at a time. In memory it
+/// would be held twice while it's fetched and once more until it's unpacked, and there are several near the page you're on.
+private nonisolated final class Post: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate, @unchecked Sendable {
+  private static let big: Int64 = 8 << 20
+  // Only its own task calls it, one call at a time.
+  private var held: Data? = Data(), code: Int?, done: CheckedContinuation<(Data, Int)?, Never>?
+
+  static func get(_ request: URLRequest) async -> (Data, Int)? {
+    let post = Post(), task = URLSession.shared.dataTask(with: request)
+    task.delegate = post
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation {
+        post.done = $0
+        task.resume()
+      }
+    } onCancel: { task.cancel() }
+  }
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+    code = (response as? HTTPURLResponse)?.statusCode
+    completionHandler(response.expectedContentLength > Self.big ? .becomeDownload : .allow)
+  }
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didBecome downloadTask: URLSessionDownloadTask) { downloadTask.delegate = self }
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { held?.append(data) }
+  // The file is removed as soon as this returns, and what's been mapped can still be read.
+  func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) { held = try? Data(contentsOf: location, options: .alwaysMapped) }
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    var all: (Data, Int)?
+    if error == nil, let held, let code { all = (held, code) }
+    done?.resume(returning: all)
+    (done, held) = (nil, nil)
   }
 }
 
