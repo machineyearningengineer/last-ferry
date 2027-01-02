@@ -315,7 +315,6 @@ impl Place {
     pub fn ready(&self) -> R<()> {
         let Some(mut journal) = self.read() else { return Ok(()) };
         say(Word::Ready);
-        COUNTED.store(false, Ordering::SeqCst);
         if !matches!(journal.phase, Phase::Swapping | Phase::Trying) {
             return Ok(());
         }
@@ -323,7 +322,10 @@ impl Place {
         let Some(_held) = self.lock(Duration::ZERO) else { return Ok(()) };
         self.settle();
         journal.started();
-        self.write(&journal)
+        self.write(&journal)?;
+        // Not before it's written down. Quitting in between would leave a start that nobody took back.
+        COUNTED.store(false, Ordering::SeqCst);
+        Ok(())
     }
     /// Said by the app as it closes because you asked it to. If its window wasn't there yet, that start says nothing about it.
     pub fn quit(&self) -> R<()> {

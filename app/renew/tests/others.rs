@@ -3,7 +3,7 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 mod lab;
-use ferry_renew::about;
+use ferry_renew::{Found, about};
 use ferry_renewal::Phase;
 use lab::{Lab, NEW, OLD, ends_with_old, keep, opening, staged, steps, until, version};
 use std::{
@@ -146,4 +146,20 @@ fn it_comes_to_the_front_once_as_it_opens_and_never_after_it_has_closed() {
         let settle = opening(0).settle;
         assert!(how != "works" || when.unwrap().elapsed() >= settle, "it came to the front after it settled");
     }
+}
+/// The window is there, but that isn't written down yet when Ferry closes. Somebody else is holding the lock here, which
+/// is the same as not getting to it in time.
+#[test]
+fn quitting_just_as_the_window_opens_is_not_held_against_it() {
+    let lab = Lab::new();
+    let place = staged(&lab, "quits");
+    keep(&place, 30_000);
+    assert_eq!(place.begin().unwrap(), Found::Fine);
+    assert_eq!(place.read().unwrap().tries, 1);
+    let held = place.lock(Duration::ZERO).unwrap();
+    place.ready().unwrap();
+    drop(held);
+    place.quit().unwrap();
+    let journal = place.read().unwrap();
+    assert_eq!((journal.phase, journal.tries), (Phase::Trying, 0));
 }
