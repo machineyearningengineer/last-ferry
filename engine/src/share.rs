@@ -154,10 +154,8 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         }
         let (heard, caller) = match listen(s, &mut kept) {
             Ok(Some(head)) => {
-                // Another reading app has a password of its own, and only ever gets the catalogue and your place. It can't speak over a private
-                // line, so it's never heard from outside this home. There, everybody between could read the password.
+                // Another reading app has a password of its own, and only ever gets the catalogue and your place.
                 if line.is_none()
-                    && !at.far
                     && let Some(asked) = apps::asked(site, &head)
                 {
                     s.give(PATIENCE);

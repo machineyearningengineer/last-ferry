@@ -70,8 +70,14 @@ check("the helper sees no title, invitation, key or page", sent.length > 50_000 
 const owner = `GET /${ann.found[3]}/state HTTP/1.1\r\nhost: 127.0.0.1:${ann.found[2]}\r\nconnection: close\r\n\r\n`
 check("the owner's page opens from this computer", (await hear(+ann.found[2], owner)).startsWith("HTTP/1.1 200"))
 check("and never through the helper, even with the owner's secret", await hear(+at, owner) === "")
+// Another app can't speak over a private line, so anybody between could read its password. It only works near.
+const app = (await json("ann", "password", "Kobo")).is, basic = Buffer.from(`ferry:${app.password}`).toString("base64")
+const catalogue = `GET /opds HTTP/1.1\r\nhost: 127.0.0.1\r\nauthorization: Basic ${basic}\r\nconnection: close\r\n\r\n`
+check("another app's password opens the catalogue on this network", (await hear(+ann.found[2], catalogue)).startsWith("HTTP/1.1 200"))
+check("and nothing from outside", await hear(+at, catalogue) === "")
 const private_ = what => new Promise(ok => { let got = ""; const s = secure({ port: +at, host: "127.0.0.1", rejectUnauthorized: false, ecdhCurve: "X25519MLKEM768" }, () => s.write(what)); s.on("data", d => got += d); s.on("error", () => {}); s.on("close", () => ok(got)) })
-check("nor on a private line", !/^HTTP\/1\.1 200/.test(await private_(owner)))
+check("a private line from outside doesn't open the owner's page", !/^HTTP\/1\.1 200/.test(await private_(owner)))
+check("nor the catalogue, with that password", !/^HTTP\/1\.1 200/.test(await private_(catalogue)))
 await run("ann", "public")
 const who = `GET /who HTTP/1.1\r\nhost: 127.0.0.1:${at}\r\nconnection: close\r\n\r\n`
 check("a public shelf is still only for invited people from outside", (await private_(who)).startsWith("HTTP/1.1 404"))
