@@ -1,6 +1,7 @@
 // Losing a device when more goes wrong: a folder that's damaged, planted in, moved or away, and a thief with a name of their own.
 // Real ferries again. node ferry/lost-worse.test.mjs
 import { execFileSync } from "node:child_process"
+import { hkdfSync } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { reporter } from "./fixtures.mjs"
 import { cloud, every, ferry, home, name, page, read, recovery, release, self, share, shelf, stop, tmp, told } from "./lost.mjs"
@@ -25,6 +26,7 @@ const M = (await code("mac")).code, P = (await code("phone")).code
   T("a copy that's there isn't called a code that works, because only the code can say that", /copy is in the folder/.test(is) && !/works/.test(is), is.trim())
 }
 const start = `${tmp}/start`; keep(start)
+await fresh("new"); const own = (await back("new", P)).is.name; reset(start)
 
 // The notice that leads to what you've read is damaged. Nothing may take its place.
 const [notice] = notices(), whole = readFileSync(notice)
@@ -79,8 +81,8 @@ for (const [what, how] of Object.entries(plant)) {
   reset(start); const other = `${tmp}/second`; mkdirSync(other); await ferry("phone", "sync", "--folder", other)
   const made = await recovery("phone", ["--make"], P); renameSync(cloud, `${cloud}-away`)
   const sure = await recovery("phone", [], made.is.code), is = await name("phone"), says = await told("phone"); renameSync(`${cloud}-away`, cloud)
-  T("an old copy that's out of reach is said to still work", made.code === 0 && sure.code === 0 && sure.is.older.length === 1 && is.older.length === 1 && /may still work/.test(says), says.trim().slice(0, 300))
-  await ferry("phone", "sync"); await fresh("new"); const old = await back("new", P); T("and it's taken away once it can be", old.code === 2 && /old code/.test(old.said) && !(await name("phone")).older.length)
+  T("an old copy that's out of reach is said to still work", made.code === 0 && sure.code === 0 && sure.is.older?.length === 1 && is.older?.length === 1 && /may still work/.test(says), says.trim().slice(0, 300))
+  await ferry("phone", "sync"); await fresh("new"); const old = await back("new", P); T("and it's taken away once it can be", old.code === 2 && /old code/.test(old.said) && !(await name("phone")).older?.length)
 }
 
 // Being somebody else is asked about.
@@ -96,6 +98,12 @@ for (const [what, how] of Object.entries({ "a file that's far too long": plant["
   reset(start); const made = await recovery("phone", ["--make", "--stolen"], P); rmSync(notice); how(notice)
   const r = await recovery("phone", [], made.is.code); await fresh("new"); const old = await back("new", P), next = await recovery("phone", ["--make"], made.is.code)
   T(`${what} where the old notice was doesn't stop a shut-out`, r.code === 0 && !r.is.pending && old.code === 2 && /old code/.test(old.said) && next.code === 0, r.said.trim().slice(0, 80))
+}
+// The thief knows what your devices shared, so also what the mark that it was given up is called.
+for (const [what, how] of Object.entries({ "a file that's far too long": plant["far too long"], "a folder": plant["a folder"] })) {
+  reset(start); const mark = Buffer.from(hkdfSync("sha512", read("phone", "ours"), "ferry recovery 1", "shut", 16)).toString("hex"); how(`${cloud}/recovery/${mark}`)
+  const made = await code("phone", P, "--stolen"), next = await recovery("phone", ["--make"], made.code); await fresh("new"); const old = await back("new", M)
+  T(`${what} where the mark goes doesn't stop a shut-out, and older codes still bring only a name`, made.sure.code === 0 && !made.sure.is.pending && next.code === 0 && old.is.shut === true, (made.sure.said + next.said + old.said).trim().slice(0, 300))
 }
 for (const invited of [false, true]) {
   reset(start); if (invited) { await share("phone"); await stop("phone") }
@@ -115,6 +123,7 @@ for (const first of ["the Mac's name first", "the shut-out first"]) {
     await fresh("new"); const r = await back("new", typed), with_thief = existsSync(`${home("new")}/ours`) && read("new", "ours").equals(read("thief", "ours"))
     T(`and ${whose} own code never leads a new device to the thief`, !with_thief && (whose === "the phone's" ? r.is.back === true : r.code === 2), r.said.trim().slice(0, 200))
   }
+  const mine = await back("phone", Q, "--again"); T("and then the phone can have its own name again", mine.code === 0 && mine.is.name === own && own !== mac, mine.said.trim().slice(0, 200))
 }
 for (const more of [false, true]) {
   reset(start); await thief(); await code("phone", P, "--stolen"); if (more) { await ferry("thief", "sync"); await ferry("thief", "sync", "--folder", cloud) }
