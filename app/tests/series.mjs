@@ -158,6 +158,12 @@ async function check() {
   const many = await publishing("s", [], "", "", "", [], false, 0)
   assert.deepEqual([many.check, many.wrong !== ""], ["", true])
   review.chapters = was
+  for (const list of ["also", "stay"]) {
+    const had = review[list]
+    review[list] = Array.from({ length: 5001 }, (_, n) => ({ title: `${n}`, chapters: ["1"] }))
+    assert.equal((await publishing("s", [], "", "", "", [], false, 0)).check, "")
+    review[list] = had
+  }
   review.unfit = "Not there"
   assert.equal((await publishing("s", [], "", "", "", [], false, 0)).check, "")
   delete review.unfit

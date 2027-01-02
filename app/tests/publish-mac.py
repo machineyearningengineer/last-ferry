@@ -91,7 +91,9 @@ try:
     ann.seen("16-changed", tide, "Changed since you published it", "Publish 1 chapter")
     ann.seen("17-closed-and-opened", tide + off + shut, "Changed, and the one you published stays", "Nothing new to publish")
     ann.chapter("Low Tide", 8); f = folder / "f"; f.chmod(0o500)
-    try: ann.seen("18-failed", tide + "press:publish-go;wait:4000;" + shut, "Changed, and the one you published stays", "Publish 1 chapter")
+    try:
+        ann.seen("18-says-why", tide + "press:publish-go;wait:4000;", "Changed, and the one you published stays", "Publish 1 chapter", "Ferry isn’t allowed to write to that folder")
+        ann.seen("18-failed", tide + "press:publish-go;wait:4000;" + shut, "Changed, and the one you published stays", "Publish 1 chapter")
     finally: f.chmod(0o700)
     check("nothing went while the folder couldn't be written to", now()["state"] == "left" and ann.cli("publish", ann.id("Low Tide"))["ready"] == 1)
     ann.seen("19-after-it-failed", tide + go, "1 chapter of Low Tide")

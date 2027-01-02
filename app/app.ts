@@ -606,14 +606,14 @@ export async function publishing(series: string, told: string[], title: string, 
   }));
   const goes = (some: { title: string; chapters: string[] }[]) => some.map(({ title, chapters }) => ({ title, says: chapters.join(", ") }));
   // You only say yes to what you've seen.
-  const over = rows.length > 5000 ? "There are too many chapters to show here. Publish this one with ferry publish on a computer" : "";
+  const over = [rows, it.also, it.stay].some((some) => some.length > 5000) ? "There are too many chapters to show here. Publish this one with ferry publish on a computer" : "";
   return {
     title: it.title, lang: it.lang.map(tongue).join(", "), people: it.people.join(", "), name: it.name ?? "", short: it.short,
     rows: rows.slice(0, 5000), had: all.filter((c) => c.state === "published").length,
     left: rows.filter((r) => r.state === "left").map((r) => r.id), details: it.details ?? "",
     // Its language and who made it are fields of their own already.
     said: it.said.filter((one: { field: string }) => !["lang", "people"].includes(one.field)).map(({ what, said }: { what: string; said: string[] }) => ({ what, said: said.join(what === "Summary" || what === "What was fixed" ? " " : ", ") })),
-    also: goes(it.also), stay: goes(it.stay), about: [it.about, ...it.links].filter(Boolean).join(", "),
+    also: goes(it.also.slice(0, 5000)), stay: goes(it.stay.slice(0, 5000)), about: [it.about, ...it.links].filter(Boolean).join(", "),
     refused: [...whys].slice(0, 20).map(([why, them]) => ({ why, says: them.length === 1 ? them[0].title : `${them.length} chapters` })),
     ready: it.ready, reworded: it.reworded, first: it.first, why: it.why ?? "", wrong: wrong || over, unfit: it.unfit ?? "", check: wrong || over || it.unfit ? "" : it.check,
     folder: place === "/" ? "" : lastPart(place), lost: place === "/",
