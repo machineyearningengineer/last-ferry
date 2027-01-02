@@ -116,6 +116,7 @@ pub(crate) struct Away {
 }
 
 /// One work on the shelf. `spot` is where to carry on from.
+#[derive(Clone)]
 pub(crate) struct Work {
     pub(crate) id: i64,
     pub(crate) title: String,

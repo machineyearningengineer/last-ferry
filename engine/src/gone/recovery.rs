@@ -251,3 +251,17 @@ fn a_manifest_without_a_local_copy_does_not_count_as_restored() -> R<()> {
     assert_eq!(undo(&ask)?.data, json!({"back": 0, "elsewhere": 1}));
     Ok(())
 }
+
+/// This device has nothing to put back, and the other one's list is the same as when this one skipped it there.
+#[test]
+fn an_undo_reads_the_other_devices_lists_again() -> R<()> {
+    let books = Books::new(1);
+    let shelf = books.open();
+    settle(&shelf)?;
+    fs::remove_dir_all(books.root.join(PLACE))?;
+    shelf.set("follow cabin", "the same list")?;
+    assert!(!settle(&shelf)? && shelf.own("follow cabin")?.is_some());
+    books.undo(&shelf);
+    assert!(!settle(&shelf)? && shelf.own("follow cabin")?.is_none());
+    Ok(())
+}

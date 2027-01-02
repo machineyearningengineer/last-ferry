@@ -4,7 +4,7 @@ use crate::{
     R,
     actions::{Answer, Asked},
     shelf::{
-        Series, Sift, Sort, Stage,
+        Sees, Series, Sift, Sort, Stage,
         filter::{Asks, Filter},
     },
 };
@@ -20,7 +20,7 @@ fn sift(a: &Asked) -> R<Sift> {
     let stage = one("only", Stage::ALL.map(Stage::name))?.map(|n| Stage::ALL[n]);
     let sort = one("sort", Sort::ALL.map(Sort::name))?.map_or(Sort::Name, |n| Sort::ALL[n]);
     let asks = Asks::read(a.text("where").unwrap_or(""));
-    Ok(Sift { stage, saved: a.yes("saved"), sort, asks })
+    Ok(Sift { stage, saved: a.yes("saved"), sort, asks, sees: Sees::You })
 }
 pub(crate) fn series(a: &Asked) -> R<Answer> {
     let (shelf, most) = (a.shelf()?, most(a));

@@ -28,10 +28,12 @@ After building for Mac, run `sh app/tests/discussion-native.sh` to check the sig
 Whoever starts a community keeps it on their own computer. Everybody else needs a link from them. There’s no list to search, so nobody finds it without one.
 
 ```sh
-ferry community "Night Garden" --about "Night Garden" Books
+ferry community "Night Garden" --about "Night Garden" --as "Dawn" Books
 ferry share Books --network
 ferry community-invite "Night Garden" Ben Books
 ```
+
+`--as` is the name others see beside what you say. Leave it out and they see the community’s name, until you comment with a name of your own. That one is kept.
 
 Keep sharing while people use it. Send each person their own link, and send it somewhere private. The first person to use a link joins with it, and after that it’s no use to anybody else. If Ferry can’t work out an address they’d reach, give one with `--at`, like `--at 100.64.0.7:7077`. A member can’t see your shelf, and somebody you invited to your shelf can’t see the community.
 
@@ -47,15 +49,23 @@ ferry community-sync Books
 
 `community-look` says what the link is for without using it. `comment`, `comments`, `respond`, `replies`, `rules` and `moderate` leave out the folder, because Ferry looks after the files. Use `all` instead of a release to read every chapter’s comments. Each one comes with the series and chapter its writer’s Ferry called it, because you may have another copy. Nobody signs those words, so treat them as a hint.
 
-**When the host is away.** Write as usual. Your comment is kept and sent once their Ferry is back, and `ferry communities Books` says how many are waiting. While your shelf is open, Ferry tries about once a minute. `community-sync` tries now. One host that’s away never holds up another community. If a lot is waiting, or a line breaks, `community-sync` says the community is `partly` done, and the next sync carries on from there. If the host’s address changes, ask for a new link. The host runs `community-invite` again with the same name, and you stay the same member. An earlier link for that name stops working if nobody has used it.
+**When the host is away.** Write as usual. Your comment is kept and sent once their Ferry is back, and `ferry communities Books` says how many are waiting. While your shelf is open, Ferry tries about once a minute. `community-sync` tries now. One host that’s away never holds up another community. If a lot is waiting, or a line breaks, `community-sync` says the community is `partly` done, and the next sync carries on from there. If what’s kept on your disk for one community can’t be read, it says `unreadable` and the others carry on. If the host’s address changes, ask for a new link. The host runs `community-invite` again with the same name, and you stay the same member. An earlier link for that name stops working if nobody has used it. If somebody hasn’t joined yet and lost their link, add `--again` to end it and make another. That never removes anybody, even if they joined a moment ago.
+
+**When the host doesn’t keep it.** Comments may be off, or a chapter may be full. `comments` then says why beside your comment, and `communities` counts it as `refused` instead of `waiting`. If that could change, Ferry tries again after the host decides something new, or after an hour, and never ahead of your other comments. You can take it back like any other. If you take back a comment before it’s sent, the host never gets it.
+
+**Sent twice by mistake.** Give `comment` a `--once` with any text of your own, up to 4,096 characters. The same text for the same chapter answers with the first comment and writes nothing new. If you’ve taken that comment back, it’s said again.
+
+**Nothing hidden.** Names and comments can’t have characters nobody can see, ones that turn the words round, or a pile of marks on one letter. Ferry says so when you write one, and takes them out of older comments when it shows them. Names that look the same because of one come out the same. Letters from two alphabets can still look alike, so compare the keys if it matters. The flags of England, Scotland and Wales are made of hidden characters, and those three are the only ones that go in.
 
 **What the host sees.** Everything. They see every comment, who wrote it, who voted, your address, and the series and chapter you named. It’s private from people outside, and it isn’t secret from the host. Other members’ Ferries get every comment too, including hidden ones and ones waiting for review. Ferry doesn’t show those, but somebody could open the files.
 
 **Somebody has to go.** `ferry community-remove "Night Garden" Ben Books` ends their link at once, even while they’re connected, and hides what they said. A new link doesn’t let the same writer back in. They could still ask for a new link as somebody else, so only send links to people you know. What they already fetched stays on their device.
 
+**Somebody else used the link.** The first person to use a link joins under the name you gave it, and Ferry can’t tell who that really was. So the person you meant hears that it’s used. Send them another link with the same name, and once they’ve joined, `community-members` shows two people with that name, each with an `id` and when they joined. The one you meant can tell you which they are, or look at who wrote what. Then `ferry community-remove "Night Garden" ID Books` removes only the other one and hides only what they said. While two people have a name, the name alone asks you which one. `ferry community-invite "Night Garden" ID Books` makes another link that only that member can use.
+
 **Leaving and ending.** `community-leave` takes a community off your list. What you sent stays there, and anything still waiting is only sent if you come back. The same link lets you back in until the host ends it. `community-end` ends every invitation and deletes nothing. If somebody stole your key and you restore it with `--stolen`, every community invitation ends along with the others.
 
-**Limits.** Each member can send 256 comments and votes in one chapter and 4,096 in all. A chapter takes 4,096 and a community holds 12,288. The host’s own only count towards those last two. You can vote for a comment once. What somebody said stops counting once they’re removed, so that makes room. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
+**Limits.** Each member can send 256 comments and votes in one chapter and 4,096 in all. A chapter takes 4,096 and a community holds 12,288. The host’s own only count towards those last two, and Ferry says so when there’s no room left. You can vote for a comment once. What somebody said stops counting once they’re removed or banned, and comes back if you `unban` them. It stays on your disk until then, and with those, one community never keeps more than 32,768 messages, or 16,384 in one chapter. The last 4,096 of those in a chapter are only for taking something back. Somebody you banned with `moderate` keeps their link. They only hear what you decide, so once you `unban` them everything goes on by itself. After `community-remove` they need a new link. You can invite 500 people, and another link for somebody who has joined doesn’t count. Members don’t use up your daily sharing limit or wait for a pause, because those are about copying comics. Only the host decides the rules for now. Somebody they made a moderator can’t moderate from their own Ferry yet. Comments aren’t shared between your paired devices.
 
 ## Try a discussion in a folder of your own
 

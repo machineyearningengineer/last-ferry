@@ -6,16 +6,18 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
     answers::{hex, many, now},
-    devices, disk, opds,
+    devices, disk, hear, komga, opds,
     share::Site,
     shelf::Shelf,
+    sync,
+    wire::Wire,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ferry_core::{Print, name};
-use ferry_integrations::apps;
+use ferry_integrations::{apps, komga as mihon, sync as place};
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{io, net::IpAddr, path::Path, time::Duration};
 
 /// Every password, for any shelf. What's kept can't be typed in, but it's as private as the rest.
 const FILE: &str = "apps.json";
@@ -30,6 +32,56 @@ const USER: &str = "ferry";
 pub(crate) struct App {
     /// It may see what you keep private.
     pub(crate) private: bool,
+    /// What's kept of its password.
+    key: String,
+}
+impl App {
+    /// The app with this password, if it still works.
+    fn with(site: &Site, key: String) -> Option<App> {
+        let all = site.with(|shelf| mine(shelf, &site.home)).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
+        let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
+        Some(App { private: row["private"] == true, key })
+    }
+    /// Fails if its password has ended. Ask inside a change, so nothing it says is kept after that.
+    pub(crate) fn still(&self, shelf: &Shelf, home: &Path) -> R<()> {
+        let works = mine(shelf, home)?.iter().any(|row| row["key"] == self.key.as_str());
+        if works { Ok(()) } else { Err("an app's password ended before its place was saved".into()) }
+    }
+    /// The rest of what it's sending. Nothing, if its password ended before all of that was here.
+    pub(crate) fn rest(&self, site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, size: u64) -> R<Option<Vec<u8>>> {
+        let raw = hear::short(s, kept, size, PATIENCE)?;
+        Ok(App::with(site, self.key.clone()).map(|_| raw))
+    }
+}
+/// An app waits 5 seconds for an answer, so there's no use in waiting longer for the question.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// What an app asked.
+enum Wants {
+    Catalogue(apps::Asked),
+    Place(place::Asked),
+    Mihon(mihon::Asked),
+}
+/// A question from an app that may ask it.
+pub(crate) struct Heard {
+    wants: Wants,
+    app: App,
+}
+impl Heard {
+    /// They may ask something else on this line.
+    pub(crate) fn stay(&self) -> bool {
+        match &self.wants {
+            Wants::Catalogue(asked) => asked.stay,
+            Wants::Place(asked) => asked.stay,
+            Wants::Mihon(asked) => asked.stay,
+        }
+    }
+    pub(crate) fn answer(&self, site: &Site, s: &mut impl Wire, who: IpAddr, kept: &mut Vec<u8>) -> io::Result<()> {
+        match &self.wants {
+            Wants::Catalogue(asked) => opds::serve(site, s, who, asked, &self.app),
+            Wants::Place(asked) => sync::serve(site, s, kept, asked, &self.app),
+            Wants::Mihon(asked) => komga::serve(site, s, who, kept, asked, &self.app),
+        }
+    }
 }
 
 fn rows(home: &Path) -> R<Vec<Value>> {
@@ -71,10 +123,17 @@ fn fresh() -> R<String> {
     }
     Ok(out)
 }
-/// What's kept of a password. KOReader only ever sends the MD5 of one when it syncs your place, so that comes first. MD5
-/// protects nothing here: the password is too long to guess, and only its SHA-256 is written down.
+/// What KOReader sends instead of the password when it syncs your place, and what Mihon's tracker gets as a cookie. MD5
+/// protects nothing here: the password is too long to guess.
+pub(crate) fn token(password: &str) -> String {
+    hex(&Md5::digest(password.as_bytes()))
+}
+/// What's kept of a password: only the SHA-256 of that is written down.
 fn kept(password: &str) -> Print {
-    Print::of(hex(&Md5::digest(password.as_bytes())).as_bytes())
+    synced(&token(password))
+}
+fn synced(md5: &str) -> Print {
+    Print::of(md5.as_bytes())
 }
 /// The password in what an app sent.
 fn typed(basic: &str) -> Option<String> {
@@ -83,23 +142,31 @@ fn typed(basic: &str) -> Option<String> {
 }
 /// What an app is asking for, if it has a password that still works. Nothing else is said about why not, and it's looked up
 /// for every question, so ending one works at once.
-pub(crate) fn asked(site: &Site, head: &[u8]) -> Option<(apps::Asked, App)> {
+pub(crate) fn asked(site: &Site, head: &[u8]) -> Option<Heard> {
     // An app's own page on this computer has nothing here for anybody else.
     if site.pass.app && site.pass.out.is_none() {
         return None;
     }
-    let asked = apps::asked(head)?;
-    let key = kept(&typed(&asked.basic)?).to_string();
-    let all = site.with(|shelf| mine(shelf, &site.home)).inspect_err(|e| eprintln!("ferry: {e}")).ok()?;
-    let row = all.into_iter().find(|row| row["key"] == key.as_str())?;
-    Some((asked, App { private: row["private"] == true }))
+    let (key, wants) = if let Some(asked) = apps::asked(head) {
+        (kept(&typed(&asked.basic)?), Wants::Catalogue(asked))
+    } else if let Some(asked) = place::asked(head) {
+        (synced(&asked.key), Wants::Place(asked))
+    } else {
+        let asked = mihon::asked(head)?;
+        let key = match &asked.key {
+            mihon::Key::Password(password) => kept(password),
+            mihon::Key::Token(token) => synced(token),
+        };
+        (key, Wants::Mihon(asked))
+    };
+    Some(Heard { wants, app: App::with(site, key.to_string())? })
 }
 
 const NAME: Need =
     Need { name: "name", kind: Kind::Text, must: true, says: "Which app or device it's for. Only you see this" };
 pub(crate) const PASSWORD: Action = Action {
     name: "password",
-    says: "Make a password for reading this shelf in another app, such as KOReader, until you end it",
+    says: "Make a password for reading this shelf in another app, such as KOReader or Mihon, until you end it",
     needs: &[NAME, may("private", Kind::Yes, "Show it what you keep private too")],
     does: Does::Keys,
     run: password,

@@ -9,10 +9,13 @@ use rusqlite::params;
 use std::path::PathBuf;
 
 /// Who's asking. What they may not see is left out before anything is counted, so it never takes the place of what they may.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Sees {
+    #[default]
     You,
-    App { private: bool },
+    App {
+        private: bool,
+    },
 }
 impl Sees {
     /// Which series, in the words of the index.
@@ -49,6 +52,12 @@ impl Shelf {
         );
         self.db.one(&sql, params![same.as_bytes(), private], Work::read)
     }
+    /// Whether this chapter is only out of an app's sight until it's worked out if its series is private.
+    pub(crate) fn app_waits(&self, same: &Print) -> R<bool> {
+        let sql = "select 1 from work where same = ? and away = 0
+            and exists(select 1 from series where series.id = part and private = 0 and checked = 0) limit 1";
+        Ok(self.db.one(sql, [same.as_bytes()], |_| Ok(()))?.is_some())
+    }
     /// Whether there's a page of it that an app can show.
     pub(super) fn app_opens(&self, work: &Work) -> R<bool> {
         Ok(work.here() && work.same().is_some() && !self.pictures(work)?.is_empty())
@@ -57,6 +66,10 @@ impl Shelf {
     pub(crate) fn pictures(&self, work: &Work) -> R<Vec<(u32, Found)>> {
         let all = (1..).zip(self.pages_of(work.id)?);
         Ok(all.filter(|(_, page)| page.opens()).collect())
+    }
+    /// When you were last in a chapter, in seconds since 1970.
+    pub(crate) fn read_at(&self, work: &Work) -> Option<i64> {
+        work.seen.map(|at| at / 1000)
     }
     /// The one file a chapter is, if it's a CBZ that isn't known to be damaged.
     pub(crate) fn whole(&self, work: &Work) -> R<Option<(PathBuf, Stamp)>> {
@@ -71,7 +84,11 @@ impl Shelf {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{Temp, holds, stamp};
+    use super::super::{
+        Sift,
+        filter::Asks,
+        tests::{Temp, holds, stamp},
+    };
     use super::*;
     use std::path::Path;
 
@@ -109,6 +126,22 @@ mod tests {
         assert_eq!(found("harbour", Sees::You)?, 50);
         assert_eq!(shelf.reading_for(50, APP)?.len(), 12);
         assert_eq!(shelf.reading_for(50, Sees::App { private: true })?.len(), 50);
+        Ok(())
+    }
+    #[test]
+    fn nor_does_it_when_mihon_searches() -> R<()> {
+        let t = Temp::new();
+        let private = (0..1050).map(|n| (format!("Harbour {n:04}"), true));
+        let public = (0..12).map(|n| (format!("Harbour lights {n:02}"), false));
+        let shelf = shelf(&t, &private.chain(public).collect::<Vec<_>>())?;
+        let found = |words: &str, private| -> R<usize> {
+            let asks = Asks { words: words.into(), ..Asks::default() };
+            let said = crate::komga::list(&shelf, Sift { asks, ..Sift::default() }, 0, private)?;
+            Ok(said["content"].as_array().map_or(0, Vec::len))
+        };
+        assert_eq!(found("harbour", false)?, 12);
+        assert_eq!(found("arbour", false)?, 12, "from the middle of a name");
+        assert_eq!(found("harbour", true)?, 50);
         Ok(())
     }
     #[test]

@@ -10,6 +10,10 @@ use ferry_core::{SecretKey, http::Caller, list};
 use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
+mod fair;
+mod many;
+mod said;
+
 struct Home(PathBuf);
 impl Home {
     fn new(name: &str) -> R<Home> {
@@ -55,17 +59,17 @@ fn ending_an_invitation_ends_every_one_that_writer_uses() -> R<()> {
     let (one, two) = (home.community("One")?, home.community("Two")?);
     let writer = SecretKey::from_bytes([[7; 32]; 2]).public();
     for (community, name, n) in [(one, "Ben", 1), (one, "Ben's phone", 2), (one, "Cat", 3), (two, "Ben", 4)] {
-        members::add(&home.0, community, name, way(n).key())?;
+        members::add(&home.0, community, name, way(n).key(), false)?;
     }
-    assert!(members::add(&home.0, one, "Ben", way(5).key()).is_err(), "one link for each name");
+    assert!(members::add(&home.0, one, "Ben", way(5).key(), false).is_err(), "one link for each name");
     for n in [1, 2, 4] {
         members::with(&home.0, way(n).key(), |row| {
             row["by"] = json!(writer.to_string());
             Ok(())
         })?;
     }
-    assert_eq!(members::end(&home.0, one, "Ben")?, [writer]);
-    assert_eq!(members::end(&home.0, one, "Ben")?, [writer], "doing it again finds the same writer");
+    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer));
+    assert_eq!(members::end(&home.0, one, "Ben")?.by, Some(writer), "doing it again finds the same writer");
     let left: Vec<_> = members::of(&home.0, one)?.iter().map(|row| word(row, "name").to_string()).collect();
     assert_eq!(left, ["Cat"]);
     assert_eq!(live(&home.0)?, 2, "the other community isn't touched");
@@ -78,7 +82,7 @@ fn a_theft_ends_every_invitation_even_with_a_damaged_list() -> R<()> {
     let home = Home::new("theft")?;
     assert!(!end_all(&home.0)?, "there's nothing to end");
     let community = home.community("One")?;
-    members::add(&home.0, community, "Ben", way(1).key())?;
+    members::add(&home.0, community, "Ben", way(1).key(), false)?;
     assert!(hosting(&home.0)?);
     assert!(crate::invite::end_all(&home.0)?);
     assert!(ways(&home.0)?.is_empty() && !hosting(&home.0)?);
@@ -104,7 +108,7 @@ fn what_arrives_is_checked_and_its_words_are_cleaned() -> R<()> {
     let talk = Folder::managed(&home.0, here)?;
     talk.store(&message, &raw)?;
     assert_eq!(talk.messages()?.len(), 1);
-    assert!(talk.follow(&[raw]).is_err(), "a comment is never a decision");
+    assert!(talk.follow(&[raw], std::time::Instant::now()).is_err(), "a comment is never a decision");
     assert!(talk.kept()?.hears(writer.public()).is_ok() && !talk.banned(writer.public())?);
     talk.ban(writer.public())?;
     talk.ban(writer.public())?;
@@ -122,20 +126,20 @@ fn somebody_who_was_removed_cannot_stay_through_another_link() -> R<()> {
             Ok(())
         })
     };
-    members::add(&home.0, community, "Ben", way(1).key())?;
-    members::add(&home.0, community, "Ben's phone", way(2).key())?;
+    members::add(&home.0, community, "Ben", way(1).key(), false)?;
+    members::add(&home.0, community, "Ben's phone", way(2).key(), false)?;
     sits(1, ben)?;
     // They sit down with the other link after the first one ended, and before they're banned.
-    let who = members::remove(&home.0, community, "Ben", |by| {
+    let who = members::remove(&home.0, community, "Ben", |_, by| {
         assert!(by == ben);
         sits(2, ben).map(|_| ())
     })?;
-    assert!(who == [ben] && live(&home.0)? == 0, "every link they hold has ended");
+    assert!(who.by == Some(ben) && live(&home.0)? == 0, "every link they hold has ended");
     // A member can have another link, and it replaces one they never used.
-    members::add(&home.0, community, "Eve", way(3).key())?;
+    members::add(&home.0, community, "Eve", way(3).key(), false)?;
     sits(3, eve)?;
-    members::add(&home.0, community, "Eve", way(4).key())?;
-    members::add(&home.0, community, "Eve", way(5).key())?;
+    members::add(&home.0, community, "Eve", way(4).key(), false)?;
+    members::add(&home.0, community, "Eve", way(5).key(), false)?;
     assert!(live(&home.0)? == 2 && sits(4, eve)?.is_none() && sits(5, eve)?.is_some());
     assert_eq!(host::joined(&home.0, community)?, 1, "two links are still one member");
     Ok(())

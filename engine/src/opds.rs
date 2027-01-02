@@ -6,10 +6,11 @@ use crate::{
     answers::{hex, now, unhex},
     apps::App,
     chapter::shown,
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     history::day,
     share::Site,
     shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
+    sync,
     wire::Wire,
 };
 use ferry_core::{
@@ -17,7 +18,7 @@ use ferry_core::{
     http::{Refusal, Thing},
 };
 use ferry_integrations::apps::{Ask, Asked};
-use std::{fmt::Write, fs::File, io};
+use std::{fmt::Write, fs::File, io, net::IpAddr};
 
 /// Where the catalogue starts.
 pub(crate) const PATH: &str = "/opds";
@@ -28,21 +29,28 @@ const ATOM: &str = "application/atom+xml;profile=opds-catalog;kind=";
 const CBZ: &str = "application/vnd.comicbook+zip";
 
 /// Something to send back, what it is, and the file name to give it.
-type Said = (Body, String, Option<String>);
+pub(crate) type Said = (Body, String, Option<String>);
 
 /// Answers an app that showed its password.
-pub(crate) fn serve(site: &Site, s: &mut impl Wire, asked: &Asked, app: &App) -> io::Result<()> {
-    let said = said(site, asked, app).inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten();
+pub(crate) fn serve(site: &Site, s: &mut impl Wire, who: IpAddr, asked: &Asked, app: &App) -> io::Result<()> {
+    reply(s, said(site, who, asked, app), asked.only_head, "")
+}
+/// Sends it, with these lines on top. Whatever went wrong, an app hears what a stranger does.
+pub(crate) fn reply(s: &mut impl Wire, said: R<Option<Said>>, only_head: bool, more: &str) -> io::Result<()> {
+    let said = said.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten();
     let Some((body, kind, name)) = said else { return s.write_all(Refusal::NotHere.reply().as_bytes()) };
+    if matches!(body, Body::Busy) {
+        return s.write_all(Refusal::Busy.reply().as_bytes());
+    }
     let name = name.map(|name| format!("content-disposition: attachment; {}\r\n", named(&name))).unwrap_or_default();
     let head = format!(
-        "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n{name}cache-control: no-store\r\n\
+        "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n{name}{more}cache-control: no-store\r\n\
          x-content-type-options: nosniff\r\nreferrer-policy: no-referrer\r\ncross-origin-resource-policy: same-origin\r\n\
          content-security-policy: default-src 'none'; sandbox\r\n\r\n",
         body.size()
     );
     s.write_all(head.as_bytes())?;
-    if asked.only_head { Ok(()) } else { body.send(0, s, &mut |_| ()) }
+    if only_head { Ok(()) } else { body.send(0, s, &mut |_| ()) }
 }
 /// A file name for any app: plain letters first, then all of it.
 fn named(name: &str) -> String {
@@ -59,13 +67,8 @@ fn named(name: &str) -> String {
     format!("filename=\"{plain}\"; filename*=UTF-8''{all}")
 }
 
-fn said(site: &Site, asked: &Asked, app: &App) -> R<Option<Said>> {
+fn said(site: &Site, who: IpAddr, asked: &Asked, app: &App) -> R<Option<Said>> {
     let all = app.private;
-    let picture = |print: Option<Print>| {
-        let Some(print) = print else { return Ok(None) };
-        let found = answer(site, Thing::File(print), "", true, asked.only_head)?;
-        Ok(found.map(|(body, kind)| (body, kind.to_string(), None)))
-    };
     let feed = |feed: Option<Feed>| Ok(feed.map(|feed| (Body::Bytes(feed.out.into_bytes()), feed.kind, None)));
     match &asked.ask {
         Ask::Home => feed(Some(home())),
@@ -74,33 +77,49 @@ fn said(site: &Site, asked: &Asked, app: &App) -> R<Option<Said>> {
         Ask::Reading => feed(Some(site.with(|shelf| carry_on(shelf, all))?)),
         Ask::Find { words } => feed(Some(site.with(|shelf| found(shelf, words, all))?)),
         Ask::Series { place, after } => feed(site.with(|shelf| chapters(shelf, place, after, all))?),
-        Ask::Cover { place } => {
-            picture(site.with(|shelf| Ok(one(shelf, place, all)?.and_then(|series| series.cover)))?)
-        }
-        Ask::Page { book, page } => picture(site.with(|shelf| {
-            let Some(work) = book_of(shelf, book, all)? else { return Ok(None) };
-            Ok(shelf.pictures(&work)?.get(*page as usize).map(|(_, page)| page.print))
-        })?),
-        Ask::Book { book } => site.with(|shelf| whole(shelf, book, all)),
+        Ask::Cover { place } => cover(site, who, place, app, asked.only_head),
+        Ask::Page { book, page: n } => page(site, who, book, *n as usize, app, asked.only_head),
+        Ask::Book { book } => site.with(|shelf| whole(shelf, book, all, asked.only_head)),
     }
 }
-fn one(shelf: &Shelf, place: &str, all: bool) -> R<Option<Series>> {
+fn picture(site: &Site, who: IpAddr, print: Option<Print>, only_head: bool) -> R<Option<Said>> {
+    let Some(print) = print else { return Ok(None) };
+    let found = answer(site, Reader::App(who), Thing::File(print), "", only_head)?;
+    Ok(found.map(|(body, kind)| (body, kind.to_string(), None)))
+}
+pub(crate) fn cover(site: &Site, who: IpAddr, place: &str, app: &App, only_head: bool) -> R<Option<Said>> {
+    let print = site.with(|shelf| Ok(one(shelf, place, app.private)?.and_then(|series| series.cover)))?;
+    picture(site, who, print, only_head)
+}
+/// One page that an app can show. The first is 0.
+pub(crate) fn page(site: &Site, who: IpAddr, book: &str, n: usize, app: &App, only_head: bool) -> R<Option<Said>> {
+    let print = site.with(|shelf| {
+        let Some(work) = book_of(shelf, book, app.private)? else { return Ok(None) };
+        Ok(shelf.pictures(&work)?.get(n).map(|(_, page)| page.print))
+    })?;
+    picture(site, who, print, only_head)
+}
+pub(crate) fn one(shelf: &Shelf, place: &str, all: bool) -> R<Option<Series>> {
     let Some(series) = unhex(place).map(|place| shelf.series_at(&place)).transpose()?.flatten() else {
         return Ok(None);
     };
     Ok(shelf.app_sees(&series, all)?.then_some(series))
 }
-fn book_of(shelf: &Shelf, book: &str, all: bool) -> R<Option<Work>> {
+pub(crate) fn book_of(shelf: &Shelf, book: &str, all: bool) -> R<Option<Work>> {
     Ok(Print::read(book).map(|same| shelf.book(&same, all)).transpose()?.flatten())
 }
 /// The file itself, if it's still the one that was looked at.
-fn whole(shelf: &Shelf, book: &str, all: bool) -> R<Option<Said>> {
+fn whole(shelf: &Shelf, book: &str, all: bool, only_head: bool) -> R<Option<Said>> {
     let Some(work) = book_of(shelf, book, all)? else { return Ok(None) };
     let (Some(series), Some((at, was))) = (shelf.series_of(work.id)?, shelf.whole(&work)?) else { return Ok(None) };
-    let file = File::open(at)?;
+    let mut file = File::open(at)?;
     let now = Stamp::of(&file.metadata()?);
     if now.size != was.size || (was.changed != -1 && now != was) {
         return Ok(None);
+    }
+    if let Some(same) = work.same().filter(|_| !only_head) {
+        // Without this note KOReader can't sync its place in the chapter, but it can still be read.
+        let _ = sync::handed(shelf, &mut file, &same).inspect_err(|e| eprintln!("ferry: {e}"));
     }
     let name = format!("{}.cbz", ferry_core::name::clean(&title(&series, &work)));
     Ok(Some((Body::Part(file, 0, now.size as u64), CBZ.into(), Some(name))))
@@ -110,7 +129,7 @@ fn title(series: &Series, work: &Work) -> String {
     if out.starts_with(series) { out } else { format!("{series}, {out}") }
 }
 /// A chapter's own name. It says the volume too, because some series start again at 1 in each.
-fn called(work: &Work) -> String {
+pub(crate) fn called(work: &Work) -> String {
     let mut out = if work.label.is_empty() { work.title.clone() } else { work.label.clone() };
     if !work.name.is_empty() && work.name != out {
         let _ = write!(out, ": {}", work.name);
@@ -232,7 +251,8 @@ fn home() -> Feed {
 fn several(shelf: &Shelf, sort: Sort, after: &str, all: bool) -> R<Option<Feed>> {
     let Some(from) = unhex(after) else { return Ok(None) };
     let asks = if all { Asks::default() } else { Asks::read("-is:private") };
-    let (rows, next) = shelf.sifted(&Sift { sort, asks, ..Sift::default() }, &from, MOST)?;
+    let (rows, next) =
+        shelf.sifted(&Sift { sort, asks, sees: Sees::App { private: all }, ..Sift::default() }, &from, MOST)?;
     let (title, to) = if sort == Sort::Name { ("All series", "all") } else { ("Newest first", "added") };
     let mut feed = Feed::new(title, to, "navigation");
     for series in &rows {

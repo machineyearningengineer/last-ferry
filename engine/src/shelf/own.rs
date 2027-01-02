@@ -28,10 +28,13 @@ const CHOICES: [&str; 13] = [
 ];
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
-/// comics on a server you kept, or what you remember one there as.
+/// comics on a server you kept, or what you remember one there as. So does which chapter KOReader has, and where it was,
+/// and which number a chapter has in Mihon.
 fn chosen(name: &str) -> bool {
     CHOICES.contains(&name)
-        || ["fix ", "heard ", "kept ", "seal ", "details ", "story "].iter().any(|kind| name.starts_with(kind))
+        || ["fix ", "heard ", "kept ", "kosync ", "mihon ", "seal ", "details ", "story "]
+            .iter()
+            .any(|kind| name.starts_with(kind))
 }
 /// Long enough that nobody is still going back and forth between two versions.
 const OLD: Duration = Duration::from_secs(30 * 86_400);
@@ -50,17 +53,22 @@ impl Shelf {
     pub(crate) fn guest_pause(&self) -> R<bool> {
         Ok(!matches!(self.own("paused")?.as_deref(), None | Some("0")))
     }
+    /// Which folder something is remembered for. Mihon doesn't notice when a folder moves and still says the old numbers, so
+    /// those belong to them all. Two folders with a series in the same place can share them, because no number is used twice.
+    fn whose(&self, name: &str) -> &str {
+        if name.starts_with("mihon ") { "" } else { &self.called }
+    }
     pub(crate) fn own(&self, name: &str) -> R<Option<String>> {
         if chosen(name) {
             let sql = "select value from yours.choice where shelf = ? and name = ?";
-            return self.db.one(sql, [self.called.as_str(), name], |r| r.get(0));
+            return self.db.one(sql, [self.whose(name), name], |r| r.get(0));
         }
         self.db.one("select value from own where name = ?", [name], |r| r.get(0))
     }
     pub(crate) fn set(&self, name: &str, value: &str) -> R<()> {
         if chosen(name) {
             let sql = "insert or replace into yours.choice values(?, ?, ?)";
-            return self.db.run(sql, params![self.called, name, value]).map(drop);
+            return self.db.run(sql, params![self.whose(name), name, value]).map(drop);
         }
         self.db.run("insert or replace into own values(?, ?)", [name, value]).map(drop)
     }
@@ -126,9 +134,19 @@ pub(crate) fn clear_old(home: &Path) -> R<()> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
-    use super::*;
+    use super::{super::tests::Temp, *};
     use std::{collections::BTreeSet, fs::File};
 
+    #[test]
+    fn a_folder_that_moved_keeps_the_numbers_mihon_has_and_nothing_else() -> R<()> {
+        let t = Temp::new();
+        let (old, new) = (Shelf::open(&t.0, Path::new("/one"))?, Shelf::open(&t.0, Path::new("/two"))?);
+        for name in ["mihon 01", "paused"] {
+            old.set(name, "1")?;
+        }
+        assert_eq!((new.own("mihon 01")?.as_deref(), new.own("paused")?), (Some("1"), None));
+        Ok(())
+    }
     #[test]
     fn clearing_a_group_leaves_neighbouring_settings_alone() -> R<()> {
         let home = std::env::temp_dir().join(format!("ferry-settings-{}", getrandom::u64()?));

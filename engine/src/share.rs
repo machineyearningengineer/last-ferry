@@ -2,13 +2,12 @@
 use crate::{
     R, apps, community, devices,
     door::{Door, Seat},
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
     hear::{given, listen},
     invite,
     limit::Day,
-    opds,
     owner::{self, Pass},
     reading, rounds,
     shelf::Shelf,
@@ -126,9 +125,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         }
         let (heard, caller) = match listen(s, &mut kept) {
             Ok(Some(head)) => {
-                // Another reading app has a password of its own, and only ever gets the catalogue.
+                // Another reading app has a password of its own, and only ever gets the catalogue and your place.
                 if line.is_none()
-                    && let Some((asked, app)) = apps::asked(site, &head)
+                    && let Some(asked) = apps::asked(site, &head)
                 {
                     s.give(PATIENCE);
                     if crate::disk::sharing(&site.home).is_err() {
@@ -136,8 +135,8 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                     }
                     at.known();
                     let _busy = guest.take().unwrap_or_else(|| site.desk.start());
-                    opds::serve(site, s, &asked, &app)?;
-                    if !asked.stay || site.desk.leaving() {
+                    asked.answer(site, s, who, &mut kept)?;
+                    if !asked.stay() || site.desk.leaving() {
                         return Ok(());
                     }
                     continue;
@@ -223,12 +222,18 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             let found = match (thing, line) {
                 (Thing::Line(_), Some(line)) => tls::prove(line, &site.key).map(|raw| Some((Body::Bytes(raw), JSON))),
                 _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => {
-                    crate::given::limited(site, thing, scope, asked.only_head)
+                    crate::given::limited(site, who, thing, scope, asked.only_head)
                 }
-                _ => answer(site, thing, &asked.after, asked.sees_all(caller), asked.only_head),
+                _ => {
+                    let reader = if asked.sees_all(caller) { Reader::You } else { Reader::Guest(who) };
+                    answer(site, reader, thing, &asked.after, asked.only_head)
+                }
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });
+        if matches!(found, Some((_, (Body::Busy, _)))) {
+            return s.write_all(Refusal::Busy.reply().as_bytes());
+        }
         if let Some((thing, (body, kind))) = found {
             // Only looked up when a website is asking, and every time, so changing your mind works at once.
             let sites = asked.site.as_ref().and_then(|_| site.with(sites::all).ok()).unwrap_or_default();
