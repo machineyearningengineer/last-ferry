@@ -26,3 +26,7 @@ path = "../laws/apps.rs"
 [[test]]
 name = "sync"
 path = "../laws/sync.rs"
+
+[[test]]
+name = "komga"
+path = "../laws/komga.rs"

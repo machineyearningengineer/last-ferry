@@ -85,6 +85,8 @@ We haven’t tried one of these devices. [KOReader itself](other-apps.md) is tes
 
 **With KOReader, your shelf comes over Wi-Fi.** You give it a password of its own, and it can browse, show a page at a time, or download a chapter. Your place follows you in the ones you download. [How to set it up](other-apps.md).
 
+**On Android, Mihon can read your shelf too,** through its Komga extension. [How to set it up](other-apps.md#mihon).
+
 ## Seeing it on your shelf
 
 Open the lamp in the app. **Pages sent moments ago** can include your paired devices. **Sent to guests today** counts only guests. When the same shelf is shared from the command line, the app can pause guest sharing separately from downloads.

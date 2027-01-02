@@ -26,10 +26,11 @@ const share = (name, data = name) => new Promise(ok => {
   invited(FERRY, p, folder, `${tmp}/${data}-data`).then(link => ok({ link, port: +new URL(link).port, key: keyOf(link) }))
 })
 let homes = 0
+let saying = () => {}
 const copy = (link, knows = [], to = `${tmp}/copy${homes++}`, ...options) => new Promise(ok => {
   if (knows.length) { mkdirSync(to + "-data"); writeFileSync(to + "-data/sources.json", JSON.stringify(knows.map(link => ({ link })))) }
   const p = spawn(FERRY, ["copy", link, to, "--keep-free", "0", "--data", to + "-data", ...options]); let said = ""
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => said += d); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
+  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; saying(said) }); p.on("close", code => ok({ code, said, here: existsSync(to) ? readdirSync(to).filter(f => f.endsWith(".cbz")).length : 0 }))
 })
 const ann = await share("ann"), at = (port, key = ann.key, plain = "") => plain ? `http://127.0.0.1:${port}/${plain}#${key}` : ann.link.replace(/:\d+/, `:${port}`)
 
@@ -118,7 +119,13 @@ const ask = (s, path) => new Promise(ok => { let b = ""; s.on("data", d => b += 
 { let asked = 0; const port = await listen(web((q, a) => { asked++; a.writeHead(404, { "content-length": 0 }).end() })), known = at(port, ann.key.replace(/^./, c => c === "A" ? "B" : "A"), "?plain")
   const r = await copy(ann.link, [known]); T("something copied in private is never asked for in the open", r.code === 0 && r.here === 1 && asked === 0); await copy(at(port, ann.key, "?plain"), [known]); T("and a plain copy may ask plain servers", asked > 0) }
 
-{ const held = Array.from({ length: 40 }, () => { const s = connect(ann.port, "127.0.0.1"); s.on("error", () => {}); s.write("GET /"); return s }); await new Promise(ok => setTimeout(ok, 300)); setTimeout(() => { for (const s of held) s.destroy() }, 3000); const r = await copy(ann.link)
+// Every place stays taken until the copy has been told to wait, however long a slow computer takes to get there.
+{ const held = new Set(); let full, holding = true
+  const hold = () => { if (!holding) return; const s = connect(ann.port, "127.0.0.1"); held.add(s); s.on("error", () => {}); s.on("close", () => { held.delete(s); full(); if (holding) setTimeout(hold, 100) }); s.write("GET /"); s.resume() }
+  const taken = new Promise(ok => { full = ok }); for (let n = 0; n < 40; n++) hold()
+  await taken; const release = () => { holding = false; for (const s of held) s.destroy() }, late = setTimeout(release, 60_000)
+  saying = said => { if (said.includes("Waiting for a place")) release() }
+  const r = await copy(ann.link); release(); clearTimeout(late); saying = () => {}
   T("a ferry that's full is waited for, and nobody asks in the open", r.code === 0 && r.said.includes("Waiting for a place") && !r.said.includes("?plain"), r.said.trim().split("\n").at(-1)) }
 // Somebody who means to keep a place for ever: one byte now and then, inside a message that never ends.
 const drip = async () => { const drip = await new Promise(ok => { const port = listen(createServer(a => { const b = connect(ann.port, "127.0.0.1"); for (const x of [a, b]) x.on("error", () => {}); a.pipe(b, { end: false }); b.pipe(a); ok.up = b }))

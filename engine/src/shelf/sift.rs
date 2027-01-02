@@ -4,6 +4,7 @@ use super::{
     Shelf,
     filter::{Asks, Seen},
     rows::{SERIES, Series},
+    shown_to::Sees,
 };
 use crate::R;
 use rusqlite::{Row, params_from_iter, types::Value};
@@ -58,6 +59,7 @@ pub(crate) struct Sift {
     pub(crate) saved: bool,
     pub(crate) sort: Sort,
     pub(crate) asks: Asks,
+    pub(crate) sees: Sees,
 }
 
 /// Where a screen ends: how far down the order, and which series that was.
@@ -113,7 +115,7 @@ impl Shelf {
     /// The ones that fit what was asked. If a filter names the series it could be, only those are looked at. Otherwise it goes
     /// down the shelf until there are enough.
     fn picked(&self, sift: &Sift, after: &[u8], most: usize) -> R<Vec<Line>> {
-        let (tests, mut out) = (self.tests(&sift.asks)?, vec![]);
+        let (tests, mut out) = (self.tests(&sift.asks, sift.sees)?, vec![]);
         if let Some(only) = tests.only().filter(|only| only.len() <= STEP) {
             let sql = format!("select id, {}, {} from series where id = ?", sift.sort.sql().0, Seen::COLUMNS);
             let past = |mark: &Vec<u8>| {
