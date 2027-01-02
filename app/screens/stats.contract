@@ -1,0 +1,168 @@
+// How long you read for. Nothing is counted until you ask, and it never leaves this device.
+use meter from "local/ferry"
+use Names, Pick from "../look/choice.contract"
+use Go, Plain, Problem, Quiet from "../look/parts.contract"
+use Look, Small, Strong, Title from "../look/style.contract"
+use said from "./shapes.contract"
+
+type Hour = { at: number, part: number }
+type Spent = { id: string, title: string, time: string, also: string }
+type Timed = { on: bool, begun: bool, left: string, since: string, missed: string, total: string, also: string, most: string, spoken: string, more: string, hours: Hour[24], series: Spent[200] }
+
+members App:
+  // The chapter in front of you, or nothing. A sheet hides the page, but the reading settings let you see it change.
+  derive timing = sheeted && !tuning ? "" : side_by && (two_on || release == "") ? (two_ready ? two : "") : (top(nav).name == "read" || tuning) && ready ? release : ""
+  mutation metered as shape bool queue
+  task time_it when opened key=timing:
+    after(1, timeIt)
+  action timeIt:
+    send metered = meter(what="at", release=timing)
+  // Turning a page says you're still there. So does moving along a strip, which can be one very tall page.
+  action turnedTo(which: string, done: bool):
+    send metered = meter(what=(done ? "done" : "turn"), release=which)
+  task strip_moved when strip && sliding key=`${top_page} ${round(gone / max(1, window.height))}`:
+    after(1, movedStrip)
+  task two_strip_moved when two_strip && two_moving key=`${two_top} ${round(two_gone / max(1, window.height))}`:
+    after(1, movedTwo)
+  action movedStrip:
+    turnedTo(release, false)
+  action movedTwo:
+    turnedTo(two, false)
+
+  state stats_over = "month"
+  state stats_visit = 0
+  // What you're asked about before it goes: a series, or "all".
+  state stats_asking = ""
+  state stats_wrong = ""
+  resource stats_now = timeSpent(stats_over, stats_visit) as shape Timed else empty() when showing == "stats"
+  mutation stats_changed as shape bool refreshes stats_now then statsDone
+    on failed(e):
+      stats_wrong = said(e.message)
+  mutation stats_saved as shape bool
+    on failed(e):
+      stats_wrong = said(e.message)
+  action toStats:
+    stats_visit = stats_visit + 1
+    stats_asking = ""
+    stats_wrong = ""
+    openSheet("stats", path("stats"), "")
+  action statsDone:
+    stats_asking = ""
+  action statsOver(id: string):
+    stats_over = id
+    stats_asking = ""
+  action statsAsk(what: string):
+    stats_asking = what
+    stats_wrong = ""
+  action statsCount(on: bool):
+    if !pending(stats_changed):
+      stats_wrong = ""
+      send stats_changed = countTime(on)
+  action statsForget:
+    if !pending(stats_changed) && stats_asking != "":
+      stats_wrong = ""
+      send stats_changed = forgetTime(stats_asking == "all" ? "" : stats_asking)
+  action statsSave:
+    if !pending(stats_saved):
+      stats_wrong = ""
+      send stats_saved = saveTime()
+  action statsAgain:
+    refresh stats_now
+
+// It asks where you pressed, because what goes here can't be brought back.
+component Sure:
+  props:
+    says: string
+    yes: string
+    go: action
+    no: action
+  inject:
+    look: Look
+  view:
+    column(width="100%", gap=8, role="group", aria-label=says, testId="stats-sure"):
+      text(says, class=Small, color=look.ink)
+      row(gap=20, flex-wrap="wrap"):
+        Quiet(says=yes, press=go, id="stats-yes")
+        Quiet(says="Keep", press=no, id="stats-no")
+
+component Stats:
+  props:
+    tall: number
+    edge: number
+    it: Timed
+    // It hasn't answered yet.
+    waiting: bool
+    // It couldn't, and why.
+    lost: bool
+    why: string
+    wrong: string
+    over: string
+    asking: string
+    again: action
+    pick: action
+    count: action
+    ask: action
+    forget: action
+    save: action
+  inject:
+    look: Look
+  view:
+    scroll(id="stats-body", width="100%", max-height=tall, testId="stats"):
+      column(width="100%", gap=24, box-sizing="border-box", padding=`4px ${edge}px 32px 20px`):
+        if wrong != "":
+          text(wrong, class=Small, color=look.alarm, role="alert", testId="stats-wrong")
+        // Forgetting everything can leave nothing below but the offer to start.
+        if it.left != "":
+          text(it.left, class=Small, color=look.sub, role="status", testId="stats-left")
+        if lost:
+          Problem(message="Ferry couldn’t load your reading stats.", code=why, retry=true, press=again)
+        elif !waiting && !it.begun:
+          text("Ferry can count the time you have a page in front of you. It stays on this device.", color=look.sub, testId="stats-off")
+          Go(says="Start counting", press=count(true), off=false, id="stats-on")
+        elif !waiting:
+          Names(says="Show", all=[Pick(id="month", says="This month", icon=""), Pick(id="year", says="This year", icon=""), Pick(id="all", says="All time", icon="")], is=over, pick=pick, id="stats-over")
+          if it.total == "":
+            text("Nothing counted yet.", color=look.sub, testId="stats-none")
+          else:
+            column(gap=4):
+              text(it.total, class=Title, color=look.ink, font-variant-numeric="tabular-nums", testId="stats-total")
+              text(it.also, class=Small, color=look.sub, testId="stats-also")
+            if it.most != "":
+              column(gap=8, width="100%"):
+                text("Time of day", class=Strong, color=look.ink)
+                // The words say the same as the picture.
+                column(gap=4, width="100%", role="img", aria-label=`Time of day. ${it.spoken}`, testId="stats-hours"):
+                  row(gap=2, height=72, width="100%", align-items="flex-end", border-bottom-width=2, border-bottom-style="solid", border-bottom-color=look.rule):
+                    for h in it.hours key=`${h.at}`:
+                      column(flex=1, min-width=0, height=(h.part > 0 ? max(3, round(70 * h.part)) : 0), background-color=look.ink, border-top-left-radius=2, border-top-right-radius=2)
+                  row(width="100%"):
+                    for h in ["00", "06", "12", "18"] key=h:
+                      text(h, class=Small, color=look.sub, flex=1, min-width=0, font-variant-numeric="tabular-nums")
+                text(it.most, class=Small, color=look.sub, testId="stats-most")
+            column(gap=4, width="100%"):
+              text("Series", class=Strong, color=look.ink)
+              for s in it.series key=s.id:
+                column(width="100%", testId=`stats-series-${s.id}`):
+                  row(width="100%", gap=12, min-height=56, align-items="center"):
+                    column(flex=1, min-width=0):
+                      text(s.title, color=look.ink, line-clamp=1)
+                      text([s.time, s.also].filter(w => w != "").join(", "), class=Small, color=look.sub, line-clamp=1, font-variant-numeric="tabular-nums")
+                    button(press=ask(s.id), appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, display="flex", align-items="center", aria-label=`Forget the time for ${s.title}`, testId=`stats-drop-${s.id}`):
+                      text("Forget", class=Small, font-weight=600, color=look.sub, text-decoration="underline")
+                  if asking == s.id:
+                    Sure(says="All its time goes for good, not only what’s shown here.", yes="Forget it", go=forget, no=ask(""))
+              if it.more != "":
+                text(it.more, class=Small, color=look.sub, testId="stats-more")
+          column(gap=4):
+            text(it.on ? `Counting since ${it.since}` : `Paused. Counted from ${it.since}`, class=Small, color=look.sub, testId="stats-since")
+            if it.missed != "":
+              text(it.missed, class=Small, color=look.sub, testId="stats-missed")
+          if it.on:
+            Plain(says="Pause counting", press=count(false), id="stats-pause")
+          else:
+            Go(says="Count again", press=count(true), off=false, id="stats-on")
+          Plain(says="Save as text", press=save, id="stats-save")
+          if asking == "all":
+            Sure(says="All of it goes for good, from every shelf on this device.", yes="Forget all of it", go=forget, no=ask(""))
+          else:
+            Quiet(says="Forget all reading stats", press=ask("all"), id="stats-forget")

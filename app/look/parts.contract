@@ -132,9 +132,13 @@ component Picture:
   state came_on = 0
   state here = false
   state lost = false
+  // An ordinary picture can't come from a file over 16 MB, and it doesn't say that's why. So Ferry looks at each one that's
+  // lost itself, and draws it if that's the reason. This is the one it drew.
+  state drawn = ""
+  derive ours = src.startsWith("http") && !src.includes("/f/online/") && (drawn == src || (lost && !pictures_held))
   // A new address each time, because a phone won't ask for one that failed until it has waited. One that's here keeps its own.
   derive turn = here ? came_on : lost ? picture_turn : picture_since
-  derive empty_here = src == "" || (!here && (lost || pictures_held))
+  derive empty_here = src == "" || (drawn != src && !here && (lost || pictures_held))
   action came:
     came_on = turn
     here = true
@@ -143,12 +147,16 @@ component Picture:
     here = false
     lost = true
     pictureLost()
+  action drew(cover: string):
+    drawn = cover
   view:
     column(width="100%", aspect-ratio=(wide / tall), position="relative", border-radius=corner, background-color=(empty_here ? "transparent" : behind)):
-      if src != "":
+      if src != "" && drawn != src:
         image((turn > 0 && src.startsWith("http") ? `${src}?${turn}` : src), width="100%", aspect-ratio=(wide / tall), object-fit=(whole ? "contain" : "cover"), border-radius=corner, load=came, error=failed, alt="")
       if empty_here && edged:
         Lost(says=says, color=color, corner=corner, long=(tall > wide * 2))
+      if ours:
+        cover-art(cover=src, round=corner, whole=whole, own=true, drew=drew, position="absolute", inset=0, aria-hidden=true)
 
 // Somebody’s picture. Always the same shape, so a shelf lines up. What you see is what you have: it fills from the
 // bottom like the tide, and only moves when a page arrives.
@@ -173,7 +181,7 @@ component Cover:
           if src != "":
             column(position="absolute", inset=0, overflow="hidden", translate=`0 ${100 - 100 * part}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
               if inked:
-                cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
+                cover-art(cover=src, round=corner, whole=false, own=false, width="100%", aspect-ratio="600 / 880", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)"), aria-hidden=true)
               else:
                 column(width="100%", translate=`0 ${100 * part - 100}%`, transition=(reduced ? "none" : "translate 1s cubic-bezier(0.4, 0, 0.3, 1)")):
                   Picture(src=src, wide=600, tall=880, whole=false, corner=corner, behind="transparent", says="", color=look.sub, edged=false)
@@ -184,7 +192,7 @@ component Cover:
                 Dashes(color=look.ink, down=false, up=false)
       else:
         if inked && src != "":
-          cover-art(cover=src, round=corner, whole=false, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
+          cover-art(cover=src, round=corner, whole=false, own=false, width="100%", aspect-ratio="600 / 880", border-radius=corner, background-color=look.rule, aria-hidden=true)
         else:
           Picture(src=src, wide=600, tall=880, whole=false, corner=corner, behind=look.rule, says=(small ? "" : src == "" ? "No cover" : "Didn’t load"), color=look.sub, edged=true)
       // So its book can be taken from here.
