@@ -5,11 +5,12 @@ use crate::{
     action::Asked,
     coming::{self, Note},
     copy::{Copier, Done, KEEP, link},
-    near,
+    disk, near,
     ours::{Device, Ours},
-    shelf::Shelf,
+    shelf::{Shelf, Waits},
+    size,
 };
-use ferry_core::{Print, PublicKey};
+use ferry_core::{Print, PublicKey, verdict::fits};
 use std::{
     path::Path,
     sync::{
@@ -113,6 +114,31 @@ fn brings(shelf: &Shelf, key: &str) -> R<bool> {
     })
 }
 
+/// What one of your devices has listed here that would come if its chapters came whole.
+fn waits(shelf: &Shelf, key: &str) -> R<Waits> {
+    let Some(Ok(place)) = near::link(shelf, key)?.map(|at| link(&at)) else { return Ok(Waits::default()) };
+    shelf.waits(&place.by.to_string())
+}
+/// Why that can't all come, if it can't. What's already on its way needs its room too.
+fn short(shelf: &Shelf, some: &Waits, keep: u64) -> R<Option<String>> {
+    let (need, free) = (some.bytes.saturating_add(shelf.on_its_way()?), disk::free(&shelf.root)?);
+    let fine = some.works == 0 || fits(need.saturating_add(some.biggest), keep, free);
+    let (need, free, keep) = (size(need), size(free), size(keep));
+    Ok((!fine).then(|| format!("There isn't room for all of it. That needs {need}, and {free} is free. Ferry always leaves {keep} alone. What you open still comes")))
+}
+/// How much would come if you turned that on, before you do. And once it's on, why it can't all come.
+pub(crate) fn offers(shelf: &Shelf, me: &str, keep: u64) -> R<(String, String)> {
+    let (phone, mut rest, mut why) = (kind(shelf)? == PHONE, 0u64, String::new());
+    for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| key != me) {
+        if brings(shelf, &key)? {
+            why = short(shelf, &waits(shelf, &key)?, keep)?.unwrap_or(why);
+        } else if phone || is_phone(shelf, &key)? {
+            rest = rest.saturating_add(waits(shelf, &key)?.bytes);
+        }
+    }
+    Ok((if rest > 0 { size(rest) } else { String::new() }, why))
+}
+
 /// What was only coming by itself goes back to being listed, if its device's chapters don't come here whole any more. One you
 /// opened still comes, and one you paused stays as it was.
 fn let_sleep(shelf: &Shelf) -> R<()> {
@@ -152,8 +178,8 @@ impl Copier<'_> {
         let listed = self.follow(at, None, done);
         // Written down last, so being stopped halfway only means it's looked at again.
         if brings && (done.queued > 0 || self.shelf.own(&mark)?.as_ref() != Some(&now)) {
-            self.wake_all(key, link(at)?.by)?;
-            if listed.is_ok() {
+            let fit = self.wake_all(key, link(at)?.by)?;
+            if listed.is_ok() && fit {
                 self.shelf.set(&mark, &now)?;
             }
         }
@@ -161,8 +187,16 @@ impl Copier<'_> {
     }
     /// Wakes what one device has listed here, except what was here once, however it got here. So what you stopped, deleted,
     /// changed or let go of to make room doesn't come back until you open it. A chapter with files that nobody here can open waits too.
-    fn wake_all(&self, key: &str, by: PublicKey) -> R<()> {
-        let root = &self.shelf.root;
+    /// If they don't all fit, none of them comes and this says no, so it's looked at again once there's room.
+    fn wake_all(&self, key: &str, by: PublicKey) -> R<bool> {
+        let (root, some) = (&self.shelf.root, self.shelf.waits(&by.to_string())?);
+        if let Some(why) = short(self.shelf, &some, self.keep)? {
+            (self.say)(&why);
+            return Ok(false);
+        }
+        if some.works > 0 {
+            (self.say)(&format!("{} to come, {}. {} free", some.works, size(some.bytes), size(disk::free(root)?)));
+        }
         for release in self.shelf.asleep()? {
             let Some(note) = Note::open(root, release).filter(|n| n.turn > 0) else { continue };
             let theirs = link(&note.from).is_ok_and(|place| place.by == by);
@@ -175,7 +209,7 @@ impl Copier<'_> {
                 nudge(); // somebody has to fetch it now
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -216,6 +250,8 @@ fn carry(root: &Path, home: &Path) -> R<()> {
 
 #[cfg(test)]
 mod paid;
+#[cfg(test)]
+mod roomy;
 #[cfg(test)]
 mod tests {
     use super::*;

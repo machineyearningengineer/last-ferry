@@ -38,7 +38,7 @@ mod trial;
 mod yours;
 
 use crate::{R, chapter, order, scan};
-pub(crate) use away::numbered;
+pub(crate) use away::{Waits, numbered};
 pub(crate) use chapters::Chapter;
 use db::Db;
 pub(crate) use db::GAP;

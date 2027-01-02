@@ -15,6 +15,17 @@ fn prints(rows: Vec<[u8; 32]>) -> Vec<Print> {
 const HAD: &str =
     "insert or ignore into yours.choice(shelf, name, value) select ?1, 'came ' || lower(hex(same)), '1' from work";
 
+/// What a chapter takes up, about as `copy::weight` counts it from its list.
+const WEIGHT: &str = "bytes + pages * 160 + 4096";
+
+/// What's listed here from one device and was never here, and that we can open.
+#[derive(Default, Debug)]
+pub(crate) struct Waits {
+    pub(crate) works: u64,
+    pub(crate) bytes: u64,
+    pub(crate) biggest: u64,
+}
+
 impl Shelf {
     /// The shelf of a folder that isn't there now, if everything in it was known once. Its drive may be away.
     pub(crate) fn last(home: &Path, folder: &Path) -> R<Option<Shelf>> {
@@ -71,6 +82,24 @@ impl Shelf {
     pub(crate) fn came_once(&self, release: &Print) -> R<bool> {
         let sql = "select 1 from work join yours.choice on choice.shelf = ? and choice.name = 'came ' || lower(hex(same)) where release = ?";
         Ok(self.db.one(sql, params![self.folder(), release.as_bytes()], |_| Ok(()))?.is_some())
+    }
+    /// How much would come by itself from whoever has this key. It asks the index, because there can be thousands of lists.
+    pub(crate) fn waits(&self, source: &str) -> R<Waits> {
+        let sql = format!(
+            "select count(*), cast(total(need) as integer), coalesce(max(need), 0) from (select {WEIGHT} as need from work
+             where away = 2 and away > 0 and source = ?1
+             and not exists (select 1 from yours.choice where shelf = ?2 and name = 'came ' || lower(hex(work.same)))
+             and not exists (select 1 from file join page on page.file = file.id where file.work = work.id
+               and page.kind not in ('image/avif', 'image/webp', 'image/png', 'image/jpeg')))"
+        );
+        let n = |r: &rusqlite::Row, i| r.get::<_, i64>(i).map(i64::unsigned_abs);
+        let read = |r: &rusqlite::Row| Ok(Waits { works: n(r, 0)?, bytes: n(r, 1)?, biggest: n(r, 2)? });
+        Ok(self.db.one(&sql, [source, self.folder()], read)?.unwrap_or_default())
+    }
+    /// How much is on its way already.
+    pub(crate) fn on_its_way(&self) -> R<u64> {
+        let sql = format!("select cast(total({WEIGHT}) as integer) from work where away = 1 and away > 0");
+        Ok(self.db.one(&sql, [], |r| r.get::<_, i64>(0))?.map_or(0, i64::unsigned_abs))
     }
     // Both lists repeat the condition on work_away so SQLite can use that index for each value.
     /// What's on its way, in the order it was listed.

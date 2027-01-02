@@ -1,6 +1,6 @@
 // Your comics on all your devices: which of them has a chapter, and what comes here by itself.
 use registerSync from "@exact/background"
-use Devices, many from "./shapes.contract"
+use Devices, many, said from "./shapes.contract"
 use Switch from "../look/choice.contract"
 use Look, Small, Strong from "../look/style.contract"
 
@@ -63,6 +63,8 @@ component Bring:
     bringAll: action
   view:
     column(gap=4, width="100%"):
-      Switch(says=(mac ? "Save your phone’s comics here" : "Save everything from your Mac here"), more=(mac ? "New ones come by themselves" : "Otherwise they’re listed, and come when you open them"), on=(it.bring == "all" || mac && it.bring == "phones"), flip=bringAll, id="bring")
+      Switch(says=(mac ? "Save your phone’s comics here" : "Save everything from your Mac here"), more=`${it.rest == "" ? "" : `That’s ${it.rest} now. `}${mac ? "New ones come by themselves" : "Otherwise they’re listed, and come when you open them"}`, on=(it.bring == "all" || mac && it.bring == "phones"), flip=bringAll, id="bring")
+      if it.short != "":
+        text(said(it.short), class=Small, color=look.sub, testId="bring-short")
       if bring_wrong != "":
         text(bring_wrong, class=Small, color=look.alarm, role="alert", testId="bring-wrong")

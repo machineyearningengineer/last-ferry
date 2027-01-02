@@ -760,11 +760,11 @@ export async function staying(reading: boolean): Promise<boolean> {
 }
 // Your other devices. Asking swaps what's new with each of them, and `news` is when something last came of it.
 type Device = { id: string; name: string; link: string | null; heard: number | null; why: string | null; on: number | null; unreadable: number; folder: boolean };
-export async function devices(_visit: number): Promise<{ all: Device[]; news: number; bring: string }> {
+export async function devices(_visit: number): Promise<{ all: Device[]; news: number; bring: string; rest: string; short: string }> {
   const notes = await carried();
-  const { devices: all, news, bring } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
+  const { devices: all, news, bring, rest, short } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
   // A folder is known by where it is, and shown by its name.
-  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news, bring };
+  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news, bring, rest, short };
 }
 // Which of them has a chapter. `known` is what they said before, and nobody is asked.
 type Holder = { id: string; name: string; has: string; ago: number; asked: boolean };

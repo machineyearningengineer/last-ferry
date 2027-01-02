@@ -18,7 +18,7 @@ answer call "restyle" with true
 answer call "coming" with {"all":[],"jobs":[],"landed":[]}
 answer call "sharing" with {"recent":0,"paused":false,"sent":0,"today":"0 bytes","enabled":false,"audience":"none"}
 answer call "pauseSharing" with true
-answer call "devices" with {"all":[],"news":0,"bring":"phones"}
+answer call "devices" with {"all":[],"news":0,"bring":"phones","rest":"","short":""}
 answer call "clubs" with []
 answer call "whoHas" with {"here":true,"all":[]}
 answer call "bringHere" with true
@@ -1907,7 +1907,7 @@ test "another device of yours joins with a link, and no account":
   tap "devices-more"
   expect disabled "pair-go"
   type "pair-link" "ferry://192.168.1.4:7077/?pair=ab#key"
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"k2","name":"Phone","link":null,"heard":null,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   tap "pair-go"
   clock data
   clock settle
@@ -1921,7 +1921,7 @@ test "another device of yours joins with a link, and no account":
 
 test "a device seen earlier is not proof of a successful sync or a local copy":
   size 320x568
-  answer call "devices" with {"all":[{"id":"old","name":"Desk","link":"http://desk","heard":null,"why":"offline","on":3,"unreadable":0,"folder":false},{"id":"partial","name":"Tablet","link":"http://tablet","heard":2,"why":null,"on":1,"unreadable":1,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"old","name":"Desk","link":"http://desk","heard":null,"why":"offline","on":3,"unreadable":0,"folder":false},{"id":"partial","name":"Tablet","link":"http://tablet","heard":2,"why":null,"on":1,"unreadable":1,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   clock data
   tap "other"
   tap "devices-open"
@@ -1931,7 +1931,7 @@ test "a device seen earlier is not proof of a successful sync or a local copy":
 
 test "each device says for itself whether it has a chapter, and when":
   size 1120x760
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   answer call "whoHas" with {"here":true,"all":[{"id":"k1","name":"Phone","has":"yes","ago":0,"asked":true},{"id":"k2","name":"Tablet","has":"yes","ago":4400,"asked":false},{"id":"k3","name":"Desk","has":"no","ago":0,"asked":true},{"id":"k4","name":"Old phone","has":"unsaid","ago":0,"asked":false}]}
   clock data
   tap "series-1"
@@ -1948,16 +1948,31 @@ test "each device says for itself whether it has a chapter, and when":
 
 test "a Mac saves what's on your phone unless you turn that off":
   size 1120x760
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   clock data
   tap "other"
   tap "devices-open"
   clock settle
   expect tree has "bring"
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"none"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"none","rest":"","short":""}
   tap "bring"
   clock data
   expect state mine.bring == "none"
+
+test "you hear how much would come before you turn it on, and why it can't all come":
+  size 1120x760
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"none","rest":"1.2 GB","short":""}
+  clock data
+  tap "other"
+  tap "devices-open"
+  clock settle
+  clock data
+  expect text "bring-more" == "That’s 1.2 GB now. New ones come by themselves"
+  expect tree missing "bring-short"
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":"There isn't room for all of it. That needs 1.2 GB, and 900 MB is free"}
+  tap "bring"
+  clock data
+  expect text "bring-short" == "There isn’t room for all of it. That needs 1.2 GB, and 900 MB is free."
 
 test "a device is added by showing it a code, and nobody types a command":
   size 466x678
@@ -1971,7 +1986,7 @@ test "a device is added by showing it a code, and nobody types a command":
   expect tree missing "pair-code"
   tap "ticket-copy"
   expect text "ticket-copy" == "Copied"
-  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Phone","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   clock +3100
   clock data
   clock +10
@@ -2452,7 +2467,7 @@ test "an invitation opens the screen that copies a shelf, and waits for a yes":
   expect tree missing "pair-go"
 
 test "a chapter leaves this device if another of yours has it, and says so if none does":
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   answer call "remove" with "Chapter 2 stays, because nobody has it."
   size 466x678
   clock data
@@ -2634,18 +2649,18 @@ test "a folder can carry notes between your devices, once there are two":
   clock settle
   clock data
   expect tree missing "folder-choose"
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   clock +20000
   clock data
   tap "folder-why"
   expect tree has "folder-choose"
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"/x/Ferry/","name":"Ferry","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":true}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false},{"id":"/x/Ferry/","name":"Ferry","link":null,"heard":0,"why":null,"on":0,"unreadable":0,"folder":true}],"news":0,"bring":"phones","rest":"","short":""}
   tap "folder-choose"
   clock data
   clock +10
   clock data
   expect tree has "carried"
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   tap "folder-stop"
   clock data
   clock +10
@@ -2654,7 +2669,7 @@ test "a folder can carry notes between your devices, once there are two":
   expect tree has "folder-choose"
 
 test "a folder that can't be used says so":
-  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones"}
+  answer call "devices" with {"all":[{"id":"k1","name":"Desk","link":"http://192.168.1.4:7077/#key","heard":0,"why":null,"on":0,"unreadable":0,"folder":false}],"news":0,"bring":"phones","rest":"","short":""}
   fail call "carry" as unavailable times 1
   size 466x678
   clock data

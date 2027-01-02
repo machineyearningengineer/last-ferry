@@ -40,7 +40,7 @@ pub(crate) fn known(shelf: &Shelf, key: &str, said: &str) -> R<String> {
 pub(crate) fn look(shelf: &Shelf, ours: &Ours, key: &str, said: &str) -> R<Option<(String, usize)>> {
     let Some(me) = my_address().and_then(|me| me.parse::<Ipv4Addr>().ok()) else { return Ok(None) };
     let places = places(said, me);
-    // Somebody else's network, or one you pay for, isn't a place to go round knocking.
+    // Only a private network is gone through, and that can be a café's too. One you pay for isn't.
     if places.is_empty() || everywhere::metered() {
         return Ok(None);
     }
