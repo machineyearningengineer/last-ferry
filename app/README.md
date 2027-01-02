@@ -146,6 +146,7 @@ node app/tests/fixtures.mjs --sharing   # optional loopback transfer and guest p
 EXACT=~/dev/exact sh app/tests/shelf-mac.sh  # check toolbars, redelivered events, touch and Mac layouts
 python3 app/tests/keys-mac.py  # work the built Mac app with keys, on a throwaway shelf
 python3 app/tests/walk.py  # press things at random, and fail if anything you can see can't be pressed or Esc can't get you home
+cargo build -p ferry-renew --examples && python3 app/tests/swap.py  # update real copies of the app, and have bad ones taken back
 python3 app/tests/reopen-mac.py  # quit in a chapter, and open again while the library is slow
 python3 app/tests/lab.py APP OUT count-strip # the page count under a strip, while it’s still moving
 ```

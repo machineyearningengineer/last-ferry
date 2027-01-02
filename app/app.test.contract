@@ -6902,6 +6902,38 @@ test "a newer Ferry waits until you restart, and can be put away":
   tap "notice-hide"
   expect tree missing "newer"
 
+test "a restart that can't happen says why, and can be tried again":
+  answer events "renewal" with [at 0 true]
+  size 1120x760
+  clock data
+  clock settle
+  fail call "renew" as unavailable times 1
+  tap "notice-do"
+  clock data
+  expect text "newer" == "renew: the verification world returned Unavailable."
+  answer call "renew" with true
+  tap "notice-do"
+  clock data
+  expect sent renew times == 2
+  expect text "newer" == "New version ready"
+
+test "a new version that was damaged says so, and has no Restart":
+  answer events "renewal" with [at 0 true, at 3000 false]
+  size 1120x760
+  clock data
+  clock settle
+  fail call "renew" as unavailable times 1
+  tap "notice-do"
+  clock data
+  clock +3000
+  clock data
+  expect state renewal == false
+  expect tree has "newer"
+  expect tree missing "notice-do"
+  tap "notice-hide"
+  clock settle
+  expect tree missing "newer"
+
 test "over a page a newer Ferry is offered with the controls, once":
   answer events "renewal" with [at 0 true]
   size 1120x760

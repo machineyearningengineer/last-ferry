@@ -1,6 +1,11 @@
 -- What you did, as opposed to what's in the folder. This can't be rebuilt, so it has a file of its own. It's a flat set of
 -- small facts, and for each one the latest change wins. Taking something back is a change like any other, so it can't come
 -- back from another device. research/proofs/Sync.tla is the model of it.
+--
+-- Only ever add to this file. A new Ferry changes it in place, with no copy of how it was, and if that Ferry doesn't start
+-- the one before it opens the same file again. So never rename or remove a table or a column, here or in db.rs and
+-- receipts.rs. A new table is fine. A new column has to be empty or have a default, and only fact and checkpoint can have
+-- one: older versions write to the others by position. The test an_older_ferry_can_still_use_this in db.rs says all of that again.
 create table yours.fact(
   about blob not null,                 -- a work, by its pages, so moving or renaming a file changes nothing. Or a device
   what text not null,                  -- place, done, mark or gone. For a whole series, liked.rs says what

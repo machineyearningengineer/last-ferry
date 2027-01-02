@@ -7,6 +7,10 @@
 !*/Cargo.toml
 !app/door/Cargo.toml
 !app/door/src/**
+!app/renew/Cargo.toml
+!app/renew/src/**
+!app/running/Cargo.toml
+!app/running/src/**
 !prototype/mldsa/Cargo.toml
 !prototype/mldsa/src/**
 !brand/src/**
@@ -19,6 +23,8 @@
 !core/discussion/src/**
 !core/panels/Cargo.toml
 !core/panels/src/**
+!core/renewal/Cargo.toml
+!core/renewal/src/**
 !core/typed/Cargo.toml
 !core/typed/src/**
 !core/integrations/Cargo.toml

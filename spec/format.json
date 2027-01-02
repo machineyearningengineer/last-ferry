@@ -244,6 +244,24 @@
         "of": { "type": "text", "what": "The story’s name, or the release’s fingerprint" },
         "answer": { "type": "text", "what": "loved, liked or no. For a release: good, missing, order, blurry or words" }
       }
+    },
+    "build": {
+      "name": "Build",
+      "path": "Ferry-TARGET.json",
+      "what": "A new version of the Mac app, and what has to arrive",
+      "most": 32768,
+      "fields": {
+        "v": { "type": "count", "what": "Always 1. A reader refuses a version it doesn’t know" },
+        "kind": { "type": "text", "what": "Always build" },
+        "by": { "type": "key", "what": "Whoever makes Ferry. The app carries this key and believes no other" },
+        "channel": { "type": "text", "what": "edge or stable. It has to agree with the version" },
+        "version": { "type": "text", "what": "0.1.0 or 0.1.0-edge.202701011044.g24ce281. An app never takes an older one" },
+        "target": { "type": "text", "what": "The computer it’s for, such as macos-arm64" },
+        "bytes": { "type": "count", "what": "How long the ZIP is, up to 512 MB" },
+        "print": { "type": "print", "what": "Fingerprint of the ZIP" },
+        "app": { "type": "text", "what": "What the app’s own signature covers, as Apple’s tools print it: 40 letters and digits, called its CDHash. It says which app this is long after the ZIP has gone" },
+        "notes": { "type": "text", "optional": true, "what": "What changed, in up to 4,000 characters of plain text" }
+      }
     }
   },
   "requests": [

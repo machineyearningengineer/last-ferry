@@ -63,6 +63,9 @@ final class FerryModule: ExactModule {
       case "online-shapes": try Shapes.shared.answer(told)
       case "stats": try await Reading.shared.ask(told)
       case "online-shape": try await StreamPages.shared.shape(told)
+      #if os(macOS)
+        case "update-take": await Renewal.take(told)
+      #endif
       default: await Self.say { ferry_ask(name, told) }
       }
     }
@@ -135,7 +138,7 @@ final class FerryModule: ExactModule {
     return true
   }
   func renewed(context: CallContext) -> AsyncStream<Bool> { device.renewed() }
-  func renew(context: CallContext, args: LocalFerry_RenewArgs) async throws -> Bool { await device.renew() }
+  func renew(context: CallContext, args: LocalFerry_RenewArgs) async throws -> Bool { try await device.renew() }
   func fill(context: CallContext, args: LocalFerry_FillArgs) async throws -> Bool {
     device.fill()
     return true

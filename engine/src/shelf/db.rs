@@ -157,7 +157,7 @@ impl Db {
             let before = if has("mark")? { BEFORE } else { "" };
             db.execute_batch(&format!("begin immediate; {YOURS} {before} commit"))?;
         }
-        // These came later than that table.
+        // These came later than that table. The rule in yours.sql is about all of them: only ever add.
         db.execute_batch(
             "create table if not exists yours.choice(shelf text not null, name text not null, value text not null, \
              primary key(shelf, name)) without rowid;
@@ -307,6 +307,56 @@ mod tests {
         let sql = "select id from work indexed by work_rtl where leftward or lang = 'ja'";
         assert_eq!(shelf.db.all(sql, [], |r| r.get::<_, i64>(0))?, [book.id]);
         assert_eq!(shelf.marks_in(&book)?, [2]);
+        Ok(())
+    }
+
+    /// What Ferry asked of `yours.db` on 2 January 2027, when the Mac app learned to go back to the version before. Add what
+    /// later versions ask. Never change or remove one, because somebody's old version still says it.
+    const ONCE: &[&str] = &[
+        "insert into yours.fact(about, what, spot, value, at) values(x'01', 'place', 0, '3', 5)
+            on conflict do update set value = excluded.value, at = excluded.at where (excluded.at, excluded.value) > (at, value)",
+        "insert or ignore into yours.fact(about, what, spot, value, at) select x'02', 'is', spot, value, at from yours.fact",
+        "insert or replace into yours.choice values('s', 'paper', 'black')",
+        "insert into yours.choice(shelf, name, value) values('', 'private', 1) on conflict do update set value = value + 1",
+        "insert or ignore into yours.checkpoint(shelf,window,revision,record) values('s',1,1,x'00')",
+        "update yours.checkpoint set revision=2, previous=case when 1 is null then null else record end,
+            record=x'01' where shelf='s' and window=1 and revision=1",
+        "insert or ignore into yours.listed values('s','w','all',x'03')",
+        "insert into yours.theirs values('s', 'w', x'04')",
+        "insert or ignore into yours.mihon_job values('job','s','{}',null)",
+        "insert into yours.mihon_item values('job',0,'{}')",
+        "update yours.mihon_job set receipt = '{}', expires = unixepoch() where operation = 'job' and shelf = 's'",
+        "create index if not exists yours.fact_at on fact(at)",
+        "create index if not exists yours.listed_release on listed(shelf, who, release, scope)",
+        "create index if not exists yours.theirs_same on theirs(shelf, same, who)",
+        "create index if not exists yours.mihon_recent on mihon_job(shelf, json_extract(receipt,'$.started') desc, operation)",
+    ];
+
+    #[test]
+    fn an_older_ferry_can_still_use_this() -> R<()> {
+        let home = crate::shelf::tests::Temp::new();
+        let shelf = crate::shelf::Shelf::open(&home.0, Path::new("/comics"))?;
+        // These two are only made when something is brought in.
+        shelf.start_history("Mihon", "new", &mut [], 0)?;
+        drop(shelf);
+        let old = Connection::open_in_memory()?;
+        old.execute("attach ? as yours", [home.0.join("yours.db").to_string_lossy()])?;
+        for sql in ONCE {
+            old.execute(sql, []).map_err(|e| format!("an older Ferry can’t do this any more: {sql}: {e}"))?;
+        }
+        for (table, all) in [
+            ("fact", "about, what, spot, value, at"),
+            ("choice", "shelf, name, value"),
+            ("checkpoint", "shelf, window, revision, record, previous"),
+            ("listed", "shelf, who, scope, release"),
+            ("theirs", "shelf, who, same"),
+            ("mihon_job", "operation, shelf, receipt, expires"),
+            ("mihon_item", "operation, n, body"),
+        ] {
+            let sql = format!("select count(*) from (select {all} from yours.{table})");
+            let n: i64 = old.query_row(&sql, [], |r| r.get(0)).map_err(|e| format!("{table}: {e}"))?;
+            assert!(n > 0, "{table}");
+        }
         Ok(())
     }
 

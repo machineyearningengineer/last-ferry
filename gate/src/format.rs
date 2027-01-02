@@ -5,12 +5,20 @@ use serde_json::{Map, Value};
 /// The lists the core opens and signs, and what's inside them.
 const SHAPES: [&str; 9] = ["latest", "line", "release", "about", "file", "whole", "library", "item", "place"];
 
-pub(crate) fn rust(format: &str, discussion: bool) -> Any<String> {
+/// Whose types these are. The core has only what every reader needs.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Part {
+    Core,
+    Discussion,
+    Renewal,
+}
+
+pub(crate) fn rust(format: &str, part: Part) -> Any<String> {
     let format: Value = serde_json::from_str(format)?;
-    let imports = if discussion {
-        "use alloc::string::String;\nuse ferry_core::{Place, Print, PublicKey, list::List};"
-    } else {
-        "use crate::{Kind, Print, PublicKey, list::List};\nuse alloc::{string::String, vec::Vec};"
+    let imports = match part {
+        Part::Discussion => "use alloc::string::String;\nuse ferry_core::{Place, Print, PublicKey, list::List};",
+        Part::Renewal => "use alloc::string::String;\nuse ferry_core::{Print, PublicKey, list::List};",
+        Part::Core => "use crate::{Kind, Print, PublicKey, list::List};\nuse alloc::{string::String, vec::Vec};",
     };
     let mut out = format!(
         "//! Every list a key can sign. Made from `spec/format.json` by `cargo gate make`. Don't edit it here.\n{imports}\nuse serde::{{Deserialize, Serialize}};\n"
@@ -37,7 +45,11 @@ macro_rules! shape {
     };
 }
 "#;
-    let shapes = if discussion { &["comment", "response", "decision", "note"][..] } else { &SHAPES[..] };
+    let shapes = match part {
+        Part::Core => &SHAPES[..],
+        Part::Discussion => &["comment", "response", "decision", "note"],
+        Part::Renewal => &["build"],
+    };
     for &shape in shapes {
         let fields = format["lists"][shape]["fields"].as_object().ok_or_else(|| format!("{shape} has no fields"))?;
         out += &type_of(shape, &format, fields)?;
@@ -75,7 +87,7 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
 
 /// Every limit on this shape, as one Rust expression, or nothing if it has none.
 fn sound(shape: &str, lists: &Value) -> Option<String> {
-    if matches!(shape, "comment" | "response" | "decision" | "note") {
+    if matches!(shape, "comment" | "response" | "decision" | "note" | "build") {
         return Some("self.valid()".into());
     }
     let mut all = vec![];

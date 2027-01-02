@@ -206,6 +206,12 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
         ),
         ("note", json!({"to":by,"number":4,"action":"report","of":"ef".repeat(32),"say":"Spam"}), "of", json!("short")),
         ("rate", json!({"to":by,"number":3,"about":"release","of":print,"answer":"good"}), "answer", json!(1)),
+        (
+            "build",
+            json!({"channel":"stable","version":"0.1.0","target":"macos-arm64","bytes":5,"print":print,"app":"1a".repeat(20),"notes":"Faster"}),
+            "bytes",
+            json!("5"),
+        ),
     ];
     let mut lists = Vec::new();
     for (kind, fields, field, wrong) in examples {

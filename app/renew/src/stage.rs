@@ -1,0 +1,101 @@
+//! Takes a new app in. It's only ever put beside the old one, and only once every check has passed.
+use crate::{
+    R,
+    note::{Promise, follows},
+    place::{Lock, Place, clear, exchange},
+    seal::{Look, about, seal, tool},
+};
+use ferry_renewal::{Build, Journal, Phase};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, OpenOptions},
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
+
+/// The ZIP, and the app that comes out of it, which is about three times as big.
+const ROOM: u64 = 4;
+
+/// Takes in `from`, which should be the ZIP that was promised. If anything's wrong nothing is kept, and the app you
+/// have stays as it was. `_held` shows that nobody else is doing the same.
+pub fn take(place: &Place, promise: &Promise, from: impl Read, _held: &Lock) -> R<()> {
+    let arriving = place.arriving();
+    clear(&arriving)?;
+    let done = fill(place, promise, from, &arriving);
+    let cleared = clear(&arriving);
+    done?;
+    cleared
+}
+fn fill(place: &Place, promise: &Promise, from: impl Read, arriving: &Path) -> R<()> {
+    let build = &promise.build;
+    let free = rustix::fs::statvfs(&place.dir)?;
+    if free.f_bavail.saturating_mul(free.f_frsize) < build.bytes.saturating_mul(ROOM) {
+        return Err("There isn’t enough room on your disk for the update. Nothing was changed".into());
+    }
+    let mine = seal(&place.app).ok_or("This Ferry has no signature, so it can’t be updated")?;
+    let have = about(&place.app, "FerryVersion").ok_or("This Ferry doesn’t know its own version")?;
+    fs::create_dir(arriving)?;
+    // Not every kind of disk can do this, and it's better to know now.
+    let two = ["one", "two"].map(|name| arriving.join(name));
+    two.iter().try_for_each(fs::create_dir)?;
+    exchange(&two[0], &two[1]).map_err(|_| "Ferry can’t be updated on this kind of disk. Move it to your Mac’s own")?;
+    two.iter().try_for_each(fs::remove_dir)?;
+    let zip = arriving.join("app.zip");
+    fetch(build, from, &zip).map_err(full)?;
+    let out = arriving.join("out");
+    // The ZIP is exactly the one that was signed, so what's inside isn't a stranger's.
+    tool("/usr/bin/ditto", &["-x".as_ref(), "-k".as_ref(), zip.as_ref(), out.as_ref()])
+        .ok_or("The update couldn’t be unpacked. Your disk may be full. Nothing was changed")?;
+    fs::remove_file(&zip)?;
+    let all: Vec<_> = fs::read_dir(&out)?.collect::<Result<_, _>>()?;
+    let [app] = all.as_slice() else { return Err("The update isn’t one app. Nothing was changed".into()) };
+    let app = app.path();
+    let odd = || "The update isn’t the app it says it is. Nothing was changed";
+    if follows(&place.app, &app, build, Look::Everything).is_none() {
+        return Err(odd().into());
+    }
+    let before = place.read();
+    let failed = before.map(|j| j.failed).unwrap_or_default();
+    let beside = place.beside();
+    // What's there is an older one than the one you're using, or an update you never opened.
+    clear(&beside)?;
+    fs::rename(&app, &beside)?;
+    place.save_room()?;
+    place.keep_note(promise)?;
+    place.write(&Journal::new([&mine.print, &have], [&build.app, &build.version], failed))
+}
+/// Every byte that was promised, and not one more.
+fn fetch(build: &Build, from: impl Read, to: &Path) -> std::io::Result<()> {
+    let wrong = |why: &str| std::io::Error::other(why.to_string());
+    let mut file = OpenOptions::new().create_new(true).write(true).mode(0o600).open(to)?;
+    let (mut from, mut sum, mut got) = (from.take(build.bytes + 1), Sha256::new(), 0u64);
+    let mut some = vec![0; 1 << 16];
+    loop {
+        let n = match from.read(&mut some) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            // Whoever fetches it says what went wrong.
+            n => n?,
+        };
+        let Some(part) = some.get(..n).filter(|part| !part.is_empty()) else { break };
+        file.write_all(part)?;
+        sum.update(part);
+        got += n as u64;
+    }
+    if got < build.bytes {
+        return Err(wrong("The download stopped halfway. Nothing was changed"));
+    }
+    let print: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got > build.bytes || print != build.print.to_string() {
+        return Err(wrong("The download isn’t what Ferry signed. Nothing was changed"));
+    }
+    file.sync_all()
+}
+fn full(e: std::io::Error) -> Box<dyn std::error::Error + Send + Sync> {
+    if e.kind() == std::io::ErrorKind::StorageFull { "Your disk is full. Nothing was changed".into() } else { e.into() }
+}
+/// Whether there's an update that only needs the app to restart.
+pub(crate) fn waiting(journal: &Journal) -> Option<&str> {
+    let [_, version] = &journal.to;
+    matches!(journal.phase, Phase::Staged | Phase::Swapping).then_some(version)
+}

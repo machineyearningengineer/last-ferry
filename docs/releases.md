@@ -85,6 +85,51 @@ gh attestation verify "$archive" --repo "$repo" \
 
 For a manual Edge check, replace `--source-ref "refs/tags/$tag"` with `--source-digest "$commit"`, using the full commit you expect. Verification establishes where the archive came from. It still requires trust in the installer, the verifier and the workflow at the selected revision.
 
+## Updating the Mac app
+
+**Not open yet.** Nobody has chosen the key that signs updates, and no Mac app is published. The app has everything below, and [tests](../app/tests/swap.py) run it with a key made for tests.
+
+An update is a ZIP of the app and a [signed note](../spec/format.json) about it, `build` in the format. The note says which channel, version and kind of Mac it’s for, how long the ZIP is, its fingerprint, and which app is inside. Ferry takes it only if all of these hold:
+
+1. The key in the app signed the note.
+2. It’s for this channel and this kind of Mac, it’s newer than what’s open, and it hasn’t failed here before.
+3. The ZIP has exactly that length and fingerprint.
+4. The app inside is whole and is exactly the one in the note. It says the same version, and has the same name, Apple team and update key as the one that’s open.
+
+Ferry doesn’t read the fingerprint of a new app off a list. It asks Apple’s `codesign` whether this is the app in the note, and the answer is yes or no for every half of its program. The app and the folder it waits in have to be real folders. A link isn’t taken in place of either.
+
+The note stays beside the new app while it waits. All of this except the ZIP is checked again when Ferry offers a restart. That offer looks at the program but not at every other file, and pressing Restart looks at all of them. Once every other Ferry has closed, the helper checks it all again, right before the two change places. Then it looks at the new app once more where it is now, before it opens it. If something changed it in between, the two change back. An app with no key takes nothing at all. The channel is the one you last took an update from, and Ferry writes that down beside its own things, not beside the update.
+
+Your app stays where it is while that happens. The new one waits in a folder beside it, `.Ferry.app.update`. When you choose Restart, a small helper waits for Ferry to close and has the two change places in one step. There’s never a moment without an app there.
+
+| What happens next | What Ferry does |
+|---|---|
+| Its window opens, and it’s still open ten seconds later | Keeps it. The old one stays in that folder until the next update |
+| It crashes, or there’s no window after two minutes | Tries once more, then puts the old one back and opens it. That version isn’t offered again |
+| You quit it before its window opens | Nothing. That says nothing about the new version, so it isn’t counted |
+| You quit it after that | Keeps it, and it stays closed |
+| The Mac stops halfway | Carries on from where it was the next time Ferry opens |
+| The disk is full, or fills up later | Changes nothing. The new one tells the helper that it works without writing a file, and a little room is set aside to go back |
+| A second Ferry is open | Nothing moves until it’s closed. Restart says so |
+| A second Ferry is open when the old one has to come back | Ferry asks you to close the other one. Once it’s closed, the old one comes back and opens by itself. If you open Ferry again before that, it says so again |
+| The system won’t say which programs are open | Nothing moves, and Ferry opens again as it was |
+| The new one was damaged while it waited | Throws it away, and you can get it again. If it can’t be thrown away, the one you had still opens |
+| The old one was damaged or changed while it was kept | Leaves it where it is and says to get Ferry again, if the new one doesn’t start either |
+
+Only the app changes places. Your comics, keys, notes and drafts are somewhere else, and no step opens them. A new version may add to the file that holds what’s yours, but it never renames or removes anything there, so the version before can still use it. [A test](../engine/src/shelf/db.rs) asks it everything an older Ferry would.
+
+A download stops when you say so, and by itself after half an hour.
+
+**Going back.** Nobody signs a note that says an older app is fine, so this is checked another way. The app that’s failing has to be the one in the publisher’s note, and that note has to be one the kept app would have taken as an update. The kept app also has to be whole, with the same name, team and key. Which app was kept is only in Ferry’s own record, and nobody signed that.
+
+**What it can’t do.** A program that runs as you can write in that folder. With a real note it could pass off an app of its own as the one that was kept. It could also just replace Ferry itself, and nothing here stops that. There’s a moment between the last look at an app and opening it, too. And if you open Ferry yourself in the same few milliseconds as the helper does, two can end up open. If the helper is stopped and the new version can’t run at all, nothing is left to put the old one back. Move the app from `.Ferry.app.update/other` yourself. A disk that can’t swap two folders, such as one in the older Mac format, can’t update this way. An app that opens but can’t read your library isn’t taken back, because an unplugged disk looks the same.
+
+### The publisher’s key
+
+`FerryUpdateKey` in [`build.mjs`](../app/build.mjs) is empty, and an app with no key installs nothing. To open updates, whoever publishes Ferry makes a key, keeps the secret half out of this repository and its workflows, and puts the public half there. Every app built after that believes that key and no other. An app built before it has to be replaced by hand.
+
+Each release then needs `Ferry-macos-arm64.zip` and `Ferry-macos-arm64.json`, and the app has to be built with `FERRY_VERSION`. A key that’s kept offline can’t sign a build every night, so Edge either gets a key of its own or waits for a person. That’s still to be decided.
+
 ## Rules, and what keeps each one
 
 | Rule | Kept by |
@@ -96,6 +141,7 @@ For a manual Edge check, replace `--source-ref "refs/tags/$tag"` with `--source-
 | Everyone uses the same compiler | [`rust-toolchain.toml`](../rust-toolchain.toml) |
 | The Linux download borrows nothing from the system | [`ferry/linux.sh`](../ferry/linux.sh) builds it in Alpine, and it’s tested on Ubuntu |
 | Edge can’t harm what a release remembers | The index is named after its own shape, so different shapes are different files. The first look after a change reads everything again, and damage found earlier is forgotten until the next check |
+| A Mac app that doesn’t start makes way for the one before it | [`core/renewal`](../core/renewal/src/lib.rs) decides, and [its laws](../core/laws/renewal.rs) stop it at every step |
 | Half-finished work doesn’t show | An action isn’t in [`actions.rs`](../engine/src/actions.rs) until it works |
 
 There’s one long-lived branch, `main`, and it always works. Ferry never calls home, and only updates when you tell it to.

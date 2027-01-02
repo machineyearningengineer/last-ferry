@@ -993,6 +993,8 @@ component Bars:
     toggle_just: action
     offering: bool
     newer_reading: bool
+    newer_wrong: string
+    newer_ready: bool
     restart: action
     keepJust: action
     berth: number
@@ -1077,7 +1079,7 @@ component Bars:
         elif on == it.start && it.elsewhere != none:
           Pill(says=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), label=(match it.elsewhere { case some(e) => e.here ? `You were on page ${e.page} here` : `${e.name} was on page ${e.page}`, case none => "" }), press=go_there, on="over", off=false, id="elsewhere")
         elif newer_reading:
-          Pill(says="New version ready. Restart", label="Restart Ferry for the new version", press=restart, on="over", off=false, id="newer")
+          Pill(says=(newer_wrong == "" ? "New version ready. Restart" : newer_wrong), label=(newer_wrong == "" ? "Restart Ferry for the new version" : newer_wrong), press=restart, on="over", off=!newer_ready, id="newer")
         if hint != "" && hint == it.way && drawer == "":
           column(padding="8px 16px", border-radius=look.pill_corner, background-color=look.night, pointer-events="none", role="status", testId="direction-hint"):
             text(hint == "down" ? "↓  Scroll down" : hint == "rtl" ? "←  Read right to left" : "Read left to right  →", class=Small, color=look.pale)

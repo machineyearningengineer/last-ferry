@@ -15,7 +15,7 @@ if (where === "mac" && existsSync(input) && readFileSync(input, "utf8").includes
 const height = `${exact}/host/macos/swift/RouteHeight.swift`
 if (where === "mac" && existsSync(height) && readFileSync(height, "utf8").includes("let next = PixelGrid("))
   throw Error(`This Exact can cut off the bottom of a sheet. Fix it first: git -C "${exact}" apply "${here}patches/exact-sheet.patch", then build Exact again`)
-const door = ["build", "--release", "--locked", "-p", "ferry-door", "--target", target]
+const door = ["build", "--release", "--locked", "-p", "ferry-door", ...(where === "mac" ? ["-p", "ferry-renew"] : []), "--target", target]
 const mac = ["build", "macos"]
 const deployment = { IPHONEOS_DEPLOYMENT_TARGET: "17.0", MACOSX_DEPLOYMENT_TARGET: "14.0" }
 let env = { ...process.env, ...deployment }, recheck
@@ -30,6 +30,21 @@ if (process.argv.length > 3) {
   recheck = verified.recheck
 }
 const run = (cwd, cmd, ...args) => { const r = spawnSync(cmd, args, { cwd, stdio: ["ignore", "inherit", "inherit"], env }); if (r.error) throw r.error; if (r.status !== 0) process.exit(r.status ?? 1) }
+
+// What a Mac app knows about updates. Its signature covers all three. The key belongs to whoever publishes Ferry, and there
+// isn't one yet: until it's here, the app can look for a new version and won't install one. See docs/releases.md.
+const updates = () => ({
+  FerryVersion: process.env.FERRY_VERSION || JSON.parse(readFileSync(here + "app.json", "utf8")).app.version + "-dev",
+  FerryUpdateKey: "",
+  FerryUpdateFeed: "https://api.github.com/repos/machineyearningengineer/last-ferry/releases?per_page=100",
+})
+function helper(app) {
+  const keeper = `${app}/Contents/Helpers/ferry-keeper`
+  mkdirSync(`${app}/Contents/Helpers`, { recursive: true })
+  copyFileSync(`${here}../target/${target}/release/ferry-keeper`, keeper)
+  run(here, "codesign", "--force", "--sign", "-", "--identifier", "page.lastferry.keeper", keeper)
+  for (const [key, value] of Object.entries(updates())) run(here, "plutil", "-replace", key, "-string", value, `${app}/Contents/Info.plist`)
+}
 
 // Exact's builder leaves a Mac app with no icon. A Mac's sits in a rounded square with room round it, so ours is cut to that.
 function icon(app) {
@@ -53,6 +68,7 @@ if (where === "mac") {
   env.PATH = macToolPath(here, path)
   run(here, `${exact}/target/release/exact`, ...mac)
   env.PATH = path
+  helper(`${here}.exact/build/macos/Ferry.app`)
   icon(`${here}.exact/build/macos/Ferry.app`)
   await recheck?.()
   process.exit()

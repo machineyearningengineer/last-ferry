@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app/door", "brand", "core", "core/discussion", "core/continuation", "core/integrations", "core/panels", "core/typed", "engine", "ferry", "gate", "prototype/mldsa"]
+members = ["app/door", "app/renew", "app/running", "brand", "core", "core/discussion", "core/continuation", "core/integrations", "core/panels", "core/renewal", "core/typed", "engine", "ferry", "gate", "prototype/mldsa"]
 
 [workspace.package]
 version = "0.1.0"

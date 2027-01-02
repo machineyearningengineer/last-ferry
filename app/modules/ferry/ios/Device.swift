@@ -28,7 +28,7 @@ import UniformTypeIdentifiers
   func unveil(reading: Bool) async {}
   /// The App Store restarts an app by itself.
   func renewed() -> AsyncStream<Bool> { AsyncStream { $0.finish() } }
-  func renew() -> Bool { false }
+  func renew() throws -> Bool { false }
   func fill() {}
   func lingers(reading: Bool) -> Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
   /// A phone moves its own focus. Only the pages are turned from here.
