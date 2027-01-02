@@ -5,9 +5,7 @@ use alloc::string::{String, ToString};
 impl Place {
     /// Read a compact place or an old picture number. A fact holds at most 500 bytes.
     pub fn read(raw: &str) -> Option<Self> {
-        if raw.len() > 500 {
-            return None;
-        }
+        let raw = Some(raw).filter(|raw| raw.len() <= 500)?;
         let place = if raw.trim_start().starts_with('{') {
             serde_json::from_str(raw).ok()?
         } else {

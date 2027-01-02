@@ -28,6 +28,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }  # what a comic says about itself
 aws-lc-rs = { version = "1.20", default-features = false }  # what rustls uses. It closes the notes your devices swap
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }  # a private line to another ferry, and https to a server of comics
+rustls-platform-verifier = "0.7"                       # whether this device trusts a web host. ureq brings it already
 rustix = { version = "1.1", features = ["fs", "system"] }  # free space, asking the disk instead of its cache, and this computer's name
 serde = { version = "1", features = ["derive"] }          # reads a list that another app wrote
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }

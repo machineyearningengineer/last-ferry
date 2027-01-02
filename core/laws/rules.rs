@@ -180,7 +180,8 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     let key = SecretKey::from_bytes([[7; 32]; 2]);
     let (by, release) = (key.public(), Print::of(b"a"));
     let item = Item { from: by, release, title: None, series: None, label: None, date: None, docks: None };
-    let library = Library { by, name: "Shelf".into(), number: 1, items: vec![item], parts: None };
+    let library =
+        Library { by, name: "Shelf".into(), number: 1, items: vec![item], parts: None, about: None, links: None };
     assert_eq!(list::open::<Library>(&list::seal(&library, &key).unwrap(), by), Ok(library));
     let latest = Latest { shelf: None, by, number: 1, list: release };
     let mut raw = list::seal(&latest, &key).unwrap();
@@ -188,6 +189,34 @@ fn every_list_can_be_signed_and_a_huge_one_cant() {
     assert_eq!(list::open::<Latest>(&raw, by), Ok(latest));
     raw.push(b' ');
     assert_eq!(list::open::<Latest>(&raw, by), Err(Fault::TooBig));
+}
+
+/// A Ferry from before profiles opens a shelf that has one, and a shelf without one is signed exactly as it was.
+#[test]
+fn a_profile_changes_nothing_for_a_reader_from_before() {
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct Before {
+        by: PublicKey,
+        name: String,
+        number: u64,
+        items: Vec<Item>,
+    }
+    impl list::List for Before {
+        const KIND: &'static str = "library";
+        const MOST: u64 = Library::MOST;
+        fn by(&self) -> PublicKey {
+            self.by
+        }
+    }
+    let key = SecretKey::from_bytes([[7; 32]; 2]);
+    let (by, name, number, items) = (key.public(), "Tide Press".to_string(), 1, vec![]);
+    let (about, links) = (Some("Two people and a riso printer".into()), Some(vec!["https://tide.example/".into()]));
+    let told = Library { by, name: name.clone(), number, items: items.clone(), parts: None, about, links };
+    let raw = list::seal(&told, &key).unwrap();
+    let old = Before { by, name, number, items };
+    assert_eq!(list::open::<Before>(&raw, by).as_ref(), Ok(&old));
+    assert_eq!(list::open::<Library>(&raw, by).as_ref(), Ok(&told));
+    assert_eq!(list::seal(&Library { about: None, links: None, ..told }, &key), list::seal(&old, &key));
 }
 
 /// Nobody signed a part by itself, so its print is all that makes it count.

@@ -58,7 +58,10 @@ impl Shelf {
             }
             (vec![], Some(prints))
         };
-        let raw = list::seal(&Library { by, name: "Reading list".into(), number, items, parts }, key)?;
+        let raw = list::seal(
+            &Library { by, name: "Reading list".into(), number, items, parts, about: None, links: None },
+            key,
+        )?;
         save(&raw)?;
         let now = Latest { shelf: Some(Print::of(scope.as_bytes())), by, number, list: Print::of(&raw) };
         self.set(&format!("offer {scope} newest"), std::str::from_utf8(&list::seal(&now, key)?)?)?;

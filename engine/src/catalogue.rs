@@ -53,7 +53,7 @@ pub(crate) const CATALOGUE: Action = Action {
     run: catalogue,
 };
 
-fn limited(path: &Path, most: u64) -> R<Vec<u8>> {
+pub(crate) fn limited(path: &Path, most: u64) -> R<Vec<u8>> {
     let info = fs::symlink_metadata(path)?;
     if !info.is_file() || info.len() > most {
         return Err("Expected a regular catalogue file within the size limit".into());

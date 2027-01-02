@@ -70,10 +70,14 @@ pub(crate) struct Done {
 /// An invitation is `ferry://HOST/?invite=SECRET#KEY`. The key is how every list is checked, and how a ferry proves it's the
 /// right one. The secret is how you prove they let you in. A public shelf doesn't need one, so its link is `http://HOST/#KEY`,
 /// and a browser can open it too. Another ferry always asks for a private line. A plain file server can't open one, so its
-/// link is `http://HOST/?plain#KEY`.
+/// link is `http://HOST/?plain#KEY`. One on a web host is in `web.rs`.
 pub(crate) fn link(text: &str) -> R<Place> {
+    if let Some(place) = crate::web::read(text) {
+        return place;
+    }
     let invited = text.strip_prefix(SCHEME);
-    let rest = invited.or_else(|| text.strip_prefix("http://")).ok_or("Links start with ferry:// or http://")?;
+    let rest =
+        invited.or_else(|| text.strip_prefix("http://")).ok_or("Links start with ferry://, https:// or http://")?;
     let (host, by) = rest
         .split_once('#')
         .and_then(|(host, key)| Some((host, PublicKey::read(key)?)))
@@ -90,7 +94,6 @@ pub(crate) fn link(text: &str) -> R<Place> {
             (host, Some(secret.ok_or("That invitation is damaged. Copy the whole link they gave you")?), false)
         }
         (Some(_), None) => return Err("That invitation is damaged. Copy the whole link they gave you".into()),
-        (None, Some((host, "plain"))) => (host, None, true),
         (None, _) => (host, None, false),
     };
     let (host, way) = (host.trim_end_matches('/'), way.map(|secret| Way::from_link(Caller::Guest, secret)));
