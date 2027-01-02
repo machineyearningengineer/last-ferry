@@ -133,13 +133,19 @@ fn a_link_to_somewhere_else_is_never_followed() {
 
 #[test]
 fn whats_yours_in_the_folder_stays_as_you_left_it() {
-    let desk = Desk::new("publish-yours").named();
-    desk.0.put("Low Tide/1.cbz", 1);
     // Ferry never wrote this, so it isn't Ferry's to remove, whatever it's called.
-    let part = desk.out().join(".ferry-9.part");
-    fs::write(&part, "mine").unwrap();
-    assert!(desk.publish("Low Tide").unwrap()["to"].as_str().unwrap().ends_with("out/Ann Lee"));
-    assert_eq!(fs::read(&part).unwrap(), b"mine");
+    let with = |name: &str, dir: &str| {
+        let desk = Desk::new(name).named();
+        desk.0.put("Low Tide/1.cbz", 1);
+        fs::create_dir_all(desk.out().join(dir)).unwrap();
+        let part = desk.out().join(dir).join(".ferry-9.part");
+        fs::write(&part, "mine").unwrap();
+        assert!(desk.publish("Low Tide").unwrap()["to"].as_str().unwrap().ends_with("out/Ann Lee"));
+        assert_eq!(fs::read(&part).unwrap(), b"mine");
+        desk
+    };
+    with("publish-yours-f", "f");
+    let desk = with("publish-yours", "");
     let page = desk.out().join("Ann Lee/index.html");
     let made = fs::read_to_string(&page).unwrap();
     let publish = |n: u8, name: &str| {

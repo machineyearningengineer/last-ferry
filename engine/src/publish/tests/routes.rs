@@ -76,6 +76,28 @@ fn a_chapter_left_out_stays_out_whatever_happens_to_it() {
 }
 
 #[test]
+fn what_you_switch_off_is_remembered_before_you_publish() {
+    let desk = two("routes-looked");
+    let id = desk.0.series()["Low Tide"].clone();
+    let look = |more: Value| {
+        let mut told = json!({ "series": id, "to": desk.out() });
+        told.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        desk.0.ask("publish", told).unwrap()
+    };
+    let hidden = desk.row("Low Tide")["line"].clone();
+    look(json!({ "leave": hidden }));
+    desk.is("Low Tide", "left");
+    // Another comic has its own, and choosing there changes nothing here.
+    desk.0.put("Night Boat/1.cbz", 7);
+    desk.publish_as("Night Boat", json!({ "leave": "" })).unwrap();
+    desk.0.put("Low Tide/Hidden.cbz", 3);
+    desk.publish("Low Tide").unwrap();
+    assert!(!holds(&desk.out(), &[2, 3]));
+    look(json!({ "leave": "" }));
+    desk.is("Low Tide", "new");
+}
+
+#[test]
 fn a_changed_chapter_can_be_left_as_it_was() {
     let desk = two("routes-older");
     desk.publish("Low Tide").unwrap();

@@ -46,7 +46,7 @@ pub(crate) const PUBLISH: Action = Action {
         may(
             "leave",
             Kind::Text,
-            "Chapters to leave out: their `line` or `same`, with a space between them. The ones you left out last time, unless you say otherwise",
+            "Chapters to leave out: their `line` or `same`, with a space between them. It remembers them, so without this it’s the ones from last time",
         ),
         may("check", Kind::Text, "What this said when you looked. It publishes exactly that"),
     ],
@@ -220,6 +220,14 @@ fn publish(a: &Asked) -> R<Answer> {
     }
     let mut seen = review(a, &shelf, &state, by, dir.as_ref().ok())?;
     let check = code(&seen.data)?;
+    // What you leave out is only ever remembered here, as soon as you say so and before anything that can fail. An app
+    // needn't remember it too, and the next look knows, whatever became of this one.
+    if a.text("leave").is_some() || said == Some(check.as_str()) {
+        let mut kept = State::read(a.home)?;
+        choice::remember(&mut kept.left, &seen.rows);
+        kept.keep(a.home)?;
+        state.left = kept.left;
+    }
     let Some(said) = said else {
         seen.data["check"] = json!(check);
         seen.data["to"] = json!(Some(to).filter(|to| !to.is_empty()));
@@ -233,11 +241,6 @@ fn publish(a: &Asked) -> R<Answer> {
     if said != check {
         return Err("Something changed since you looked. Look again before you publish".into());
     }
-    // This comes before anything that can fail, so the next try still knows what you left out.
-    let mut kept = State::read(a.home)?;
-    choice::remember(&mut kept.left, &seen.rows);
-    kept.keep(a.home)?;
-    state.left = kept.left;
     let name = profile::name(&shelf)?.ok_or("Choose the name to publish under first: `ferry profile --name NAME`")?;
     let mut dir = dir?;
     // What you said goes into what's signed, so the chapters are signed again and looked at again.

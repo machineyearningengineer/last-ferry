@@ -244,8 +244,12 @@ fn details_from_a_camera_are_said_first_and_only_when_there_are_some() {
     // It's only about what would go out.
     let leave = json!({ "series": desk.0.series()["Low Tide"], "leave": answer.data["chapters"][1]["same"] });
     assert_eq!(desk.0.ask("publish", leave).unwrap()["details"], json!(null));
+    // One that's cut short can't be looked at, and Ferry says that too.
+    let short = page(5);
+    desk.pages("Night Boat/1.cbz", &[short[..short.len() - 12].to_vec()]);
+    assert!(desk.look("Night Boat")["details"].as_str().unwrap().starts_with("Ferry hasn’t looked at every page"));
     // The pages go out as they are.
-    desk.publish("Low Tide").unwrap();
+    desk.publish_as("Low Tide", json!({ "leave": "" })).unwrap();
     assert_eq!(fs::read(desk.at(&camera(2))).unwrap(), camera(2));
 }
 
