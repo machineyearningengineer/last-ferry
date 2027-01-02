@@ -1,7 +1,7 @@
 """Publishes from the real Mac app on one throwaway shelf, and reads it from the link in the app on two others. Never touches a real library.
 node app/build.mjs mac first, then: python3 app/tests/publish-mac.py OUT [app]. WIDE=420 takes the pictures as narrow as the window goes, and SCHEME=dark in the dark.
 It doesn't press the system's own folder panel. The folder that would be chosen there is written down for the app instead."""
-import functools, http.server, json, os, subprocess, sys, threading
+import functools, http.server, json, os, subprocess, sys, threading, zlib
 from pathlib import Path
 import look
 
@@ -29,9 +29,9 @@ class Shelf(look.Lab):
         at = Path(self.home, "Library/Application Support/page.lastferry.app"); at.mkdir(parents=True, exist_ok=True)
         code = "import Foundation; let a = CommandLine.arguments; try! URL(fileURLWithPath: a[1], isDirectory: true).bookmarkData().write(to: URL(fileURLWithPath: a[2]))"
         subprocess.run(["swift", "-e", code, str(folder), str(at / "ferry-published")], check=True)
-    def chapter(self, title, n):
+    def chapter(self, title, n, photo=b""):
         to = Path(self.home, "Comics", title, f"Chapter {n}"); to.mkdir(parents=True)
-        for page in range(1, 4): (to / f"{page}.png").write_bytes(look.picture(f"{title}{n}{page}", 120, 176))
+        for page in range(1, 4): (to / f"{page}.png").write_bytes((lambda p: p[:33] + photo + p[33:])(look.picture(f"{title}{n}{page}", 120, 176)))
         self.cli("look")
     def id(self, title): return next(s["id"] for s in self.cli("series")["series"] if s["title"] == title)
     def me(self, *more): return json.loads(subprocess.run([look.BIN, "profile", self.home + "/Comics", *more, "--data", self.data, "--json"], env=self.env, text=True, capture_output=True, check=True).stdout)
@@ -74,10 +74,19 @@ try:
     link = ann.me()["link"]
     ann.seen("09-profile", tide + me, "Your key starts")
     ann.seen("10-nothing-new", tide, "Nothing new to publish")
+    # A chapter of photos says so first. Left out, it stays out the next time too.
+    taken = b"eXIf" + b"MM\0*\0\0\0\x08\0\0\0\0\0\0"
+    ann.chapter("Low Tide", 6); ann.chapter("Low Tide", 7, (len(taken) - 4).to_bytes(4, "big") + taken + zlib.crc32(taken).to_bytes(4, "big"))
+    ann.seen("13-photos", tide, "3 pages hold details a camera or an app added", "Publish 2 chapters")
+    photos = ann.cli("publish", ann.id("Low Tide"))["chapters"][-1]
+    ann.seen("14-left-out", tide + f"press:publish-{photos['same']};wait:1500;" + go, "1 chapter of Low Tide")
+    ann.seen("15-still-out", tide, "Nothing new to publish")
+    check("it's still left out", [c["state"] for c in ann.cli("publish", ann.id("Low Tide"))["chapters"]] == ["published"] * 6 + ["left"])
+    check("its photos never reached the folder", not any(b"eXIf" in f.read_bytes() for f in folder.rglob("*") if f.is_file()))
     # Somebody else, with only the link.
     ben.seen("20-pasted", paste(link))
     check("the other shelf has all of it", any(s["title"] == "Low Tide" for s in ben.cli("series")["series"]))
-    read = ben.open("Low Tide"); ben.seen("21-series", read, "Published by Ann Lee"); ben.seen("22-publisher", read + "press:made-by;wait:2500;", "Ann Lee", "Comics about the sea", "https://example.org/ann", "On your shelf")
+    read = ben.open("Low Tide"); ben.seen("21-series", read, "Published by Ann Lee, key "); ben.seen("22-publisher", read + "press:made-by;wait:2500;", "Ann Lee", "Key ", "Comics about the sea", "https://example.org/ann", "On your shelf")
     ben.seen("23-not-theirs", read + sheet, "It was published by “Ann Lee”")
     # A second series reaches them by the same link.
     boat = ann.open("Night Boat") + sheet; ann.seen("12-second-series", boat + go, "1 chapter of Night Boat")
