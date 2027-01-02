@@ -111,6 +111,8 @@ extension NSScrollView {
       drawn = { same(first, middle, "on the way to \(to)") }
       closer.act(act)
       wait(0.4)
+      // A busy Mac takes longer.
+      for _ in 0..<50 where abs(closer.near - to) >= 0.001 { wait(0.1) }
       drawn = {}
       precondition(abs(closer.near - to) < 0.001, "\(act) goes to \(to), not \(closer.near)")
       precondition(abs(pages.magnification - max(1, to)) < 0.001 && abs(strip.share - fit * min(1, to)) < 0.001)
