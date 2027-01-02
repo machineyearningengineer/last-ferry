@@ -119,7 +119,8 @@ fn a_wrong_clock_leaves_finished_stretches_alone() {
             .all("select began, ended from yours.counting where shelf = ? order by spot", [shelf.folder()], read)
             .unwrap()
     };
-    let before = rows();
+    let before = [("2098-01-01".into(), Some("2098-02-01".into())), ("2098-03-01".into(), None)];
+    assert_eq!(rows(), before, "starting again leaves the finished one");
     assert_eq!(look(&shelf, &today)["since"], json!(today));
     assert_eq!(rows(), before, "looking changes nothing");
     assert_eq!(add(&shelf, &all[0], &today, 9, 60, false), true);
