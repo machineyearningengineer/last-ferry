@@ -83,6 +83,7 @@ fn another_one_is_seen_however_it_was_opened() {
         ("Contents/MacOS/Ferry", "", "something else"),
         ("../Helpers/../MacOS/Ferry", "Contents/Resources", "-"),
     ] {
+        let before = lab.trace().len();
         let mut other = Command::new(path)
             .current_dir(place.app.join(from))
             .arg0(name)
@@ -92,7 +93,6 @@ fn another_one_is_seen_however_it_was_opened() {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let before = lab.trace().len();
         until("the other one", || lab.trace().len() > before || other.try_wait().unwrap().is_some());
         let seen = place.open_elsewhere(&program).unwrap();
         other.kill().unwrap();
