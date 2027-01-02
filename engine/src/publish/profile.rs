@@ -4,7 +4,7 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, may},
     disk,
-    line::{Line, Place},
+    line::{Line, Place, Stop},
     shelf::Shelf,
     sign, web,
 };
@@ -152,7 +152,11 @@ fn tried(state: &State, by: PublicKey) -> R<()> {
     }
     let to = Place { host: state.at.clone(), fallback: None, by, lock: 0, plain: true, way: None };
     let raw = Line::new(to).get(Thing::Newest(by), Latest::MOST).map_err(|e| {
-        format!("Ferry can’t read it there yet: {e}. Check that everything in the folder is at that address")
+        let why = match e.downcast_ref::<Stop>() {
+            Some(Stop::Missing) => "the folder isn’t at that address".to_string(),
+            _ => e.to_string(),
+        };
+        format!("Ferry can’t read it there yet: {why}. Check that everything in the folder is there")
     })?;
     let latest: Latest = list::open(&raw, by).map_err(|_| "Something else is at that address")?;
     if latest.number < state.number {

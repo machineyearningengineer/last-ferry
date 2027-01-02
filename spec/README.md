@@ -30,6 +30,8 @@ A **notice** is the only file that ever changes. It’s under 8 KB and says “m
 
 A publisher sharing multiple folders gives each one a random, persistent `shelf` identifier in its signed notice. Compare sequence numbers within the same key and shelf. A replaced signing key stays replaced across every shelf. Older notices without an identifier share one history per key. A folder name, address or invitation does not identify a version history.
 
+<a id="a-publishers-profile"></a>**A publisher’s profile** is two optional fields in the signed shelf: `about`, one line, and `links`, a list of web addresses. They’re only the word of whoever signed them, as `name` is. Two publishers can use one name, so show the key when they do. Show the first 300 characters of `about` and the first five HTTPS links in full, and never open one by yourself.
+
 A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Ours are mostly pictures, so we call them pages everywhere else.
 
 **A long shelf comes in parts,** so one new chapter doesn’t send the whole list again. `items` is the start of the shelf, and `parts` names the rest, in order. Each part is a file under its own print: a bare JSON list of entries, up to 1 MB. Nobody signs it, because the signed shelf already names its exact bytes. A shelf and its parts are never more than 64 MB together. Keep the parts you have, and you only ask for the ones you don’t.
@@ -197,7 +199,7 @@ Nobody hands out certificates for homes, so TLS doesn’t say who answered. The 
 
 Somebody in the middle has two lines with two different secrets, so neither the proof nor the signature they pass on fits. All they learn is which address you called, and that you asked who was there.
 
-A public shelf’s link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry always opens a private line, whatever the link starts with.** A plain file server can’t open one, so its link has to say so: `http://HOST/?plain#KEY`. Everything from it is still checked. Anybody on the way can see what was asked for, so a plain server is never asked about something that came over a private line.
+A public shelf’s link is `http://HOST/#KEY`, so a browser can open it too. **Another ferry always opens a private line, whatever the link starts with.** A plain file server can’t open one, so its link has to say so: `http://HOST/?plain#KEY`. A folder on a web host is `https://HOST/FOLDER/#KEY`, or `http://HOST/FOLDER/?plain#KEY`. HTTPS always means a file server, because a ferry has no certificate. The host has to say how long each file is, and a redirect is not followed. Everything from it is still checked. Anybody on the way can see what was asked for, so a plain server is never asked about something that came over a private line.
 
 A browser won’t open these lines, because it only accepts certificates from the companies it knows. Reading in a browser on another computer is still plain HTTP, and only works with a public shelf.
 

@@ -59,8 +59,12 @@ fn before(at: &Path, key: &SecretKey) -> R<Option<Before>> {
     Ok(Some((latest, library, items)))
 }
 /// The folder to use: the one you chose if it's yours already or has nothing in it, and a new one inside it if not.
-pub(super) fn find(a: &Asked, shelf: &Shelf, to: &Path, key: &SecretKey, name: &str) -> R<Folder> {
-    let to = to.canonicalize().map_err(|_| format!("There’s no folder at {}", to.display()))?;
+/// `last` is the one from before. It's still the one if you choose what it's in, even if you have a new name now.
+pub(super) fn find(a: &Asked, shelf: &Shelf, to: &Path, last: &Path, key: &SecretKey, name: &str) -> R<Folder> {
+    let mut to = to.canonicalize().map_err(|_| format!("There’s no folder at {}", to.display()))?;
+    if last.parent() == Some(&to) && place(last, Thing::Newest(key.public())).exists() {
+        to = last.to_path_buf();
+    }
     let home = a.home.canonicalize()?;
     if [&shelf.root, &home].iter().any(|private| to.starts_with(private)) {
         return Err("Choose a folder outside your library. Everything in this one will be public".into());

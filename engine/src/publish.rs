@@ -285,7 +285,7 @@ fn publish(a: &Asked) -> R<Answer> {
     let new = seen.rows.into_iter().filter(|row| row.state != "refused" && !left.contains(&row.work.same()));
     let new: Vec<(Out, Release)> = new.filter_map(|row| row.out).collect();
 
-    let mut dir = folder::find(a, &shelf, Path::new(to), &key, &name)?;
+    let mut dir = folder::find(a, &shelf, Path::new(to), Path::new(&last), &key, &name)?;
     let (added, total) = dir.add(a, &shelf, &mut state, &key, &name, new)?;
     state.titles.insert(format!("{} {}", shelf.folder(), hex(&seen.series.place)), seen.title.clone());
     state.to = dir.at.display().to_string();

@@ -83,6 +83,10 @@ fn a_folder_with_something_else_in_it_is_left_alone() {
     desk.0.put("Low Tide/2.cbz", 2);
     let again = desk.publish("Low Tide").unwrap();
     assert_eq!((again["to"].as_str().unwrap(), &again["chapters"]), (to.as_str(), &json!(2)));
+    // So does a choice of the same place, once she goes by another name.
+    desk.0.ask("profile", json!({ "name": "Ann L" })).unwrap();
+    desk.0.put("Low Tide/4.cbz", 4);
+    assert_eq!(desk.publish("Low Tide").unwrap()["to"], to);
     // A page that says it's hers and isn't readable stops everything.
     let by = fs::read_dir(format!("{to}/by")).unwrap().next().unwrap().unwrap().path();
     fs::write(&by, "{}").unwrap();
