@@ -1,6 +1,7 @@
 //! What another reading app, such as KOReader, may ask of your own shelf. It's a catalogue in OPDS, and nothing here leads to
 //! anything else a ferry has. Who's asking is for the caller to check, before it answers and before it says what was wrong.
 extern crate alloc;
+use crate::head::{Top, number};
 use alloc::{string::String, vec::Vec};
 
 /// The longest name, search or place in an address, as it's written there.
@@ -68,40 +69,16 @@ pub struct Asked {
 
 /// Reads the top of a request. Nothing, if it isn't for the catalogue, isn't only reading, or came without a password.
 pub fn asked(head: &[u8]) -> Option<Asked> {
-    let mut lines = core::str::from_utf8(head).ok()?.split("\r\n");
-    let mut first = lines.next()?.split(' ');
-    let (method, path, version, None) = (first.next()?, first.next()?, first.next()?, first.next()) else {
-        return None;
-    };
-    let only_head = match method {
+    let top = Top::read(head).filter(|top| top.size == 0)?;
+    let only_head = match top.method {
         "GET" => false,
         "HEAD" => true,
         _ => return None,
     };
-    let mut stay = match version {
-        "HTTP/1.1" => true,
-        "HTTP/1.0" => false,
-        _ => return None,
-    };
-    let ask = address(path)?;
-    let mut basic = None;
-    for (name, value) in lines.filter_map(|line| line.split_once(':')) {
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("authorization") {
-            let (kind, secret) = value.split_once(' ')?;
-            if basic.is_some() || !kind.eq_ignore_ascii_case("basic") || secret.is_empty() {
-                return None;
-            }
-            basic = Some(String::from(secret));
-        } else if name.eq_ignore_ascii_case("transfer-encoding")
-            || name.eq_ignore_ascii_case("content-length") && value != "0"
-        {
-            return None;
-        } else if name.eq_ignore_ascii_case("connection") && value.eq_ignore_ascii_case("close") {
-            stay = false;
-        }
-    }
-    Some(Asked { ask, basic: basic?, only_head, stay })
+    let ask = address(top.path)?;
+    let (kind, secret) = top.one("authorization")?.split_once(' ')?;
+    let basic = (kind.eq_ignore_ascii_case("basic") && !secret.is_empty()).then(|| secret.into())?;
+    Some(Asked { ask, basic, only_head, stay: top.stay })
 }
 
 fn address(whole: &str) -> Option<Ask> {
@@ -121,19 +98,17 @@ fn address(whole: &str) -> Option<Ask> {
         ("cover", place) => Ask::Cover { place: hex(place)? },
         ("page", name) => {
             let (name, page) = name.split_once('/')?;
-            // `parse` takes a plus, and there's only one way to write an address.
-            let page = page.bytes().all(|b| b.is_ascii_digit()).then(|| page.parse().ok())??;
-            Ask::Page { book: book(name)?, page }
+            Ask::Page { book: book(name)?, page: number(page)? }
         }
         ("book", name) => Ask::Book { book: book(name.strip_suffix(".cbz")?)? },
         _ => return None,
     })
 }
-fn hex(text: &str) -> Option<String> {
+pub(crate) fn hex(text: &str) -> Option<String> {
     let fits = !text.is_empty() && text.len() <= MOST && text.len().is_multiple_of(2);
     (fits && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then(|| text.into())
 }
-fn book(text: &str) -> Option<String> {
+pub(crate) fn book(text: &str) -> Option<String> {
     hex(text).filter(|text| text.len() == 64)
 }
 /// What somebody typed, out of an address.

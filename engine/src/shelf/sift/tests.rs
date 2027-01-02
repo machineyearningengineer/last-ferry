@@ -30,7 +30,7 @@ pub(crate) fn every_way(shelf: &Shelf) {
     for sort in Sort::ALL {
         for stage in [None].into_iter().chain(Stage::ALL.map(Some)) {
             for saved in [false, true] {
-                let sift = Sift { stage, saved, sort, asks: Asks::default() };
+                let sift = Sift { stage, saved, sort, asks: Asks::default(), sees: Sees::You };
                 let (first, end) = shelf.sifted(&sift, &[], 5).unwrap();
                 assert_eq!(first.len(), if stage.is_none_or(|stage| stage == Stage::New) { 5 } else { 0 }, "{sift:?}");
                 let second = end.map(|end| shelf.sifted(&sift, &end, 5).unwrap().0).unwrap_or_default();

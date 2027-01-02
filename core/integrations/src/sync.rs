@@ -1,8 +1,9 @@
 //! Your place, the way KOReader syncs it (KOSync). It names a book by part of its MD5 and counts pages in an order of its own.
 //! Who's asking is for the caller to check, before it answers and before it says what was wrong.
 extern crate alloc;
+use crate::head::Top;
 use alloc::string::String;
-use core::{cmp::Ordering, str};
+use core::cmp::Ordering;
 
 /// The most an app may say about one place.
 pub const MOST: u64 = 16 << 10;
@@ -36,42 +37,14 @@ pub struct Asked {
 
 /// Reads the top of a request. Nothing, if it isn't about a place, or came without a password.
 pub fn asked(head: &[u8]) -> Option<Asked> {
-    let mut lines = str::from_utf8(head).ok()?.split("\r\n");
-    let mut first = lines.next()?.split(' ');
-    let (method, path, version, None) = (first.next()?, first.next()?, first.next()?, first.next()) else {
-        return None;
-    };
-    let mut stay = match version {
-        "HTTP/1.1" => true,
-        "HTTP/1.0" => false,
+    let top = Top::read(head)?;
+    let ask = match (top.method, top.path.strip_prefix("/opds/")?, top.size) {
+        ("GET", "users/auth", 0) => Ask::Known,
+        ("PUT", "syncs/progress", size @ 1..=MOST) => Ask::Put { size },
+        ("GET", path, 0) => Ask::Get { book: book(path.strip_prefix("syncs/progress/")?)? },
         _ => return None,
     };
-    let (mut key, mut size) = (None, None);
-    for (name, value) in lines.filter_map(|line| line.split_once(':')) {
-        let value = value.trim();
-        if name.eq_ignore_ascii_case("x-auth-key") {
-            if key.replace(book(value)?).is_some() {
-                return None;
-            }
-        } else if name.eq_ignore_ascii_case("content-length") {
-            // `parse` takes a plus, and there's only one way to write a length.
-            let long = value.bytes().all(|b| b.is_ascii_digit()).then(|| value.parse::<u64>().ok())??;
-            if size.replace(long).is_some() {
-                return None;
-            }
-        } else if name.eq_ignore_ascii_case("transfer-encoding") {
-            return None;
-        } else if name.eq_ignore_ascii_case("connection") && value.eq_ignore_ascii_case("close") {
-            stay = false;
-        }
-    }
-    let ask = match (method, path.strip_prefix("/opds/")?, size) {
-        ("GET", "users/auth", None | Some(0)) => Ask::Known,
-        ("PUT", "syncs/progress", Some(size @ 1..=MOST)) => Ask::Put { size },
-        ("GET", path, None | Some(0)) => Ask::Get { book: book(path.strip_prefix("syncs/progress/")?)? },
-        _ => return None,
-    };
-    Some(Asked { ask, key: key?, stay })
+    Some(Asked { ask, key: book(top.one("x-auth-key")?)?, stay: top.stay })
 }
 /// An MD5, in hex. That's also how an app names a book.
 pub fn book(text: &str) -> Option<String> {

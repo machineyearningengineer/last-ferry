@@ -5,7 +5,7 @@ import { registerHooks } from "node:module"
 const note = (at, book, more) => ({ id: `online/${at}/${book}`, page: 7, count: 20, done: false, title: "Chapter 3 · Moth", series: "Blue Hour", when: 500, at, ...more })
 const asked = []
 let trouble = null, troubles = []
-let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false
+let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false, kept = []
 export async function ask({ name, told }) {
   const { list, at } = JSON.parse(told)
   asked.push(name)
@@ -15,6 +15,7 @@ export async function ask({ name, told }) {
   // With no place to go, this is only the list of servers. With one, it would ask the server.
   if (name === "browse") { assert.equal(at, undefined); return JSON.stringify({ servers }) }
   if (name === "reading") return JSON.stringify({ series: here })
+  if (name === "notes") return JSON.stringify({ notes: kept, next: null })
   // Whether it's a title on your list. None of these are.
   if (name === "whose") return JSON.stringify({ is: null, maybe: null })
   throw Error(`Unexpected ${name}`)
@@ -29,7 +30,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { unread, reading, startedOnline, onlineSeries, chapter, browse } = await import("../app.ts").finally(() => hook.deregister())
+  const { unread, reading, startedOnline, onlineSeries, chapter, browse, jottings } = await import("../app.ts").finally(() => hook.deregister())
   const shelf = async () => (await reading(0)).map(({ s }) => s.id)
   const mine = { id: "1", title: "Blue Hour", here: 3, chapters: 3, missing: 0, read: 1, cover: "aa", first: "r1", now: null, when: 400_000 }
 
@@ -77,5 +78,19 @@ async function check() {
   assert.deepEqual([wrong.count, wrong.all.length], [300, 20])
   assert.deepEqual(wrong.all[1], { file: "Old/1.cbz", name: "1.cbz", why: "Page 3.jpg: damaged", more: 1 })
   console.log("ok   what you've started online, and files with something wrong")
+
+  // A note says its series, unless the chapter's name already starts with it.
+  const says = async (series, title) => {
+    kept = [{ id: "1", page: 1, note: "lamp", quote: "", boxes: [], line: [], pen: null, title, series }]
+    return (await jottings(0, "", "", "")).items[0].title
+  }
+  assert.equal(await says("Salt", "Salty Dogs"), "Salt, Salty Dogs")
+  assert.equal(await says("Room 1", "Room 12"), "Room 1, Room 12")
+  assert.equal(await says("Salt", "Salt 2"), "Salt 2")
+  assert.equal(await says("Salt", "Salt"), "Salt")
+  assert.equal(await says("Salt", "salt: The End"), "salt: The End")
+  assert.equal(await says("Ebb", "Salt 2"), "Ebb, Salt 2")
+  assert.equal(await says(null, "Loose"), "Loose")
+  console.log("ok   what a note is from")
 }
 check()
