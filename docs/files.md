@@ -42,6 +42,8 @@ Ferry reads the local pages and asks paired devices to verify the same release. 
 | `unreachable` | A paired device could not answer. Reconnect it and retry. |
 | `unconfirmed` | No independent second copy was confirmed. Keep a copy on another device. |
 
+`listed_by` names other people whose shelf had the same pages when Ferry last heard from them, and how long ago that was. They’re who to ask if yours goes bad. It’s what they told you, so a chapter stays in `short` however many listed it. An empty list means nobody has told this device they have it.
+
 A warning does not prove a copy is lost. A clean result covers only the checked chapters at that moment. It cannot establish that two disks are in different homes or count pieces held by strangers. Making room always runs its own checks.
 
 ## Next, if measuring says so

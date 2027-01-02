@@ -14,6 +14,16 @@ This replays a local run of the [JavaScript prototype](prototype/fleet.mjs). The
 
 To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md#i-want-to-send-someone-a-link) from a Mac or Linux computer. The source build also supports [signed chapter discussions and moderation](docs/communities.md) in a separate folder. The Apple reader and CLI can [share an exact chapter or page](docs/fitting-in.md#portable-comic-links) independently of its server. Browser publishing to other readers is still in development.
 
+## What we stand for
+
+- **Ownership.** Your library is yours without us.
+- **Resilience.** A series outlives whoever first shared it.
+- **Distribution.** Any home can pass it on.
+- **Community.** People keep a series going together.
+- **Cool to use.** All of it, without learning how it works.
+
+Each has [a test it hasn’t passed yet](docs/plan.md#what-we-stand-for), and [the bets behind them](docs/plan.md#what-we-have-to-prove) say what would change our minds.
+
 ## Three words
 
 | | |
@@ -32,7 +42,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 | Know how a build is made and checked | [Edge and releases](docs/releases.md) |
 | Know what was chosen, and what was turned down | [Decisions](docs/decisions.md) |
 | Use it with my site, app or community | [Fitting in](docs/fitting-in.md) |
-| Follow a page turn through the engine and sync | [Inside Ferry](docs/architecture.md) |
+| See the layers and what’s underneath, and follow a page turn | [Inside Ferry](docs/architecture.md) |
 | Write code with it | [The docs](https://lastferry.page/docs) |
 | Write my own version | [The format](spec/README.md) |
 | Know about phones and desktops | [Clients](docs/clients.md) |

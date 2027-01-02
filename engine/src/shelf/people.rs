@@ -51,6 +51,21 @@ impl Shelf {
         }
         change.finish()
     }
+    /// Other people whose shelf had these pages when we last heard from them, and when that was. It's what they told us, so it
+    /// says who to ask if yours goes. It never means a copy is safe, and nothing may be deleted because of it.
+    pub(crate) fn listed_by(&self, same: &Print) -> R<Vec<(String, Option<u64>)>> {
+        let sql = "select who from yours.theirs where shelf = ? and same = ? order by who";
+        let all = self.db.all(sql, params![self.folder(), same.as_bytes()], |r| r.get::<_, String>(0))?;
+        let mut out = vec![];
+        for key in all {
+            if self.device(|link| link.rsplit_once('#').is_some_and(|(_, its)| its == key))?.is_none() {
+                let said = self.own(&format!("heard {key}"))?.unwrap_or_default();
+                let (at, name) = said.split_once(' ').unwrap_or_default();
+                out.push((name.into(), at.parse().ok()));
+            }
+        }
+        Ok(out)
+    }
     /// Everybody whose shelf has something that's on yours, by name.
     pub(crate) fn people(&self) -> R<Vec<Person>> {
         let sql = "select name, value from yours.choice where shelf = ? and name > 'heard ' and name < 'heard!'";

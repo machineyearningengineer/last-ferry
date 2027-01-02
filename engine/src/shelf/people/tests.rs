@@ -47,3 +47,45 @@ fn each_person_has_the_part_of_your_shelf_thats_on_theirs() {
     assert_eq!(is(all["people"][0]["where"].as_str().unwrap()), "Ash");
     assert_eq!(is("from:ben"), "Ash Birch");
 }
+
+#[test]
+fn a_chapter_says_who_else_listed_it_without_counting_as_safe() {
+    let home = Home::new("listed-by");
+    home.put("Ash/1.cbz", 1);
+    home.put("Birch/1.cbz", 2);
+    let _ = home.series();
+    let shelf = Shelf::open(&home.0.join("home"), &home.0.join("comics").canonicalize().unwrap()).unwrap();
+    let sql = "select w.same from work w join series s on s.id = w.part where s.title = 'Ash'";
+    let same = Print::from_bytes(shelf.db.one(sql, [], |r| r.get::<_, [u8; 32]>(0)).unwrap().unwrap());
+    let theirs = Print::of(b"Ann signed her own");
+    shelf.set_twin(&theirs, &same).unwrap();
+    let (ann, mine) = ("a".repeat(64), "b".repeat(64));
+    let now = crate::answers::now();
+    shelf.heard_from(&ann, "Ann", now - 3 * 86_400).unwrap();
+    shelf.lists(&ann, "one", &[theirs]).unwrap();
+    // Your other device lists it as well. That's for the real check to say, so it isn't somebody else.
+    for (what, value) in [("name", "Desk".to_string()), ("ferry", format!("http://desk.example#{mine}"))] {
+        shelf
+            .keep(&crate::shelf::Fact { about: mine.as_bytes().to_vec(), what: what.into(), spot: 0, value, at: 1 })
+            .unwrap();
+    }
+    shelf.heard_from(&mine, "Desk", now).unwrap();
+    shelf.lists(&mine, "one", &[theirs]).unwrap();
+    let all = home.ask("copies", json!({})).unwrap();
+    let row = |title: &str| {
+        let rows = all["short"].as_array().unwrap();
+        rows.iter().find(|r| r["title"].as_str().unwrap().starts_with(title)).unwrap().clone()
+    };
+    let by = row("Ash")["listed_by"].as_array().unwrap().clone();
+    assert_eq!(
+        by.iter().map(|one| (&one["name"], &one["when"])).collect::<Vec<_>>(),
+        [(&json!("Ann"), &json!("3 days ago"))]
+    );
+    assert_eq!(row("Birch")["listed_by"], json!([]));
+    // Somebody listing it changes nothing about whether it's safe.
+    assert_eq!(row("Ash")["state"], row("Birch")["state"]);
+    // Once she takes it off her shelf, it says so.
+    shelf.lists(&ann, "one", &[]).unwrap();
+    let all = home.ask("copies", json!({})).unwrap();
+    assert!(all["short"].as_array().unwrap().iter().all(|r| r["listed_by"] == json!([])));
+}

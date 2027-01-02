@@ -4,8 +4,9 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, may},
     alone::alone,
-    answers::{hex, unhex},
+    answers::{hex, now, unhex},
     line::Stop,
+    reading::since,
     shelf::Shelf,
 };
 use ferry_core::{Print, http::Thing};
@@ -14,7 +15,7 @@ use std::{collections::HashSet, fmt::Write, path::Path};
 
 pub(crate) const COPIES: Action = Action {
     name: "copies",
-    says: "List local chapters without a confirmed second copy. Reads pages and asks only your paired devices",
+    says: "List local chapters without a confirmed second copy, and whose shelves listed them too. Reads pages and asks only your paired devices",
     needs: &[
         may("after", Kind::Text, "Continue from the previous answer's next, even when its list was empty"),
         may("most", Kind::Number, "How many shelf entries to check, up to 50. 10 unless you say otherwise"),
@@ -55,7 +56,14 @@ fn copies(a: &Asked) -> R<Answer> {
         };
         let title = w.series.as_ref().map_or_else(|| w.title.clone(), |s| format!("{s}, {}", w.label));
         writeln!(text, "{title} ({reason})")?;
-        short.push(json!({"title":title, "release":w.release.map(|p|p.to_string()), "state":state}));
+        let mut listed = vec![];
+        for (name, heard) in w.same().map_or(Ok(vec![]), |same| shelf.listed_by(&same))? {
+            let ago = heard.map(|at| now().saturating_sub(at));
+            writeln!(text, "  on {name}’s shelf too, last heard from {}", since(ago))?;
+            listed.push(json!({"name":name, "ago":ago, "when":since(ago)}));
+        }
+        let release = w.release.map(|p| p.to_string());
+        short.push(json!({"title":title, "release":release, "state":state, "listed_by":listed}));
     }
     writeln!(text, "Checked {checked} local chapters. {} need attention.", short.len())?;
     if let Some(cursor) = &next {

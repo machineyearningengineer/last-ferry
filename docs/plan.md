@@ -1,8 +1,20 @@
 # The plan
 
+## What we stand for
+
+Five pillars. Each one is a promise with a test. **We don’t say a pillar stands until its test has passed on real devices, with people who aren’t us.** None has yet.
+
+| Pillar | What you get | Works today | Stands when |
+|---|---|---|---|
+| **Ownership** | Your library is yours without us | Pages are ordinary files in ordinary folders, and nobody signs in. `ferry export` writes out what you’ve read and marked. Places in chapters you read from a server without keeping them aren’t in it yet | You delete the app and its data, and get your books, places and notes back from ordinary files |
+| **Resilience** | A series outlives whoever first shared it | A complete copy opens with its source gone. Damaged files mend from anybody who listed them. `ferry copies` says which chapters have no second copy on your devices, and whose shelves listed them | One of three homes goes dark for good. The other two are told what has too few copies left, and every chapter still opens |
+| **Distribution** | Any home can pass it on | People you invite, public shelves and plain folders on any web host. [A hundred pretend homes](../research/town/README.md) copy from one that can be reached. A home behind a router has to open a port first | Two homes behind ordinary routers share, with no settings changed |
+| **Community** | People keep a series going together | [Signed discussions and moderation](communities.md) in a folder you pass around | Two homes keep a series and its discussion going for a month, and no other computer holds either |
+| **Cool to use** | Everything above, without learning how it works | The Apple apps open, read, keep your place and discuss. The app invites somebody on the same network while it’s open. Sharing further than that still starts in a terminal | Somebody who’s never opened a terminal does all four on their own, and wants to show a friend |
+
 ## What we optimise
 
-In this order:
+The pillars are what we stand for. When two of them pull apart, this decides, in this order:
 
 1. Pages are always real.
 2. Copies outlive their source.
@@ -48,9 +60,40 @@ Each step ends with something you can see working. We don’t start the next one
 | 7 | **A daily limit on sharing** | Done in the program. The phone app sends nothing to other people, so it has nothing to limit |
 | 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The phone app doesn’t need it until it can publish |
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
-| 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this, once one has [invited the other](../spec/README.md#who-may-come-in). A home behind a router can’t be reached yet, and that finishes step 1 |
+| 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this, once one has [invited the other](../spec/README.md#who-may-come-in). A home behind a router needs a port opened by hand. Reaching one with no settings changed finishes step 1 |
 
-[Signed chapter discussions and moderation](communities.md) work in a separate folder through the CLI. Membership, early access and hosted discussions remain planned.
+[Signed chapter discussions and moderation](communities.md) work in a separate folder, in the Apple apps and the command line. Membership, early access and hosted discussions remain planned.
+
+## What’s next, and who taught us
+
+In this order. Each row makes a pillar stronger, and borrows from somebody who got there first.
+
+| | Next | Learned from | Pillar |
+|---|---|---|---|
+| 1 | **Reach a home behind a router.** Try a direct line first, then something in the middle that only carries sealed bytes | [iroh](https://docs.rs/crate/iroh/1.0.0) does both. [What would decide it](decisions.md#still-deciding) | Distribution |
+| 2 | **Two real homes.** Step 1 ends here | | Distribution |
+| 3 | **Settle only the small shared part:** names, notices, releases and shelves. Everything else can change | [The internet’s own protocols](https://www.rfc-editor.org/rfc/rfc5218.html) spread when anybody could start small | Ownership |
+| 4 | **Give the core to other people’s programs,** with the cases they have to pass | [Git](https://git-scm.com/docs/hash-function-transition.html) keeps one set of rules under many tools | Ownership |
+| 5 | **A promise between friends.** You keep this series for me, I keep that one for you, and both of us are told when it stops being true | [Friendstore](https://doi.org/10.1145/1435497.1435504) backed files up with people you know. [LOCKSS](https://www.lockss.org) has libraries check each other’s copies | Resilience, Community |
+| 6 | **Discussions travel with the shelf,** so nobody passes a folder around | [Scuttlebutt](https://conferences2.sigcomm.org/acm-icn/2019/proceedings/icn19-19.pdf) let friends carry each other’s words | Community |
+| 7 | **Somebody who isn’t us,** twice: one sets it up from the README, and one writes a program from the documents | | Cool to use |
+| 8 | **Phones that hand chapters over with no internet** | [Networks made for long gaps](https://datatracker.ietf.org/doc/html/rfc9171) keep a message until there’s somebody to give it to | Distribution |
+
+## What we have to prove
+
+These are our bets. They’re bold, and any of them could be wrong. Each says what would settle it and what would make us stop.
+
+| Bet | Settled when | We change course if | So far |
+|---|---|---|---|
+| **A home can share a library with no company in the middle** | Two homes behind ordinary routers do it, and whatever carries the line can’t read it. Step 1 | It only works through somebody who can read it, or choose who gets in | Works in one home, and through a port opened by hand |
+| **Friends keep a series alive longer than a site does** | Homes come and go for three months, and every promised series still has two copies. Step 3 | People think a series is safe when it isn’t | Repair works. The promise isn’t built |
+| **Any copy is as good as the original** | Somebody else’s program, written from our documents, takes our pages and refuses changed ones. Step 4 | They have to ask us how it works | Two programs agree. We wrote both |
+| **The rules can be small enough to check, and the same everywhere** | The phone, the program and the browser all run one core | The browser gets slower to use | The program and the apps share it. The browser has a client of its own |
+| **A name can outlive its maths** | A test library moves to a new fingerprint, and every old link still opens | Old and new can’t be tied together without trusting us | [A rule we lean towards](decisions.md#still-deciding). Nothing built |
+| **Phones can carry a library with no internet** | Two phones in flight mode hand over a chapter, and it checks out. Step 3 | Phones won’t stay awake long enough | Nothing built |
+| **Strangers can help without learning what you read** | [A pretend network](privacy.md#what-a-pretend-network-says) first, then a review from outside | Watching a few homes shows who reads what | Measured with made-up homes. Nothing built, and nothing opens to strangers before the review |
+
+What we go low for, and what we borrow, is in [Inside Ferry](architecture.md#the-layers).
 
 How it treats files is in [Handling files](files.md). Phones and desktops are in [Clients](clients.md). Attacks are in [Overload and spam](overload.md).
 

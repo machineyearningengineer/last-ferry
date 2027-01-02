@@ -245,7 +245,7 @@ pub(crate) fn reading(a: &Asked) -> R<Answer> {
 }
 
 /// How long ago, for a person.
-fn since(ago: Option<u64>) -> String {
+pub(crate) fn since(ago: Option<u64>) -> String {
     let some = |n: u64, what| format!("{} ago", many(n, what));
     match ago {
         None => "some time ago".into(),

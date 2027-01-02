@@ -1,5 +1,42 @@
 # Inside Ferry
 
+## The layers
+
+**An app is one way to use Ferry. It’s never where the truth is.** Delete every screen, and the library, the rules and the answers are all still there.
+
+| Layer | What it decides | What it can’t do |
+|---|---|---|
+| [**Core**](../core/README.md) | What’s true. Whether a page is real, which notice is newest, what to fetch next | See a file, the network or a clock. The compiler refuses |
+| [**Engine**](../engine/README.md) | What to keep, and when to ask. Files, disk, network and search | Bend a rule from the core |
+| **Door** ([`app/door`](../app/door)) | Nothing. It carries a question in and an answer out | Know what either of them means |
+| [**App**](../app/README.md), command line and agents | How it looks and feels, and what you meant by a tap | Be the only place that knows something |
+
+[`spec/`](../spec/README.md) says what every layer agrees on, and [`gate/`](../gate) refuses a change that breaks it.
+
+**The apps still decide some things they shouldn’t.** These belong in the engine, and haven’t moved yet:
+
+- Which server chapter you go on from, and which comes before and after it.
+- Whether a server chapter reads as a strip or as pages.
+- How series from a server and from your shelf are merged and counted.
+- Which maker and language a series is listed under, when its chapters disagree.
+- Who the sharing screen says can see your shelf.
+
+## The foundations
+
+The layers say who decides. The foundations are the seven things underneath that we have to get exactly right. In each, we write the rule and borrow the machinery.
+
+| Foundation | What we decide | What we borrow | How we know |
+|---|---|---|---|
+| **Names and format** | Two names: a fingerprint that never changes, and a key that leads to the newest thing | SHA-256, JSON, CBZ | [Cases](../spec/cases.json) two programs both pass |
+| **Keys and secrecy** | Whose word counts, who may come in, and who proves it first | Ed25519 with ML-DSA, TLS 1.3 with ML-KEM, AES-GCM-SIV. [Never our own encryption](decisions.md#no) | [A stranger learns nothing](../ferry/guests.test.mjs). Nobody outside has reviewed it |
+| **Storage** | What has to be on the disk before we say it’s saved, and when a copy may go | Ordinary files, SQLite | [Stopped at any moment](../ferry/interrupt.test.mjs). Not power loss |
+| **Network** | Who to ask, for which page, and how much at once | TCP, HTTP, TLS | [Pretend crowds](../core/laws/crowd.rs) and [a hundred pretend homes](../research/town/README.md). Not real ones |
+| **Compute** | What may take longer as a library grows, and what may not | Threads, and the chip’s own instructions | [Work is counted](performance.md), and fails when it grows too fast |
+| **Time and sync** | Which change wins when two clocks disagree | Nothing. It’s [one short rule](#what-sync-decides) | [A proof](../research/proofs/Sync.lean) and [a model](../research/proofs/Sync.tla) |
+| **Drawing** | How a page opens, turns and keeps up with your finger | [Exact](clients.md#what-we-saw), Metal and the device’s own picture decoders | The app’s checks on a Mac and a simulator. Few real phones |
+
+We don’t go lower than this. Our own compiler, operating system, encryption or coin would be more to trust, and none would save a page. The bold part is [what we have to prove](plan.md#what-we-have-to-prove).
+
 ## Follow a page turn
 
 You follow a friend's link to page seven while you're on page thirty. Where should your phone open tomorrow? **Page thirty.** The Apple reader treats the link as a preview. Turn a page and it starts saving your place again.
