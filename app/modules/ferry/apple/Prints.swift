@@ -61,18 +61,21 @@ private nonisolated func smaller(_ file: CGImageSource, most: Int) -> CGImage? {
   private let kept = NSCache<NSString, Print>()
   init() { kept.totalCostLimit = 96 << 20 }
 
-  private func name(_ from: String, _ most: Int, _ tint: CoverTint?) -> NSString { "\(most) \(tint.map { "\($0.dark) \($0.light) " } ?? "")\(from)" as NSString }
-  func now(_ from: String, most: Int, tint: CoverTint? = nil) -> Print? { kept.object(forKey: name(from, most, tint)) }
+  private func name(_ from: String, _ most: Int, _ tint: CoverTint?, _ big: Bool) -> NSString { "\(big ? "big " : "")\(most) \(tint.map { "\($0.dark) \($0.light) " } ?? "")\(from)" as NSString }
+  /// The biggest file an ordinary picture on a screen may come from. Exact's `ImagePixels.encodedLimit`.
+  private nonisolated static let plain = 16 << 20
+  func now(_ from: String, most: Int, tint: CoverTint? = nil, big: Bool = false) -> Print? { kept.object(forKey: name(from, most, tint, big)) }
   private var loading: [String: Task<Print?, Never>] = [:]
-  func get(_ from: String, most: Int, tint: CoverTint? = nil) async -> Print? {
-    if let it = now(from, most: most, tint: tint) { return it }
+  /// `big` is only for a file that's too big for an ordinary picture. There's nothing for any other.
+  func get(_ from: String, most: Int, tint: CoverTint? = nil, big: Bool = false) async -> Print? {
+    if let it = now(from, most: most, tint: tint, big: big) { return it }
     guard !Task.isCancelled else { return nil }
-    let key = name(from, most, tint) as String
+    let key = name(from, most, tint, big) as String
     if let pending = loading[key] { return await pending.value }
     // One decode even if several views ask during a transition. A view going away
     // must not cancel the shared request for the other views.
     let task = Task<Print?, Never> {
-      guard let data = await Self.bytes(from), let image = await unpack(data, most: most) else { return nil }
+      guard let data = await Self.bytes(from), !big || data.count > Self.plain, let image = await unpack(data, most: most) else { return nil }
       return await Task.detached {
         let worn = tint.flatMap { $0.print(image) } ?? image
         return Print(worn, Self.dye(worn))

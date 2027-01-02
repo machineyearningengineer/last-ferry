@@ -30,10 +30,10 @@ const CHOICES: [&str; 14] = [
 /// Which version a chapter of yours is counts too. If that were forgotten, a fix would look like something new. So does a
 /// publisher's seal that a file lost, or what you changed would look like yours alone, what people are called, and which
 /// comics on a server you kept, or what you remember one there as. So does which chapter KOReader has, and where it was,
-/// and which number a chapter has in Mihon.
+/// and which number a chapter has in Mihon. And so does what was here once, or what you deleted would come back by itself.
 fn chosen(name: &str) -> bool {
     CHOICES.contains(&name)
-        || ["fix ", "heard ", "kept ", "kosync ", "mihon ", "seal ", "details ", "story "]
+        || ["came ", "fix ", "heard ", "kept ", "kosync ", "mihon ", "seal ", "details ", "story "]
             .iter()
             .any(|kind| name.starts_with(kind))
 }

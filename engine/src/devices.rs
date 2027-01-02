@@ -336,13 +336,14 @@ pub(crate) fn sync(a: &Asked) -> R<Answer> {
             json!({ "id": id, "name": name, "link": link, "heard": heard, "on": on, "listed": listed, "unreadable": unreadable, "why": why }),
         );
     }
+    let (rest, short) = everywhere::offers(&shelf, &whoami::device(a.home)?, KEEP)?;
     if all.is_empty() {
         text = "Only this device is yours so far. Run `ferry pair FOLDER` to add another".into();
     }
     Ok(Answer {
         well,
         ..Answer::new(
-            json!({ "devices": all, "news": news, "bring": everywhere::brought(&shelf)? }),
+            json!({ "devices": all, "news": news, "bring": everywhere::brought(&shelf)?, "rest": rest, "short": short }),
             text.trim_end().into(),
         )
     })

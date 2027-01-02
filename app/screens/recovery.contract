@@ -21,7 +21,7 @@ members App:
   derive code_out = shown_at == wakes
   // Asked for with your devices, so it's known before you get here. A Mac's sheet that grows while it's still shrinking stays small.
   resource recovery = recoveryNow(visit) as shape Recovery else empty() when showing == "devices"
-  mutation recovery_code as shape string[4] then codeMade
+  mutation recovery_code as shape string[4] then recoveryMade
     on failed(e):
       recovery_wrong = said(e.message)
   mutation recovery_checked as shape Typed then codeChecked
@@ -74,7 +74,7 @@ members App:
     if !recovery_busy:
       recovery_wrong = ""
       send recovery_code = makeCode(theft, recovery_typed.trim(), lost_code)
-  action codeMade:
+  action recoveryMade:
     refresh recovery
     if saving == "make":
       recoveryStep("show")

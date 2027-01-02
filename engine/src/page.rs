@@ -65,8 +65,14 @@ struct Person {
     asked: bool,
 }
 impl People {
-    pub(crate) fn new(places: impl IntoIterator<Item = Place>) -> People {
-        People(places.into_iter().map(|at| Person { by: at.by, line: Line::new(at), asked: false }).collect())
+    /// `idle` means nobody is waiting for it.
+    pub(crate) fn new(places: impl IntoIterator<Item = Place>, idle: bool) -> People {
+        let person = |at: Place| {
+            let (by, mut line) = (at.by, Line::new(at));
+            line.idle = idle;
+            Person { by, line, asked: false }
+        };
+        People(places.into_iter().map(person).collect())
     }
     /// Says who may be asked from here on. Until then, nobody is.
     pub(crate) fn only(&mut self, may: impl Fn(PublicKey) -> bool) {

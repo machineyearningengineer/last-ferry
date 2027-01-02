@@ -218,6 +218,7 @@ fn scan_by(
     if only.is_some() {
         shelf.complete()?; // a few changes can't finish somebody else's look
     }
+    shelf.all_were_here()?;
     let (began, now) = (Instant::now(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?.as_nanos() as i64);
     let requested = if only.is_none() { shelf.requested()? } else { None };
     let (look, sharing, (files, later, _)) = match look {

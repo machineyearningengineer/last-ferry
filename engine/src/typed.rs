@@ -153,7 +153,7 @@ fn ask(s: &mut impl Wire, thing: Thing, host: &str) -> R<Option<Vec<u8>>> {
     s.give(PATIENCE);
     match small(s, http::ask(thing, host, 0).as_bytes(), MOST).map_err(|_| WRONG)? {
         (Heard::Here(..), said) => Ok(Some(said)),
-        (Heard::Full, _) => Err("Your other device is busy. Try again in a moment".into()),
+        (Heard::Full | Heard::Later, _) => Err("Your other device is busy. Try again in a moment".into()),
         (Heard::Missing, _) => Ok(None),
     }
 }

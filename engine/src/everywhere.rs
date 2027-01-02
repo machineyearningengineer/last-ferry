@@ -3,15 +3,15 @@
 use crate::{
     R,
     action::Asked,
-    coming::{self, Note, gone},
+    coming::{self, Note},
     copy::{Copier, Done, KEEP, link},
-    near,
+    disk, near,
     ours::{Device, Ours},
-    shelf::Shelf,
+    shelf::{Shelf, Waits},
+    size,
 };
-use ferry_core::{Print, PublicKey};
+use ferry_core::{Print, PublicKey, verdict::fits};
 use std::{
-    fs,
     path::Path,
     sync::{
         Arc, Condvar, Mutex, PoisonError,
@@ -95,6 +95,7 @@ pub(crate) fn choose(shelf: &Shelf, a: &Asked) -> R<()> {
     }
     if kind.or(bring).is_some() {
         shelf.unset_all("whole ")?;
+        let_sleep(shelf)?;
         nudge();
     }
     Ok(())
@@ -111,6 +112,43 @@ fn brings(shelf: &Shelf, key: &str) -> R<bool> {
         "none" => false,
         _ => is_phone(shelf, key)?,
     })
+}
+
+/// What one of your devices has listed here that would come if its chapters came whole.
+fn waits(shelf: &Shelf, key: &str) -> R<Waits> {
+    let Some(Ok(place)) = near::link(shelf, key)?.map(|at| link(&at)) else { return Ok(Waits::default()) };
+    shelf.waits(&place.by.to_string())
+}
+/// Why that can't all come, if it can't. What's already on its way needs its room too.
+fn short(shelf: &Shelf, some: &Waits, keep: u64) -> R<Option<String>> {
+    let (need, free) = (some.bytes.saturating_add(shelf.on_its_way()?), disk::free(&shelf.root)?);
+    let fine = some.works == 0 || fits(need.saturating_add(some.biggest), keep, free);
+    let (need, free, keep) = (size(need), size(free), size(keep));
+    Ok((!fine).then(|| format!("There isn't room for all of it. That needs {need}, and {free} is free. Ferry always leaves {keep} alone. What you open still comes")))
+}
+/// How much would come if you turned that on, before you do. And once it's on, why it can't all come.
+pub(crate) fn offers(shelf: &Shelf, me: &str, keep: u64) -> R<(String, String)> {
+    let (phone, mut rest, mut why) = (kind(shelf)? == PHONE, 0u64, String::new());
+    for (key, _) in shelf.devices()?.into_iter().filter(|(key, _)| key != me) {
+        if brings(shelf, &key)? {
+            why = short(shelf, &waits(shelf, &key)?, keep)?.unwrap_or(why);
+        } else if phone || is_phone(shelf, &key)? {
+            rest = rest.saturating_add(waits(shelf, &key)?.bytes);
+        }
+    }
+    Ok((if rest > 0 { size(rest) } else { String::new() }, why))
+}
+
+/// What was only coming by itself goes back to being listed, if its device's chapters don't come here whole any more. One you
+/// opened still comes, and one you paused stays as it was.
+fn let_sleep(shelf: &Shelf) -> R<()> {
+    for note in shelf.coming()?.into_iter().filter_map(|release| Note::open(&shelf.root, release)) {
+        let over = note.only_from(&shelf.root).map_or(Ok(false), |key| brings(shelf, &key).map(|yes| !yes))?;
+        if over || note.asleep {
+            coming::rest(shelf, &note.release)?;
+        }
+    }
+    Ok(())
 }
 
 /// Swaps with one of your devices where it was last, or where it is now if that's close by. Also says where that was. A phone
@@ -131,6 +169,7 @@ pub(crate) fn reach(shelf: &Shelf, ours: &Ours, key: &str, said: &str) -> R<(Str
 impl Copier<'_> {
     /// Lists what one of your devices has, if everybody's is wanted (`all`) or its chapters come here whole.
     pub(crate) fn pull_mine(&self, key: &str, at: &str, all: bool, done: &mut Done) -> R<()> {
+        let_sleep(self.shelf)?; // that device may be something else now
         let brings = brings(self.shelf, key)? && self.shelf.looked()?;
         if !(all || brings) {
             return Ok(());
@@ -139,53 +178,50 @@ impl Copier<'_> {
         let listed = self.follow(at, None, done);
         // Written down last, so being stopped halfway only means it's looked at again.
         if brings && (done.queued > 0 || self.shelf.own(&mark)?.as_ref() != Some(&now)) {
-            self.wake_all(link(at)?.by)?;
-            if listed.is_ok() {
+            let fit = self.wake_all(key, link(at)?.by)?;
+            if listed.is_ok() && fit {
                 self.shelf.set(&mark, &now)?;
             }
         }
         listed
     }
-    /// Wakes what one device has listed here. Each chapter comes by itself once. So what you stopped, deleted or let go of to
-    /// make room waits until you open it. A chapter with files that nobody here can open waits too.
-    fn wake_all(&self, by: PublicKey) -> R<()> {
-        let root = &self.shelf.root;
+    /// Wakes what one device has listed here, except what was here once, however it got here. So what you stopped, deleted,
+    /// changed or let go of to make room doesn't come back until you open it. A chapter with files that nobody here can open waits too.
+    /// If they don't all fit, none of them comes and this says no, so it's looked at again once there's room.
+    fn wake_all(&self, key: &str, by: PublicKey) -> R<bool> {
+        let (root, some) = (&self.shelf.root, self.shelf.waits(&by.to_string())?);
+        if let Some(why) = short(self.shelf, &some, self.keep)? {
+            (self.say)(&why);
+            return Ok(false);
+        }
+        if some.works > 0 {
+            (self.say)(&format!("{} to come, {}. {} free", some.works, size(some.bytes), size(disk::free(root)?)));
+        }
         for release in self.shelf.asleep()? {
-            let came = format!("came {release}");
             let Some(note) = Note::open(root, release).filter(|n| n.turn > 0) else { continue };
             let theirs = link(&note.from).is_ok_and(|place| place.by == by);
-            if theirs && self.shelf.own(&came)?.is_none() && coming::opens(&note, root) {
-                note.by_itself(root)?;
+            if theirs && !self.shelf.came_once(&release)? && coming::opens(&note, root) {
+                if !brings(self.shelf, key)? {
+                    break; // you turned it off meanwhile
+                }
+                note.by_itself(root, key)?;
                 note.wake(self.shelf)?;
-                self.shelf.set(&came, "1")?;
                 nudge(); // somebody has to fetch it now
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 
-/// Nobody asked for it here. It's from another device of yours.
-const ITSELF: &str = "itself";
 impl Note {
-    fn by_itself(&self, root: &Path) -> R<()> {
-        Ok(fs::write(self.at(root).with_file_name(ITSELF), "")?)
-    }
-    fn came_by_itself(&self, root: &Path) -> bool {
-        self.at(root).with_file_name(ITSELF).exists()
-    }
-    /// You want it now, whatever it costs.
-    pub(crate) fn asked_for(&self, root: &Path) -> R<()> {
-        gone(fs::remove_file(self.at(root).with_file_name(ITSELF)))
-    }
     /// What comes by itself waits while every byte costs something, unless you're reading it.
     pub(crate) fn waits_for_wifi(&self, root: &Path) -> bool {
-        metered() && self.came_by_itself(root) && self.reading(root).is_none()
+        metered() && self.idle(root)
     }
 }
 
-/// Fetches what came by itself, for a program that's sharing. What you asked for yourself waits for `ferry resume`. It goes
-/// on beside the rounds, so a long chapter doesn't hold them up.
+/// Fetches what came by itself and what you opened, for a program that's sharing. Anything else you asked for waits for
+/// `ferry resume`. It goes on beside the rounds, so a long chapter doesn't hold them up.
 pub(crate) fn carrier(shelf: &Shelf, home: &Path) -> impl Fn() + use<> {
     let (root, home, busy) = (shelf.root.clone(), home.to_path_buf(), Arc::new(AtomicBool::new(false)));
     move || {
@@ -203,20 +239,27 @@ pub(crate) fn carrier(shelf: &Shelf, home: &Path) -> impl Fn() + use<> {
 }
 fn carry(root: &Path, home: &Path) -> R<()> {
     let shelf = Shelf::open(home, root)?;
-    let mine = |n: &Note| n.came_by_itself(root) && !n.held(root);
-    if !coming::all(&shelf)?.iter().any(mine) {
+    let mine =
+        |n: &Note| n.came_by_itself(root) || n.reading(root).is_some() || coming::opened(root).contains(&n.release);
+    if !coming::all(&shelf)?.iter().any(|n| mine(n) && !n.held(root)) {
         return Ok(());
     }
     let copier = Copier { shelf: &shelf, home, keep: KEEP, say: &|_| {} };
-    copier.carry_selected(&mut Done::default(), &mine)
+    copier.carry_selected(&mut Done::default(), &mine, true)
 }
 
+#[cfg(test)]
+mod before;
+#[cfg(test)]
+mod paid;
+#[cfg(test)]
+mod roomy;
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::private::Private;
     use serde_json::{Map, Value, json};
-    use std::thread::sleep;
+    use std::{fs, thread::sleep};
 
     fn until(what: impl Fn() -> bool, secs: u64) -> bool {
         let end = Instant::now() + Duration::from_secs(secs);

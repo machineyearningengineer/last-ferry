@@ -5,12 +5,17 @@ mod call;
 mod host;
 mod members;
 mod swap;
-use crate::{R, action::Asked, disk};
+use crate::{
+    R,
+    action::Asked,
+    discussion::{Folder, tidy},
+    disk,
+};
 pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, MEMBERS, REMOVE, SYNC};
 use ferry_core::{Print, PublicKey, name};
 pub(crate) use host::{Seat, answer};
 pub(crate) use members::{end_all, hosting, ways};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 pub(crate) use swap::keep;
 
@@ -27,7 +32,40 @@ fn word<'a>(row: &'a Value, of: &str) -> &'a str {
 }
 /// A name somebody typed or sent, made safe to show. A blank one is no name.
 pub(crate) fn called(said: &str) -> Option<String> {
-    (!said.trim().is_empty()).then(|| name::clean(said))
+    let said = tidy::name(said);
+    // Cutting a long one short can leave half of something.
+    (!said.is_empty()).then(|| tidy::name(&name::clean(&said)))
+}
+/// Whether a name in a list is this one, however an older Ferry wrote it down.
+fn same(row: &Value, name: &str) -> bool {
+    called(name).is_some_and(|name| called(word(row, "name")) == Some(name))
+}
+/// A name somebody types here, if there's nothing hidden in it.
+fn typed(a: &Asked, need: &str) -> R<Option<String>> {
+    Ok(a.text(need).map(tidy::typed).transpose()?.and_then(called))
+}
+const SHORT: &str = "Choose a name up to 40 characters";
+/// One that others see beside what somebody says.
+fn short(a: &Asked, need: &str) -> R<Option<String>> {
+    let name = typed(a, need)?;
+    if name.as_ref().is_some_and(|name| name.chars().count() > 40) { Err(SHORT.into()) } else { Ok(name) }
+}
+/// The name others see beside what you say. Until a host chooses one, it's what the community is called.
+pub(crate) fn speaks(row: &Value) -> String {
+    let name = if nameless(row) { word(row, "name") } else { word(row, "as") };
+    tidy::name(&name.chars().take(40).collect::<String>())
+}
+/// Whether a host hasn't chosen that name yet.
+pub(crate) fn nameless(row: &Value) -> bool {
+    row["mine"] == true && word(row, "as").is_empty()
+}
+/// The first name a host comments with is theirs from then on.
+pub(crate) fn name_host(home: &Path, community: PublicKey, name: &str) -> R<()> {
+    set(home, community, |row| {
+        if let Some(name) = called(name).filter(|_| nameless(row)) {
+            row["as"] = json!(name);
+        }
+    })
 }
 /// The ones you're in.
 fn rows(home: &Path) -> R<Vec<Value>> {
@@ -41,6 +79,33 @@ fn every(home: &Path) -> R<Vec<Value>> {
     disk::saved(&home.join(FILE), "list of your communities", |row| {
         key(row, "community").is_some() && row["name"].is_string() && row["mine"].is_boolean()
     })
+}
+const CLOSED: &str = "what's kept here can't be read";
+/// How it is in one of them.
+struct Seen<'a> {
+    state: &'a str,
+    members: u64,
+    waiting: usize,
+    refused: usize,
+}
+/// One that can't be read says so, and never stops the others.
+fn seen<'a>(home: &Path, community: PublicKey, row: &'a Value) -> Seen<'a> {
+    let own = row["mine"] == true;
+    let look = || -> R<(u64, (usize, usize))> {
+        let members = if own { host::joined(home, community)? as u64 } else { 0 };
+        Ok((members, Folder::managed(home, community)?.waiting()?))
+    };
+    let all = look().inspect_err(|e| eprintln!("ferry: a community can't be read: {e}"));
+    let state = match word(row, "state") {
+        _ if row["ended"] == true => "ended",
+        "ended" => "ended",
+        _ if all.is_err() => "unreadable",
+        _ if own => "ok",
+        "" => "never",
+        state => state,
+    };
+    let (members, (waiting, refused)) = all.unwrap_or_default();
+    Seen { state, members: if own { members } else { row["members"].as_u64().unwrap_or(0) }, waiting, refused }
 }
 /// Changes the list, one program at a time.
 fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {
@@ -73,7 +138,7 @@ pub(crate) fn named(a: &Asked, need: &str) -> R<PublicKey> {
     if let Some(key) = PublicKey::read(said) {
         return Ok(key);
     }
-    let all: Vec<_> = rows(a.home)?.into_iter().filter(|row| word(row, "name") == said).collect();
+    let all: Vec<_> = rows(a.home)?.into_iter().filter(|row| same(row, said)).collect();
     match all.as_slice() {
         [one] => key(one, "community").ok_or_else(|| "You aren't in that community".into()),
         [] => Err("You aren't in a community called that".into()),

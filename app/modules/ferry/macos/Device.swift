@@ -13,6 +13,16 @@ import UniformTypeIdentifiers
   nonisolated static let home = URL.applicationSupportDirectory.appending(path: "page.lastferry.app/ferry")
   nonisolated static let lost = #"{"error":"I can’t find the folder your comics are in. If it’s on another disk, plug it in and open Ferry again."}"#
   static let woke = NSApplication.didBecomeActiveNotification
+  /// Somebody can see a page of ours and is using Ferry, and whether the screen only went dark.
+  static var dark: Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
+  static var shown: Bool { NSApp.isActive && !dark && NSApp.windows.contains { $0.isVisible && !($0 is NSPanel) && $0.level == .normal && $0.occlusionState.contains(.visible) } }
+  /// When either may have changed.
+  static var changes: [(NotificationCenter, Notification.Name)] {
+    let (here, work) = (NotificationCenter.default, NSWorkspace.shared.notificationCenter)
+    return [(here, NSApplication.didBecomeActiveNotification), (here, NSApplication.didResignActiveNotification), (here, NSWindow.didChangeOcclusionStateNotification),
+      (work, NSWorkspace.screensDidSleepNotification), (work, NSWorkspace.screensDidWakeNotification), (work, NSWorkspace.willSleepNotification)]
+  }
+  static let leaving = NSApplication.willTerminateNotification
   var called: String { Host.current().localizedName ?? "Mac" }
   private var open = false
   /// A Mac app goes on while you're in another one.

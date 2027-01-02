@@ -33,11 +33,12 @@ mod shown;
 mod shown_to;
 mod sift;
 mod signed;
+mod stats;
 mod trial;
 mod yours;
 
 use crate::{R, chapter, order, scan};
-pub(crate) use away::numbered;
+pub(crate) use away::{Waits, numbered};
 pub(crate) use chapters::Chapter;
 use db::Db;
 pub(crate) use db::GAP;
@@ -84,6 +85,7 @@ impl Shelf {
         let shelf = Shelf { db, called, root: root.to_path_buf() };
         if new {
             shelf.catch_up()?;
+            shelf.db.settle(db::settle::PASSING);
         }
         Ok(shelf)
     }

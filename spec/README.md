@@ -405,11 +405,13 @@ This works for anybody’s shelf. Your own devices do it for each other.
 
 Nobody pushes. **The device that wants a chapter asks for it,** so a phone that’s short of room is never sent a shelf, and a device you removed has nothing to ask with.
 
-- **Each device says what it is, in `kind`.** A computer fetches what’s on your phones. A phone lists everything and fetches what you open. Either can be told `all` or `none`.
+- **Each device says what it is, in `kind`.** A computer fetches what’s on your phones. A phone lists everything and fetches what you open. Either can be told `all` or `none`. Turning it off stops what was still coming by itself, unless you opened it.
 - **A device that hears a new `list` looks at that library again.** It looks again after being stopped halfway too, because it only writes down that it looked once it has.
-- **Each chapter comes by itself once.** What you deleted, stopped or made room with stays away until you open it. So does a chapter with a file Ferry can’t open.
-- **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait.
-- **A device whose address changed is looked for.** Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
+- **What was here once doesn’t come back by itself,** however it got here. A device writes down the pages of every chapter it has, and keeps that when its index is made again. So what you deleted, stopped, changed or made room with stays away until you open it. So does a chapter with a file Ferry can’t open. This is only about one device, so the others aren’t told.
+- **What you open comes first,** and the last thing you opened before the rest. That’s looked at again after every chapter.
+- **It all has to fit.** What’s on its way counts too, and so does the space a device always leaves alone. If it doesn’t fit, nothing more comes by itself, and it’s looked at again on the next round.
+- **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait. That holds at both ends. A device that asks one of its own for a page nobody opened says `ferry-idle: 1`. If sending costs something there, the answer is 503 with `ferry-later: 1`, and it asks again later. Without the header it’s sent, so an older Ferry still gets everything. Nobody gets more by saying it.
+- **A computer whose address changed is looked for.** A phone isn’t. It calls the others when it’s opened. Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
 - **Which devices have a chapter is asked with `GET /verified/RELEASE`,** the same as for making room. The last yes is kept with its time, to show while that device is away. Nothing is ever deleted because of it.
 
 ### A recovery code
@@ -479,10 +481,12 @@ Whoever starts a community keeps its messages, and members swap with that ferry 
 |---|---|
 | `GET /talk` with a new link | `{"community", "name", "about", "proof"}`. `proof` is a signed `line` list for this line, by the community’s key. So nobody can say they keep a community they don’t |
 | `PUT /talk` | A `line` list signed by the writer’s key. `{"in": true}`, or `{"in": false, "no": "used"}` or `"removed"`. The first writer to do this is the only one the link is for. Each new line needs it again |
-| `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids, with comments before what answers them. Nothing from a banned writer is listed, except to that writer |
+| `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids, with comments before what answers them. Nothing from a banned writer is listed, except to that writer. They get the decisions and their own messages, and no `members` |
 | `GET /talk/ID` | One message or decision |
-| `PUT /talk/ID` | One comment or response. `{"kept": true}` or `{"kept": false}`. A vote or a retraction is only kept once, and only if its comment is here |
+| `PUT /talk/ID` | One comment or response. `{"kept": true, "no": null}`, or `{"kept": false, "no": WHY}`. A vote or a retraction is only kept once, and only if its comment is here |
 
-Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends, `/talk` says `{"ended": true}`.
+`WHY` is one word. Each ferry has sentences of its own for these, and treats any other word as no reason, so a host can’t put words on your screen. These may pass: `off` is comments off, `paused` is no new people, `full` is the community, `chapter` is the chapter, also when it has 12,288 files with what was put aside, or 16,384 for a retraction, `share` is what one member gets in a chapter, `most` is what one gets in all, `removed` is a banned writer, and `aside` answers something a banned writer said. These don’t: `gone` answers something that isn’t here, `twice` is a second vote or retraction, and `wrong` is anything that isn’t their message for this community.
+
+Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends, `/talk` says `{"ended": true}`. A writer who’s banned and still has one can sit down, so they hear if they’re let back in. A banned writer with a new link hears `"removed"`. Showing another link on the same line starts again from nothing.
 
 A message travels as one line of JSON, up to 1,024 bytes, and then the signed envelope. That line is `{"series", "label"}`, what the writer’s ferry calls the series and the chapter. **Nobody signs it,** so it’s only ever shown as a hint. Both ends treat what they get as hostile: they check the size before reading, then the signature, the community and the writer, and they work out the ID themselves. Decisions only ever come from whoever keeps the community.
