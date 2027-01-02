@@ -1,21 +1,23 @@
 //! The talk of a community Ferry looks after itself, in its private data. Everything that arrives here came from somebody
 //! else, so each file is checked first and its name is always worked out again.
 use super::{
-    BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Response, data, disk, fs,
-    govern, json,
+    BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, Response, aside, disk,
+    fs, govern, json,
 };
-use crate::community;
+use crate::{action::Asked, answers::now, community};
 use ferry_core::{
     SecretKey,
     list::{self, List},
 };
 use ferry_discussion::Decision;
 use serde_json::Value;
+use std::time::Instant;
 
 /// The most one message and the words beside it can take.
 pub(crate) const MOST: u64 = if Comment::MOST > Decision::MOST { Comment::MOST } else { Decision::MOST } + HINT as u64;
 /// What a message is about, in words: the series and the chapter. Nobody signs it, so it only ever goes beside one message.
 const HINT: usize = 1 << 10;
+const HOUR: u64 = 60 * 60;
 /// The most messages a community can hold.
 pub(crate) const ALL: usize = CANDIDATES;
 
@@ -93,10 +95,13 @@ impl Folder {
             _ => Ok(()),
         }
     }
-    /// Every message here, by its id.
+    /// Every message here, by its id. What you said yourself counts as soon as you're let back in, though it may not all
+    /// have moved yet.
     pub(crate) fn messages(&self) -> R<BTreeMap<Print, PathBuf>> {
         let id = |path: &PathBuf| Print::read(path.file_stem()?.to_str()?.split_once('-')?.1);
-        let all = self.files(None)?.into_values().flatten();
+        let mine = if self.joined() { self.own_aside()? } else { vec![] };
+        let mine = if mine.is_empty() || self.banned(self.key()?.public())? { vec![] } else { mine };
+        let all = self.here(|_| true)?.into_values().flatten().chain(mine.into_iter().map(|(_, path)| path));
         Ok(all.filter_map(|path| Some((id(&path)?, path))).collect())
     }
     /// Every decision that counts, in order.
@@ -105,8 +110,10 @@ impl Folder {
     }
     /// A file from here, with what it's about beside it.
     pub(crate) fn wrapped(path: &Path) -> R<Vec<u8>> {
-        let hint = fs::read(path.with_extension("about")).ok().and_then(|raw| serde_json::from_slice(&raw).ok());
-        let raw = if path.extension().is_some_and(|end| end == "decision") { fs::read(path)? } else { data(path)? };
+        let hint =
+            fs::read(aside::usual(path).with_extension("about")).ok().and_then(|raw| serde_json::from_slice(&raw).ok());
+        let raw =
+            if path.extension().is_some_and(|end| end == "decision") { fs::read(path)? } else { aside::raw(path)? };
         Ok(close(&hint.unwrap_or_else(|| json!({})), &raw))
     }
     /// What a message is about, in words, as its writer's Ferry said it.
@@ -117,13 +124,29 @@ impl Folder {
     pub(crate) fn note(&self, release: Print, id: Print, hint: &Value) -> R<()> {
         disk::secret(&self.dir.join(format!("{release}-{id}.about")), hint.to_string().as_bytes())
     }
-    /// Keeps the decisions that come next, in order. It stops at the first that doesn't follow.
-    pub(crate) fn follow(&self, some: &[Vec<u8>]) -> R<()> {
+    /// Keeps the decisions that come next, in order. It stops at the first that doesn't follow, and when time's up, after
+    /// one more than there was before.
+    pub(crate) fn follow(&self, some: &[Vec<u8>], until: Instant) -> R<()> {
         let mut h = History::read(self)?;
-        some.iter().try_for_each(|raw| h.take(self, raw))
+        for (n, raw) in some.iter().enumerate() {
+            if n > 0 && Instant::now() >= until {
+                return Err("there was no time left for every decision".into());
+            }
+            h.take(self, raw)?;
+        }
+        Ok(())
     }
-    pub(crate) fn community(&self) -> PublicKey {
-        self.group
+    /// The last decision here, to see whether there's been another.
+    pub(crate) fn latest(&self) -> R<Option<String>> {
+        match fs::read_to_string(self.identity.join("latest-decision")) {
+            Ok(last) => Ok(Some(last)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+    /// One message at a time goes in, so two can't both take the last place. Taken before the decisions are read.
+    pub(crate) fn turn(&self) -> R<fs::File> {
+        disk::turn(&self.dir, "keep")
     }
     /// What signs for you here. In a community you started it's the community's own key.
     pub(crate) fn key(&self) -> R<SecretKey> {
@@ -147,6 +170,48 @@ impl Folder {
     fn waiting_at(&self, id: Print) -> PathBuf {
         self.dir.join(format!("{id}.waiting"))
     }
+    /// What goes beside a message in a community: what it's about, for people without that copy, and that it hasn't been
+    /// sent.
+    pub(super) fn beside(&self, a: &Asked, release: Print, id: Print, takes_back: Option<Print>) -> R<()> {
+        if self.row.is_none() {
+            return Ok(());
+        }
+        if let Some(work) = a.shelf()?.work_of(&release)? {
+            let (series, label) = (work.series.as_ref().unwrap_or(&work.title), &work.label);
+            self.note(release, id, &json!({ "series": community::called(series), "label": community::called(label) }))?;
+        }
+        // Taking back what they never heard has nothing to wait for.
+        self.waits(id, self.joined() && !takes_back.is_some_and(|comment| self.is_waiting(comment)))
+    }
+    fn back_at(&self, comment: Print) -> PathBuf {
+        self.dir.join(format!("{comment}.back"))
+    }
+    /// Once it's taken back, a comment is never sent, even by a swap that's going on. Written after what takes it back, so
+    /// stopping in between never loses the comment.
+    pub(super) fn back(&self, comment: Print, by: &str) -> R<()> {
+        if self.joined() { disk::secret(&self.back_at(comment), by.as_bytes()) } else { Ok(()) }
+    }
+    pub(crate) fn taken_back(&self, release: Print, comment: Print) -> bool {
+        let by = fs::read_to_string(self.back_at(comment)).ok().and_then(|by| Print::read(&by));
+        by.is_some_and(|by| {
+            // It may be on its way back from there.
+            let (name, me) = (format!("{release}-{by}.comment"), self.key());
+            me.is_ok_and(|me| self.aside(me.public()).join(&name).exists()) || self.dir.join(&name).exists()
+        })
+    }
+    /// Remembers why the host didn't keep one of your messages, when that was, and the last decision there then.
+    pub(crate) fn refuse(&self, id: Print, why: &Refused, last: &str) -> R<()> {
+        let said = json!({ "no": why.0, "when": now(), "last": last });
+        disk::secret(&self.waiting_at(id), said.to_string().as_bytes())
+    }
+    /// Why the host didn't keep it, and whether it's worth asking again: something changed there, or an hour went by.
+    pub(crate) fn refused(&self, id: Print, last: &str) -> Option<(Refused, bool)> {
+        let said: Value = serde_json::from_slice(&fs::read(self.waiting_at(id)).ok()?).ok()?;
+        let why = Refused::read(said["no"].as_str()?);
+        let again = said["last"] != last || now().abs_diff(said["when"].as_u64().unwrap_or(0)) >= HOUR;
+        let again = again && why.passes();
+        Some((why, again))
+    }
     /// Remembers whether the host has one of your messages.
     pub(crate) fn waits(&self, id: Print, yes: bool) -> R<()> {
         let at = self.waiting_at(id);
@@ -159,10 +224,18 @@ impl Folder {
     pub(crate) fn is_waiting(&self, id: Print) -> bool {
         self.joined() && self.waiting_at(id).exists()
     }
-    pub(crate) fn waiting(&self) -> R<usize> {
+    /// How many of yours the host hasn't heard yet, and how many it didn't keep. What you've taken back is neither.
+    pub(crate) fn waiting(&self) -> R<(usize, usize)> {
         if !self.joined() {
-            return Ok(0);
+            return Ok((0, 0));
         }
-        Ok(self.messages()?.into_keys().filter(|id| self.is_waiting(*id)).count())
+        let back = |id, path: &Path| {
+            let release = path.file_name().and_then(|name| Print::read(name.to_str()?.split_once('-')?.0));
+            release.is_some_and(|release| self.taken_back(release, id))
+        };
+        let all = self.messages()?.into_iter().filter(|(id, path)| self.is_waiting(*id) && !back(*id, path));
+        let all = all.map(|(id, _)| id);
+        let (refused, waiting): (Vec<_>, Vec<_>) = all.partition(|id| self.refused(*id, "").is_some());
+        Ok((waiting.len(), refused.len()))
     }
 }

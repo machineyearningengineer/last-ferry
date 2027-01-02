@@ -30,7 +30,7 @@ for (const name of ["Who?", "Con", "A/B: C"]) {
   const odd = ask("bob", "comment", name, "Hi"), said = ask("bob", "comments").comments.find(c => c.id === odd.id)
   check(`a name stays as it was written: ${name}`, said.name === name); ask("bob", "respond", odd.id, "retract")
 }
-{ const odd = ask("bob", "comment", "Eve\u202eevE", "Hi"); check("but never turns the words around", ask("bob", "comments").comments.find(c => c.id === odd.id).name === "EveevE"); ask("bob", "respond", odd.id, "retract") }
+for (const odd of [["Eve\u202eevE", "Hi"], ["Eve", "H\u200bi"]]) check("but nothing hidden goes in", /nobody can see/.test(ask("bob", "comment", ...odd).error) && ask("bob", "comments").comments.every(c => c.say !== "Hi"))
 const reply = ask("bob","comment","Red","Agreed", "--reply", post.id)
 check("a reader without the comic can reply", reply.by && reply.by !== post.by)
 const hidden = ask("alice","comments")

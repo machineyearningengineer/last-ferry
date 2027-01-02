@@ -212,7 +212,7 @@ component Carry:
               if preview != "" && preview != (s.cover ?? ""):
                 if inked:
                   column(position="absolute", right=4, bottom=4, width="40%", padding=2, background-color=look.panel, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true, testId=`preview-${s.id}`):
-                    cover-art(cover=`${at}/f/${preview}`, round=look.cover_corner, whole=true, width="100%", aspect-ratio="600 / 880", aria-hidden=true)
+                    cover-art(cover=`${at}/f/${preview}`, round=look.cover_corner, whole=true, own=false, width="100%", aspect-ratio="600 / 880", aria-hidden=true)
                 else:
                   column(position="absolute", right=4, bottom=4, width="40%", padding=2, box-sizing="border-box", background-color=look.panel, border-radius=look.cover_corner, pointer-events="none", aria-hidden=true, testId=`preview-${s.id}`):
                     Picture(src=`${at}/f/${preview}`, wide=60, tall=88, whole=true, corner=look.cover_corner, behind="transparent", says="", color=look.sub, edged=true)
