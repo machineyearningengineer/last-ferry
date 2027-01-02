@@ -23,6 +23,9 @@ module:
   async discussion(action: string, group: string, told: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
+  // Times your reading, if you've asked for that. `what` is "at" for the chapter you're reading now, or none, "turn" for a sign
+  // that you're still there, and "done" when you reach its end.
+  async meter(what: string, release: string) -> bool
   stream copying: string latest-value
   // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
   async add() -> int
@@ -92,11 +95,14 @@ module:
     prop on: bool
     prop dark: string
     prop light: string
-  // A cover in those two colours. `round` is how round its corners are, and `whole` shows all of it instead of filling its place.
+  // A cover in those two colours, or in its `own`. `round` is how round its corners are, and `whole` shows all of it instead of
+  // filling its place. In its own it stands in for a picture whose file is too big for `image`, and says which it drew. For any other it draws nothing.
   view cover-art:
     prop cover: string
     prop round: string
     prop whole: bool
+    prop own: bool
+    event drew(cover: string)
   // Put it in a box that gets smaller as you watch, and a Mac won't cut the box short on the way.
   view clip-hold:
     // It changes size by itself. Under your hand there's nothing to wait for.

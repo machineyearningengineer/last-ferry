@@ -1,5 +1,6 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
 mod reading;
+pub(super) mod settle;
 use super::rows::Stamp;
 use crate::{R, disk};
 use ferry_core::Print;
@@ -21,7 +22,7 @@ fn retry() -> impl FnMut(i32) -> bool {
         if tries == 0 {
             since = Instant::now();
         }
-        if since.elapsed() >= Duration::from_secs(5) {
+        if since.elapsed() >= settle::patience() {
             return false;
         }
         std::thread::sleep(RETRY);
@@ -147,6 +148,8 @@ impl Db {
         db.pragma_update(Some("yours"), "journal_mode", "wal")?;
         // Somebody's place in a book can't be fetched again, so this waits for the disk.
         db.pragma_update(Some("yours"), "synchronous", "full")?;
+        // What you forget is written over, not only marked as free.
+        db.pragma_update(Some("yours"), "secure_delete", true)?;
         let has = |table: &str| -> rusqlite::Result<bool> {
             db.query_row("select exists(select 1 from yours.sqlite_schema where name = ?)", [table], |r| r.get(0))
         };
@@ -165,6 +168,7 @@ impl Db {
              create table if not exists yours.theirs(shelf text not null, who text not null, same blob not null, \
              primary key(shelf, who, same)) without rowid;",
         )?;
+        db.execute_batch(super::stats::TABLES)?;
         db.execute("create index if not exists yours.listed_release on listed(shelf, who, release, scope)", [])?;
         db.execute("create index if not exists yours.theirs_same on theirs(shelf, same, who)", [])?;
         super::yours::INDEXES.iter().try_for_each(|sql| db.execute(sql, []).map(drop))?;
@@ -246,6 +250,11 @@ impl Db {
         for (sql, to) in [("vacuum main into ?", to), ("vacuum yours into ?", &to.with_file_name("yours.db"))] {
             self.it()?.execute(sql, [to.to_string_lossy()])?;
         }
+        // How long you read for stays where it was counted. Nothing has opened this copy yet, so no log of it is left either.
+        let copy = Connection::open(to.with_file_name("yours.db"))?;
+        copy.pragma_update(None, "journal_mode", "memory")?;
+        copy.pragma_update(None, "secure_delete", true)?;
+        copy.execute_batch("begin; delete from spent; delete from counting; commit")?;
         Ok(())
     }
     /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
