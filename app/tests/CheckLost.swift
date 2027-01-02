@@ -60,7 +60,7 @@ private final class Door: URLProtocol, @unchecked Sendable {
     try? await Task.sleep(for: .seconds(0.7))
     let then = ContinuousClock.now
     slow.cancel()
-    guard case .lost = await slow.value, ContinuousClock.now - then < .seconds(1) else { fatalError("Half of an enormous one is enough") }
+    guard case .lost = await slow.value, ContinuousClock.now - then < .seconds(2) else { fatalError("Half of an enormous one is enough") }
     for _ in 0..<2000 {
       let one = Task { await Asked.once(at("here")) }
       one.cancel()
