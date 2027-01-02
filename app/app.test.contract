@@ -6960,7 +6960,7 @@ test "with no community, a chapter offers to start one or join one":
 
 test "a long discussion opens at the newest and keeps somewhere to type":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
-  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "m14", "said": [{"id": "m1", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m2", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m3", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m4", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m5", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m6", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m7", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m8", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m9", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m10", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m11", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m12", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m13", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m14", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "m14", "deep": 0, "said": [{"id": "m1", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m2", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m3", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m4", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m5", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m6", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m7", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m8", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m9", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m10", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m11", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m12", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m13", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m14", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
   answer call "syncClub" with "ok"
   size 390x844
   clock data
@@ -6980,7 +6980,7 @@ test "a long discussion opens at the newest and keeps somewhere to type":
   expect layout "said-m1" bottom <= 0
   expect layout "club-say" bottom <= layout "discussion-sheet" bottom
   answer call "sayClub" with "m15"
-  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "m15", "said": [{"id": "m1", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m2", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m3", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m4", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m5", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m6", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m7", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m8", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m9", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m10", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m11", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m12", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m13", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m14", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m15", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "m15", "deep": 0, "said": [{"id": "m1", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m2", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m3", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m4", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m5", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m6", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m7", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m8", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m9", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m10", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m11", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m12", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m13", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m14", "name": "Jay", "who": "", "say": "The harbour at the start is lovely, and it comes back later than you would think.", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "m15", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
   type "club-say" "Hello"
   tap "club-send"
   clock data
@@ -6993,7 +6993,7 @@ test "a long discussion opens at the newest and keeps somewhere to type":
 
 test "what’s said about a chapter is in the order it came, and you add to it at the bottom":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
-  answer call "readClub" with {"group":"k1","release":"r2","covered":2,"last":"b","said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "b", "name": "Ines", "who": "", "say": "I know", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": true}]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":2,"last":"b","deep": 0, "said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "b", "name": "Ines", "who": "", "say": "I know", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": true}]}
   answer call "syncClub" with "ok"
   size 390x844
   clock data
@@ -7025,7 +7025,7 @@ test "what’s said about a chapter is in the order it came, and you add to it a
   expect tree has "club-wrong"
   expect state club_draft.say == "Hello"
   answer call "sayClub" with "c"
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"c","said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "c", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": true}]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"c","deep": 0, "said":[{"id": "a", "name": "Jay", "who": "", "say": "What a sun", "page": 3, "votes": 1, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "c", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": true}]}
   tap "club-send"
   clock data
   clock +100
@@ -7037,7 +7037,7 @@ test "what’s said about a chapter is in the order it came, and you add to it a
   answer call "answerClub" with "c"
   tap "said-take-c"
   expect name "said-take-c" == "Press again to take it back. Copies people already have may keep the words"
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   tap "said-take-c"
   clock data
   clock +100
@@ -7046,7 +7046,7 @@ test "what’s said about a chapter is in the order it came, and you add to it a
 
 test "a comment waits when the Ferry that keeps the community is closed":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "Blue Hour", "mine": false, "as": "Wren", "members": 0, "waiting": 1, "refused": 0, "state": "away"},{"key": "k2", "name": "Low tide", "about": "Blue Hour", "mine": false, "as": "Wren", "members": 0, "waiting": 0, "refused": 0, "state": "ended"}]
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","said":[{"id": "a", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "", "later": false, "under": false}]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","deep": 0, "said":[{"id": "a", "name": "Wren", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "", "later": false, "under": false}]}
   answer call "syncClub" with "away"
   size 390x844
   clock data
@@ -7062,7 +7062,7 @@ test "a comment waits when the Ferry that keeps the community is closed":
   clock data
   expect tree has "club-away"
   expect text "said-waiting-a" == "Sends when the Ferry that keeps Night readers is open"
-  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   tap "club-pick-k2"
   clock data
   clock settle
@@ -7095,7 +7095,7 @@ test "a community whose files can’t be read says so, and never looks joined":
 
 test "what you type stays with the community you typed it in, whatever else changes":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k2", "name": "Low tide", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   answer call "syncClub" with "ok"
   size 390x844
   clock data
@@ -7117,21 +7117,206 @@ test "what you type stays with the community you typed it in, whatever else chan
   clock settle
   expect state club_key == "k1"
   expect state club_draft.say == "For the first"
-  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   tap "club-pick-k2"
   clock data
   clock settle
   expect state club_draft.say == ""
   expect disabled "club-send"
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   tap "club-pick-k1"
   clock data
   clock settle
   expect state club_draft.say == "For the first"
 
+test "a community that starts late never takes over where you’re typing":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep":0,"said":[]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  tap "club-others"
+  clock settle
+  tap "club-start"
+  type "club-name" "Two"
+  type "club-as" "Wren"
+  answer call "startClub" with "k2"
+  defer call "startClub"
+  tap "club-make"
+  tap "close"
+  clock settle
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  expect state club_busy == true
+  type "club-say" "For One"
+  release call "startClub"
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k2", "name": "Two", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  clock data
+  clock settle
+  clock data
+  expect state club_key == "k1"
+  expect state club_draft.say == "For One"
+
+test "an answer to something that’s gone is sent as a comment of its own":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","deep":1,"said":[{"id": "a", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  tap "said-reply-a"
+  expect tree has "club-replying"
+  type "club-say" "Yes"
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep":0,"said":[]}
+  clock +15000
+  clock data
+  clock settle
+  clock data
+  expect tree missing "club-replying"
+  expect state club_reply == ""
+  expect enabled "club-send"
+
+test "what wasn’t sent before a community ended is never promised":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 1, "refused": 0, "state": "ended"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"b","deep":1,"said":[{"id": "a", "name": "Wren", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "", "later": false, "under": false},{"id": "b", "name": "Wren", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": true, "sent": false, "refused": "Comments are off in this community just now", "later": true, "under": false}]}
+  answer call "syncClub" with "ended"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  expect text "said-waiting-a" == "This wasn’t sent"
+  expect text "said-refused-b" == "Comments are off in this community just now."
+  tap "club-people"
+  clock settle
+  clock data
+  expect text "club-state" == "No longer open to you, 1 comment not sent"
+
+test "the newest is there when it answers something said long ago":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"z","deep":61,"said":[{"id": "a", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "z", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": true},{"id": "m0", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m1", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m2", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m3", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m4", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m5", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m6", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m7", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m8", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m9", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m10", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m11", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m12", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m13", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m14", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m15", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m16", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m17", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m18", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m19", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m20", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m21", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m22", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m23", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m24", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m25", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m26", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m27", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m28", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m29", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m30", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m31", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m32", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m33", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m34", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m35", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m36", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m37", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m38", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m39", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m40", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m41", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m42", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m43", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m44", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m45", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m46", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m47", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m48", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m49", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m50", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m51", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m52", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m53", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m54", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m55", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m56", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m57", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m58", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m59", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  clock +100
+  clock settle
+  expect tree has "said-z"
+  expect tree has "club-earlier"
+  // It doesn't go again when something else is newest.
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"m60","deep":1,"said":[{"id": "a", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "z", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": true},{"id": "m0", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m1", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m2", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m3", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m4", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m5", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m6", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m7", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m8", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m9", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m10", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m11", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m12", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m13", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m14", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m15", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m16", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m17", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m18", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m19", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m20", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m21", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m22", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m23", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m24", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m25", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m26", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m27", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m28", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m29", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m30", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m31", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m32", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m33", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m34", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m35", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m36", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m37", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m38", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m39", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m40", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m41", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m42", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m43", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m44", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m45", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m46", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m47", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m48", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m49", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m50", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m51", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m52", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m53", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m54", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m55", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m56", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m57", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m58", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m59", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false},{"id": "m60", "name": "Jay", "who": "", "say": "Hi", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}]}
+  clock +15000
+  clock data
+  clock settle
+  expect tree has "said-z"
+
+test "what went wrong in one community isn’t said in another":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"},{"key": "k2", "name": "Two", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep":0,"said":[]}
+  answer call "syncClub" with "ok"
+  size 390x844
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "begin"
+  clock settle
+  clock data
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  clock data
+  type "club-say" "Hello"
+  fail call "sayClub" as unavailable times 1
+  tap "club-send"
+  clock data
+  expect tree has "club-wrong"
+  answer call "readClub" with {"group":"k2","release":"r2","covered":0,"last":"","deep":0,"said":[]}
+  tap "club-pick-k2"
+  clock data
+  clock settle
+  expect tree missing "club-wrong"
+
+test "a way in that comes after you’ve closed the sheet isn’t kept":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 0, "waiting": 0, "refused": 0, "state": "ok"}]
+  answer call "clubMembers" with []
+  answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?member=ab#key","code":"M3 3.5h7","typed":null}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock settle
+  clock data
+  type "club-guest" "Ann"
+  defer call "showCode"
+  tap "club-invite"
+  clock data
+  tap "close"
+  clock settle
+  release call "showCode"
+  clock data
+  clock settle
+  expect state code_made == none
+  expect state code_wrong == ""
+
+test "a host is told when the list of people can’t be loaded":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
+  fail call "clubMembers" as unavailable times 9
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock settle
+  clock data
+  expect tree has "club-people-lost"
+
 test "what you type while the last thing is being sent isn’t lost":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","said":[]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"","deep": 0, "said":[]}
   answer call "syncClub" with "ok"
   size 390x844
   clock data
@@ -7156,7 +7341,7 @@ test "what you type while the last thing is being sent isn’t lost":
 
 test "one that wasn’t kept says why":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok"}]
-  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","said":[{"id": "a", "name": "Jay", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": false, "sent": false, "refused": "Comments are off in this community just now", "later": true, "under": false}]}
+  answer call "readClub" with {"group":"k1","release":"r2","covered":0,"last":"a","deep": 0, "said":[{"id": "a", "name": "Jay", "who": "", "say": "Hello", "page": null, "votes": 0, "voted": false, "mine": false, "sent": false, "refused": "Comments are off in this community just now", "later": true, "under": false}]}
   answer call "syncClub" with "ok"
   size 390x844
   clock data
