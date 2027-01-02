@@ -285,7 +285,7 @@ component Care:
                   column(width="100%", gap=4, testId=`sent-${s.of}`):
                     text(s.say, color=look.ink, user-select="text")
                     text(report_says(s), class=Small, color=look.sub, testId=`sent-state-${s.of}`)
-                text("What was decided", class=Name, color=look.ink, role="heading")
+                text(`In ${called}`, class=Name, color=look.ink, role="heading")
             if care.log.isEmpty():
               text("Nothing has been decided here yet.", color=look.sub, testId="log-none")
             for d in care.log.slice(0, shown) key=d.id:

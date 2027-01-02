@@ -1298,14 +1298,15 @@ type Plea = { id: string; decision: string; action: string; name: string; why: s
 type Decided = { id: string; action: string; pace: string; why: string; when: number; name: string; say: string; covered: boolean; page: number | null; mine: boolean; undone: boolean; back_why: string; appeal: string; can_appeal: boolean };
 type Sent = { id: string; action: string; of: string; say: string; state: string; refused: string };
 type Care = { key: string; pace: string; more: number; reports: Reported[]; pleas: Plea[]; log: Decided[]; sent: Sent[] };
-type Row = Record<string, string | null> & { when: number | null; covered?: boolean; page?: number | null; mine: boolean; undone: boolean; can_appeal: boolean; rules: { off: boolean; slow: boolean; trusted: boolean } | null };
+type Row = Record<string, string | null> & { number: number | null; when: number | null; covered?: boolean; page?: number | null; mine: boolean; undone: boolean; can_appeal: boolean; rules: { off: boolean; slow: boolean; trusted: boolean } | null };
 // The same answer with every word in it. Only the ones that were asked for are taken from it.
 const words = (all: { id: string; say: string }[], asked: string[]) => new Map(all.filter(one => asked.includes(one.id)).map(one => [one.id, one.say]));
 const shown = <T extends { id: string; say: string; covered: boolean }>(all: T[], open: Map<string, string>): T[] => all.map(one => open.has(one.id) ? { ...one, say: open.get(one.id)!, covered: false } : one);
 function decided(log: Row[]): Decided[] {
   // Taking something back is part of what it took back, so each decision is there once.
   const back = new Map(log.filter(d => d.action === "undo").map(d => [d.of, d.why ?? ""]));
-  return log.filter(d => d.action !== "undo").map(d => ({
+  // The rules it started with aren't a decision anybody made.
+  return log.filter(d => d.action !== "undo" && !(d.action === "rules" && d.number === 1)).map(d => ({
     id: d.id!, action: d.action!, pace: !d.rules ? "" : d.rules.off ? "off" : d.rules.trusted ? "trusted" : d.rules.slow ? "slow" : "open",
     why: d.why ?? "", when: d.when ?? 0, name: d.name ?? "", say: d.say ?? "", covered: d.covered ?? false, page: d.page ?? null, mine: d.mine, undone: d.undone, back_why: back.get(d.id) ?? "",
     appeal: d.appeal ?? "", can_appeal: d.can_appeal,
