@@ -48,7 +48,7 @@ component MadeBy:
         if m.key != "" && !m.yours:
           row(width="100%", padding="12px 0 0"):
             button(press=open(m.key), appearance="none", class=Touch, display="flex", align-items="center", testId="made-by"):
-              text(`Published by ${called_by(m.name, m.short)}${m.alike.isEmpty() || m.name == "" ? "" : `, key ${m.short}`}`, class=Strong, color=look.ink, text-align="left", text-decoration="underline")
+              text(`Published by ${called_by(m.name, m.short)}${m.name == "" ? "" : `, key ${m.short}`}`, class=Strong, color=look.ink, text-align="left", text-decoration="underline")
       none:
         column(width=0)
 

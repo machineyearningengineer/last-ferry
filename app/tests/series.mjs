@@ -5,6 +5,9 @@ import { registerHooks } from "node:module"
 const calls = []
 let delay, notes = [], refuse = false
 const asked = [], sought = []
+const draw = (title, same, state) => ({ title, same, state, release: `r${title}`, pages: 9, why: null })
+const review = { title: "Low Tide", lang: [], people: [], name: "Ann Lee", short: "abcd", ready: 1, reworded: false, first: true, why: null, check: "c1", details: "1 page holds details",
+  chapters: [draw("1", "s1", "new"), draw("2", "s2", "left"), draw("2 again", "s2", "left"), draw("3", "s3", "published")] }
 const chapter = (maker, lang) => ({ maker, lang, others: [] })
 const a = chapter("Ann", "en"), b = chapter("Bo", "fr")
 const shelves = { short: [a, a, b], long: [...Array(251).fill(a), ...Array(251).fill(b)], later: [...Array(251).fill(a), ...Array(252).fill(b)], empty: [] }
@@ -12,6 +15,10 @@ export function ask({ name, told }) {
   if (name === "notes") {
     sought.push(JSON.parse(told))
     return JSON.stringify({ notes, next: null })
+  }
+  if (name === "publish") {
+    asked.push([name, JSON.parse(told)])
+    return JSON.stringify(JSON.parse(told).check ? { title: "Low Tide", added: 1, to: "/web" } : review)
   }
   if (name === "note" || name === "notebook") {
     asked.push([name, JSON.parse(told)])
@@ -35,8 +42,9 @@ export function ask({ name, told }) {
 }
 function unexpected() { throw Error("Unexpected bridge call") }
 export { unexpected as pointed, unexpected as steer, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers,
-  unexpected as open, unexpected as publishPlace, unexpected as save, unexpected as streamPage, unexpected as uncarry, unexpected as unveil }
+  unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry, unexpected as unveil }
 
+export const publishPlace = () => "/web"
 export function notebookPlace({ how }) {
   asked.push([how])
   return "/notes/"
@@ -48,7 +56,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { about, chapters, chooseNotebook, jot, jottings } = await import("../app.ts").finally(() => hook.deregister())
+  const { about, chapters, chooseNotebook, jot, jottings, publishing, publishNow } = await import("../app.ts").finally(() => hook.deregister())
   const work = (...expected) => assert.deepEqual(calls.splice(0), expected)
   for (const series of ["short", "long", "later"]) {
     const pages = series === "short" ? [""] : ["", "500"]
@@ -132,6 +140,17 @@ async function check() {
   assert.deepEqual(sought.splice(0), [{ most: 100, words: "at dawn" }, { most: 100, series: "7" }])
   notes = []
   console.log("ok   your notes are found by word and by series")
+
+  // What you left out reaches Ferry by its pages, both when it looks and when it publishes.
+  const seen = await publishing("s", [], "", "", "", [], false, 0)
+  assert.deepEqual([seen.rows.map(r => r.id), new Set(seen.left), seen.details], [["s1", "s2"], new Set(["s2"]), "1 page holds details"])
+  await publishing("s", [], "", "", "", ["s1", "s2"], true, 0)
+  await publishing("s", [], "", "", "", [], true, 0)
+  await publishNow("s", [], "", "", "", ["s1", "s2"], true, "c1")
+  await publishNow("s", [], "", "", "", [], false, "c1")
+  assert.deepEqual(asked.splice(0).map(([, told]) => told), [{ series: "s" }, { series: "s", leave: "s1 s2" }, { series: "s", leave: "" },
+    { series: "s", to: "/web", check: "c1", leave: "s1 s2" }, { series: "s", to: "/web", check: "c1" }])
+  console.log("ok   what you left out stays out of what's published")
 
   // A page has one note of its own, however often you write before Ferry says what it's called.
   const kept = (id, page, more) => ({ id, page, note: "", quote: "", boxes: [], line: [], ...more })

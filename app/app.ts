@@ -578,9 +578,11 @@ const spoken = (text: string) => {
 const fields = (told: string[], title: string, lang: string, people: string) => ({
   ...(told.includes("title") ? { title } : {}), ...(told.includes("lang") ? { lang: spoken(lang) } : {}), ...(told.includes("people") ? { people } : {}),
 });
-export async function publishing(series: string, told: string[], title: string, lang: string, people: string, leave: string[], _visit: number) {
+// Until you turn a chapter on or off yourself, Ferry leaves out the ones you left out last time.
+const left = (leave: string[], chose: boolean) => (chose ? { leave: leave.join(" ") } : {});
+export async function publishing(series: string, told: string[], title: string, lang: string, people: string, leave: string[], chose: boolean, _visit: number) {
   const place = await publishPlace({ how: "where" });
-  const look = (more: object) => act("publish", { series, ...(leave.length ? { leave: leave.join(" ") } : {}), ...more });
+  const look = (more: object) => act("publish", { series, ...left(leave, chose), ...more });
   let wrong = "", it;
   try {
     it = await look(fields(told, title, lang, people));
@@ -590,25 +592,28 @@ export async function publishing(series: string, told: string[], title: string, 
     wrong = e instanceof Error ? e.message : "That can’t be used.";
     it = await look({});
   }
-  type Chapter = { title: string; pages: number; state: string; release: string | null; why: string | null };
+  type Chapter = { title: string; pages: number; state: string; same: string | null; why: string | null };
   const all: Chapter[] = it.chapters, whys = new Map<string, Chapter[]>();
   for (const c of all) if (c.state === "refused") whys.set(c.why ?? "", [...(whys.get(c.why ?? "") ?? []), c]);
-  const rows: Row[] = all.filter((c) => ["new", "changed", "left"].includes(c.state)).map((c) => ({
-    id: c.release ?? "", title: c.title, state: c.state,
+  // Two files with the same pages are one chapter to publish, and one row.
+  const once = new Map(all.filter((c) => ["new", "changed", "left"].includes(c.state)).reverse().map((c) => [c.same, c]));
+  const rows: Row[] = [...once.values()].reverse().map((c) => ({
+    id: c.same ?? "", title: c.title, state: c.state,
     more: c.state === "changed" ? "Changed since you published it" : c.pages === 1 ? "1 page" : `${c.pages} pages`,
   }));
   return {
     title: it.title, lang: it.lang.map(tongue).join(", "), people: it.people.join(", "), name: it.name ?? "", short: it.short,
     rows: rows.slice(0, 300), more: Math.max(0, rows.length - 300), had: all.filter((c) => c.state === "published").length,
+    left: all.filter((c) => c.state === "left").map((c) => c.same ?? ""), details: it.details ?? "",
     refused: [...whys].slice(0, 20).map(([why, them]) => ({ why, says: them.length === 1 ? them[0].title : `${them.length} chapters` })),
     ready: it.ready, reworded: it.reworded, first: it.first, why: it.why ?? "", wrong, check: wrong ? "" : it.check,
     folder: place === "/" ? "" : lastPart(place), lost: place === "/",
   };
 }
-export async function publishNow(series: string, told: string[], title: string, lang: string, people: string, leave: string[], check: string) {
+export async function publishNow(series: string, told: string[], title: string, lang: string, people: string, leave: string[], chose: boolean, check: string) {
   const to = await publishPlace({ how: "where" });
   if (!to || to === "/") throw new Error("Ferry can’t open that folder now. Choose it again.");
-  const done = await act("publish", { series, to, check, ...(leave.length ? { leave: leave.join(" ") } : {}), ...fields(told, title, lang, people) });
+  const done = await act("publish", { series, to, check, ...left(leave, chose), ...fields(told, title, lang, people) });
   return { title: done.title, added: done.added, folder: lastPart(done.to), path: done.to };
 }
 export async function choosePublishPlace(): Promise<boolean> {

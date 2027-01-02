@@ -56,7 +56,7 @@ answer call "marks" with {"items":[{"title":"Blue Hour - Chapter 2","label":"Cha
 
 answer call "servers" with []
 answer call "linkable" with []
-answer call "publishing" with {"title":"Low Tide","lang":"English","people":"Ann Lee","name":"Ann Lee","short":"abcd efgh jkmn","rows":[{"id":"r1","title":"Chapter 1","more":"12 pages","state":"new"},{"id":"r2","title":"Chapter 2","more":"1 page","state":"new"}],"more":0,"had":0,"refused":[],"ready":2,"reworded":false,"first":true,"why":"","wrong":"","check":"c1","folder":"Web","lost":false}
+answer call "publishing" with {"title":"Low Tide","lang":"English","people":"Ann Lee","name":"Ann Lee","short":"abcd efgh jkmn","rows":[{"id":"r1","title":"Chapter 1","more":"12 pages","state":"new"},{"id":"r2","title":"Chapter 2","more":"1 page","state":"new"}],"more":0,"had":0,"left":[],"details":"","refused":[],"ready":2,"reworded":false,"first":true,"why":"","wrong":"","check":"c1","folder":"Web","lost":false}
 answer call "publisherMe" with {"name":"Ann Lee","short":"abcd efgh jkmn","about":"I draw boats","links":"https://example.org","at":"","link":"","kept":"/home/key","spare":true,"folder":"","signed":false,"why":"","tried":""}
 answer call "publisherOf" with {"key":"","short":"","name":"","yours":false,"about":"","links":[],"alike":[],"also":[],"here":[],"more":[],"link":""}
 answer call "tally" with {"fresh":2,"reading":1,"read":1,"lacking":0,"updated":0,"other":0,"nocopy":0}
@@ -7962,7 +7962,7 @@ test "an address that can't be read yet says so, and still has its link":
   expect text "published-link" == "https://example.org/#ferry"
 
 test "a comic that isn't yours can't be published, and says why":
-  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [], "more": 0, "had": 0, "refused": [], "ready": 0, "reworded": false, "first": true, "why": "It came from Komga, an online server", "wrong": "", "check": "", "folder": "Web", "lost": false}
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [], "more": 0, "had": 0, "left":[],"details":"","refused": [], "ready": 0, "reworded": false, "first": true, "why": "It came from Komga, an online server", "wrong": "", "check": "", "folder": "Web", "lost": false}
   size 466x678
   clock data
   tap "series-1"
@@ -7977,7 +7977,7 @@ test "a comic that isn't yours can't be published, and says why":
   expect tree missing "publish-go"
 
 test "a later chapter is one button, and one that's refused says why":
-  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [{"id": "r3", "title": "Chapter 3", "more": "9 pages", "state": "new"}], "more": 0, "had": 2, "refused": [{"why": "It was published by “Bo”. Only they can publish it", "says": "Chapter 4"}], "ready": 1, "reworded": false, "first": false, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [{"id": "r3", "title": "Chapter 3", "more": "9 pages", "state": "new"}], "more": 0, "had": 2, "left":[],"details":"","refused": [{"why": "It was published by “Bo”. Only they can publish it", "says": "Chapter 4"}], "ready": 1, "reworded": false, "first": false, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
   size 466x678
   clock data
   tap "series-1"
@@ -8010,7 +8010,7 @@ test "a chapter left out isn't counted, and nothing is published with no name":
   tap "series-publish"
   clock settle
   clock data
-  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "", "short": "abcd efgh jkmn", "rows": [{"id": "r1", "title": "Chapter 1", "more": "12 pages", "state": "new"}, {"id": "r2", "title": "Chapter 2", "more": "1 page", "state": "new"}], "more": 0, "had": 0, "refused": [], "ready": 1, "reworded": false, "first": true, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "", "short": "abcd efgh jkmn", "rows": [{"id": "r1", "title": "Chapter 1", "more": "12 pages", "state": "new"}, {"id": "r2", "title": "Chapter 2", "more": "1 page", "state": "new"}], "more": 0, "had": 0, "left":[],"details":"","refused": [], "ready": 1, "reworded": false, "first": true, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
   tap "publish-r2"
   clock data
   expect state pub_leave == ["r2"]
@@ -8036,6 +8036,41 @@ test "a chapter left out isn't counted, and nothing is published with no name":
   clock settle
   expect tree has "publish-go"
 
+test "what's left out is never in what's published, and last time's stay out until you turn one on":
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [{"id": "r1", "title": "Chapter 1", "more": "9 pages", "state": "new"}, {"id": "r2", "title": "Chapter 2", "more": "9 pages", "state": "left"}, {"id": "r3", "title": "Chapter 3", "more": "9 pages", "state": "new"}], "more": 0, "had": 0, "left": ["r2"], "details": "3 pages hold details a camera or an app added, which can include where they were taken.", "refused": [], "ready": 2, "reworded": false, "first": true, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  answer call "publishNow" with {"title":"Low Tide","added":1,"folder":"Web","path":"/w/Web"}
+  size 466x678
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  expect text "publish-details" == "3 pages hold details a camera or an app added, which can include where they were taken."
+  tap "publish-go"
+  clock data
+  expect sent publishNow.5 == []
+  expect sent publishNow.6 == false
+  tap "close"
+  clock settle
+  tap "whole"
+  clock settle
+  tap "series-publish"
+  clock settle
+  clock data
+  answer call "publishing" with {"title": "Low Tide", "lang": "English", "people": "Ann Lee", "name": "Ann Lee", "short": "abcd efgh jkmn", "rows": [{"id": "r1", "title": "Chapter 1", "more": "9 pages", "state": "new"}, {"id": "r2", "title": "Chapter 2", "more": "9 pages", "state": "left"}, {"id": "r3", "title": "Chapter 3", "more": "9 pages", "state": "left"}], "more": 0, "had": 0, "left": ["r2", "r3"], "details": "", "refused": [], "ready": 1, "reworded": false, "first": true, "why": "", "wrong": "", "check": "c1", "folder": "Web", "lost": false}
+  tap "publish-r3"
+  clock data
+  expect state pub_leave == ["r2", "r3"]
+  expect tree missing "publish-details"
+  tap "publish-go"
+  clock data
+  expect sent publishNow.5 == ["r2", "r3"]
+  expect sent publishNow.6 == true
+
 test "a comic says who published it, and what else of theirs there is":
   answer call "publisherOf" with {"key":"k1","short":"abcd efgh jkmn","name":"Ann Lee","yours":false,"about":"I draw boats","links":["https://example.org/ann"],"alike":[],"also":[],"here":[{"id":"1","title":"Blue Hour","chapters":10,"cover":null}],"more":[{"title":"Low Tide","chapters":2}],"link":"ferry://x"}
   size 466x678
@@ -8043,7 +8078,7 @@ test "a comic says who published it, and what else of theirs there is":
   tap "series-1"
   clock settle
   clock data
-  expect text "made-by" == "Published by Ann Lee"
+  expect text "made-by" == "Published by Ann Lee, key abcd efgh jkmn"
   tap "made-by"
   clock settle
   clock data

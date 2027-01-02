@@ -7,7 +7,7 @@ use Look, Small, Strong from "../look/style.contract"
 
 type PubRow = { id: string, title: string, more: string, state: string }
 type PubNo = { why: string, says: string }
-type Publishing = { title: string, lang: string, people: string, name: string, short: string, rows: PubRow[300], more: number, had: number, refused: PubNo[20], ready: number, reworded: bool, first: bool, why: string, wrong: string, check: string, folder: string, lost: bool }
+type Publishing = { title: string, lang: string, people: string, name: string, short: string, rows: PubRow[300], more: number, had: number, left: string[], details: string, refused: PubNo[20], ready: number, reworded: bool, first: bool, why: string, wrong: string, check: string, folder: string, lost: bool }
 type PubDone = { title: string, added: number, folder: string, path: string }
 type Me = { name: string, short: string, about: string, links: string, at: string, link: string, kept: string, spare: bool, folder: string, signed: bool, why: string, tried: string }
 
@@ -18,7 +18,9 @@ members App:
   state pub_title = ""
   state pub_lang = ""
   state pub_people = ""
+  // The chapters you left out, once you've changed any. Until then they're the ones from last time.
   state pub_leave: string[] = []
+  state pub_chose = false
   state pub_turn = 0
   state pub_open = false
   state pub_wrong = ""
@@ -38,7 +40,7 @@ members App:
     pub_say_title = pub_title
     pub_say_lang = pub_lang
     pub_say_people = pub_people
-  resource pub = publishing(pub_book, pub_says, pub_say_title, pub_say_lang, pub_say_people, pub_leave, visit + pub_turn) as shape Publishing? else empty() when pub_book != ""
+  resource pub = publishing(pub_book, pub_says, pub_say_title, pub_say_lang, pub_say_people, pub_leave, pub_chose, visit + pub_turn) as shape Publishing? else empty() when pub_book != ""
   resource me = publisherMe(visit + pub_turn) as shape Me? else empty() when pub_book != ""
   action toPublish:
     pub_told = []
@@ -48,6 +50,7 @@ members App:
     pub_lang = ""
     pub_people = ""
     pub_leave = []
+    pub_chose = false
     pub_open = false
     pub_wrong = ""
     pub_copied = false
@@ -75,7 +78,9 @@ members App:
     pub_open = !pub_open
   action pubLeave(id: string, on: bool):
     pub_wrong = ""
-    pub_leave = on ? pub_leave.filter(l => l != id) : pub_leave.concat([id])
+    let now = pub_chose ? pub_leave : match pub { case some(p) => p.left, case none => [] }
+    pub_leave = on ? now.filter(l => l != id) : now.filter(l => l != id).concat([id])
+    pub_chose = true
   action pubAgain:
     pub_wrong = ""
     pub_turn = pub_turn + 1
@@ -93,7 +98,7 @@ members App:
   action pubNow(check: string):
     if !pending(pub_done) && !pending(pub) && pub_typed == pub_asked:
       pub_wrong = ""
-      send pub_done = publishNow(pub_book, pub_told, pub_title, pub_lang, pub_people, pub_leave, check)
+      send pub_done = publishNow(pub_book, pub_told, pub_title, pub_lang, pub_people, pub_leave, pub_chose, check)
   action pubIsOut:
     haptic("success")
     pub_turn = pub_turn + 1
@@ -200,6 +205,7 @@ component Publish:
     busy: bool
     wrong: string
     leave: string[]
+    chose: bool
     open: bool
     told: string[]
     typed_title: string
@@ -254,7 +260,7 @@ component Publish:
                       text(r.title, class=Strong, color=look.ink, line-clamp=2)
                       text(r.more, class=Small, color=look.sub)
                   else:
-                    Switch(says=r.title, more=r.more, on=(!leave.includes(r.id)), flip=flip(r.id), id=`publish-${r.id}`)
+                    Switch(says=r.title, more=r.more, on=(!(chose ? leave : p.left).includes(r.id)), flip=flip(r.id), id=`publish-${r.id}`)
                 if p.more > 0:
                   text(`And ${many(p.more, "more chapter")}`, class=Small, color=look.sub)
                 if p.had > 0:
@@ -267,6 +273,8 @@ component Publish:
                 Into(id="publish-me", says=(p.name == "" ? "Choose the name you publish under" : `Published by ${p.name}`), press=profile)
                 Into(id="publish-folder", says=(p.lost ? "Ferry can’t open your folder now. Choose it again" : p.folder == "" ? "Choose an empty folder to publish to" : `To the folder “${p.folder}”`), press=folder)
               text("Anybody with the folder or its link can read all of this, copy it and pass it on. That includes its covers, summary and tags. It’s signed, so you can’t take it back from people who have it.", class=Small, color=look.sub, testId="publish-public")
+              if p.details != "":
+                text(p.details, color=look.ink, testId="publish-details")
               if wrong != "":
                 text(wrong, color=look.alarm, role="alert", testId="publish-wrong")
               Go(says=(busy ? "Publishing…" : p.ready > 0 ? `Publish ${many(p.ready, "chapter")}` : p.reworded ? "Publish the changes" : "Nothing new to publish"), press=send_it(p.check), off=(busy || asking || p.check == "" || p.name == "" || p.folder == "" || (p.ready == 0 && !p.reworded)), id="publish-go")

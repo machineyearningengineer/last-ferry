@@ -2762,7 +2762,7 @@ component App:
                     some(d):
                       Published(it=d, me=me, at=pub_at, there=pub_there, moved=pub_moved, wrong=pub_at_wrong, checking=pending(pub_placed), copied=pub_copied, mac=mac, typed=pubTypeAt, check=pubCheckAt, move=pubMoved, copy=pubCopy, edge=(20 + gutter), tall=tall)
                     none:
-                      Publish(it=pub, me=me, lost=(match failure(pub) { case some(f) => said(f.message), case none => "" }), asking=(pending(pub) || pub_typed != pub_asked), busy=pending(pub_done), wrong=pub_wrong, leave=pub_leave, open=pub_open, told=pub_told, typed_title=pub_title, typed_lang=pub_lang, typed_people=pub_people, title=pubTitle, lang=pubLang, people=pubPeople, more=pubMore, flip=pubLeave, profile=toMe, folder=pubFolder, send_it=pubNow, again=pubAgain, edge=(20 + gutter), tall=tall)
+                      Publish(it=pub, me=me, lost=(match failure(pub) { case some(f) => said(f.message), case none => "" }), asking=(pending(pub) || pub_typed != pub_asked), busy=pending(pub_done), wrong=pub_wrong, leave=pub_leave, chose=pub_chose, open=pub_open, told=pub_told, typed_title=pub_title, typed_lang=pub_lang, typed_people=pub_people, title=pubTitle, lang=pubLang, people=pubPeople, more=pubMore, flip=pubLeave, profile=toMe, folder=pubFolder, send_it=pubNow, again=pubAgain, edge=(20 + gutter), tall=tall)
                 elif showing == "me":
                   MyProfile(it=me, told=me_told, name=me_name, about=me_about, links=me_links, wrong=me_wrong, busy=pending(me_saved), spare=me_spare, mac=mac, typed_name=typeMeName, typed_about=typeMeAbout, typed_links=typeMeLinks, save=saveProfile, save_spare=saveSpare, edge=(20 + gutter), tall=tall)
                 elif showing == "publisher":
