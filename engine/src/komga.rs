@@ -10,24 +10,22 @@ use crate::{
     apps::{self, App},
     chapter::shown,
     given::Body,
-    hear,
     opds::{self, Said, book_of, one},
     share::{JSON, Site},
-    shelf::{Chapter, Series, Shelf, Sift, Sort, Work, filter::Asks},
+    shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Work, filter::Asks},
     size,
     wire::Wire,
 };
 use ferry_integrations::komga::{Ask, Asked, COOKIE, Key};
 use numbers::One;
 use serde_json::{Value, json};
-use std::{io, time::Duration};
+use std::io;
 
 mod numbers;
 
 /// One screen of a list, and how many series are looked at in one go.
 const MOST: usize = 50;
 const STEP: usize = 200;
-const PATIENCE: Duration = Duration::from_secs(10);
 /// Mihon wants a time where Ferry has none to give. It shows nothing for this one.
 const NEVER: &str = "1970-01-01T00:00:00Z";
 /// Your whole shelf is one library.
@@ -37,7 +35,9 @@ const LASTS: u32 = 400 * 86_400;
 
 /// Answers an app that showed its password, or the cookie it got for that.
 pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &Asked, app: &App) -> io::Result<()> {
-    let raw = hear::short(s, kept, asked.size, PATIENCE).map_err(io::Error::other)?;
+    let Some(raw) = app.rest(site, s, kept, asked.size).map_err(io::Error::other)? else {
+        return opds::reply(s, Ok(None), false, "");
+    };
     // Mihon's tracker sends no password. It shares its cookies with the part that does.
     let cookie = match &asked.key {
         Key::Password(password) => format!(
@@ -120,7 +120,8 @@ fn filters(raw: &[u8], private: bool) -> Option<Asks> {
     asks.words = said["fullTextSearch"].as_str().unwrap_or("").replace('\\', "");
     Some(asks)
 }
-fn list(shelf: &Shelf, sift: Sift, page: usize, all: bool) -> R<Value> {
+pub(crate) fn list(shelf: &Shelf, sift: Sift, page: usize, all: bool) -> R<Value> {
+    let sift = Sift { sees: Sees::App { private: all }, ..sift };
     let (mut before, mut rows, mut after) = (page.saturating_mul(MOST), vec![], vec![]);
     loop {
         let (some, next) = shelf.sifted(&sift, &after, STEP)?;

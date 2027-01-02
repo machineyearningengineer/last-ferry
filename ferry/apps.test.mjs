@@ -180,6 +180,11 @@ T("nor what 25 does between 10 and 40, and what came in between isn't read", rea
 renameSync(`${shelf}/Tall Ships/Chapter 26.cbz`, `${shelf}/Tall Ships/Chapter 90.cbz`); rmSync(`${shelf}/Tall Ships/Chapter 27.cbz`); run("look", shelf); await sorts(ships)
 await reach(ships, 27); const gone1 = readIn("Tall Ships"); await reach(ships, 28)
 T("a number whose chapter is gone finishes nothing, and one that moved away isn't before 28", gone1 === 16 && readIn("Tall Ships") === 17, `${gone1} ${readIn("Tall Ships")}`)
+// Another edition of chapter 1 turns out to be chapter 3. It was 1 in Mihon, but it isn't read because 5 is, and 1 is still the other.
+write("Far Hills", ["Chapter 1", "Chapter 2", "Chapter 5"]); const hills = await called1("Far Hills"); await booksOf(hills); write("Far Hills", ["Chapter 1 [Other]"]); const both = await sorts(hills)
+renameSync(`${shelf}/Far Hills/Chapter 1 [Other].cbz`, `${shelf}/Far Hills/Chapter 3.cbz`); run("look", shelf); await reach(hills, 5); const split = doneIn("Far Hills"), apart = await sorts(hills)
+rmSync(`${shelf}/Far Hills/Chapter 1.cbz`); run("look", shelf); await reach(hills, 5); await reach(hills, 1)
+T("an edition that becomes a chapter of its own isn't finished by an old number", both.join() === "1,1,2,5" && split === "true,true,false,true" && apart.join() === "1,2,3,5" && doneIn("Far Hills") === "true,false,true", `${both} | ${split} | ${apart} | ${doneIn("Far Hills")}`)
 const kept = [await sorts(roads), await sorts(ships)].join()
 stops[0](); for (const f of readdirSync(data).filter(f => /^[0-9a-f]+-.*\.db/.test(f))) rmSync(`${data}/${f}`); run("look", shelf); await share(door)
 T("numbers stay when Ferry starts again with a new index", [await sorts(roads), await sorts(ships)].join() === kept && (await reach(roads, 51)).code === 200 && readIn("Old Roads") === 2)
@@ -196,6 +201,9 @@ const halfway = (path, password, said, then) => new Promise((ok, no) => {
 { const slow = J("password", "Slow").password, was = JSON.stringify(works()), at = "/opds/syncs/progress", there = { progress: "1", percentage: 0.25, device: "Kobo", device_id: "K1" }
   const fine = await halfway(at, slow, { document: "0".repeat(32), ...there }, () => {}), code = await halfway(at, slow, { document: two, ...there }, () => run("revoke", "Slow", shelf))
   T("a place that's still coming when its password ends isn't kept", fine === 200 && code === 404 && JSON.stringify(works()) === was, `${fine} ${code} ${works()[1].page}`) }
+{ const slow = J("password", "Slow").password, was = doneIn("Night Buses"), at = `/opds${path(buses)}`
+  const fine = await halfway(at, slow, { lastBookNumberSortRead: 10.1 }, () => {}), code = await halfway(at, slow, { lastBookNumberSortRead: 11 }, () => run("revoke", "Slow", shelf))
+  T("and it's the same for Mihon", fine === 200 && code === 404 && was === "true,true,false" && doneIn("Night Buses") === was, `${fine} ${code} ${doneIn("Night Buses")}`) }
 const ended = run("revoke", "Kobo", shelf)
 T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await find()) && same(await mihon(path(buses), { cookie })) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")

@@ -248,7 +248,8 @@ fn home() -> Feed {
 fn several(shelf: &Shelf, sort: Sort, after: &str, all: bool) -> R<Option<Feed>> {
     let Some(from) = unhex(after) else { return Ok(None) };
     let asks = if all { Asks::default() } else { Asks::read("-is:private") };
-    let (rows, next) = shelf.sifted(&Sift { sort, asks, ..Sift::default() }, &from, MOST)?;
+    let (rows, next) =
+        shelf.sifted(&Sift { sort, asks, sees: Sees::App { private: all }, ..Sift::default() }, &from, MOST)?;
     let (title, to) = if sort == Sort::Name { ("All series", "all") } else { ("Newest first", "added") };
     let mut feed = Feed::new(title, to, "navigation");
     for series in &rows {
