@@ -282,9 +282,10 @@ fn a_download_that_never_ends_is_given_up_and_one_you_stop_stops() {
     let newest = feed.newest(Channel::Edge, TARGET).unwrap().unwrap();
     place.prepare().unwrap();
     let held = place.lock(Duration::ZERO).unwrap();
+    let signed = promise(NEW, &zip, &right);
     let given_up = |feed: &Feed, says: &str| {
         let began = Instant::now();
-        let why = take(&place, &promise(NEW, &zip, &right), feed.zip(&newest).unwrap(), &held).unwrap_err();
+        let why = take(&place, &signed, feed.zip(&newest).unwrap(), &held).unwrap_err();
         assert!(why.to_string().contains(says), "{why}");
         assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
         assert!(!place.beside().exists() && !place.dir.join("arriving").exists() && place.read().is_none());
