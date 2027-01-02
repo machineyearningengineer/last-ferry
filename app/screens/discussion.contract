@@ -47,6 +47,8 @@ members App:
       club_fell = ""
       club_go = ""
       club_wrong = ""
+      club_unsaid = ""
+      club_hid_at = ""
       openSheet("discussion", path("discussion"), "")
   action discussHere:
     if ready:

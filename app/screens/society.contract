@@ -8,9 +8,9 @@ use many, said from "./shapes.contract"
 
 type Club = { key: string, name: string, about: string, mine: bool, as: string, members: number, waiting: number, refused: number, state: string }
 type Spoken = { id: string, name: string, who: string, say: string, page: number?, votes: number, voted: bool, mine: bool, sent: bool, refused: string, later: bool, under: bool }
-type ClubTalk = { group: string, release: string, covered: number, last: string, deep: number, said: Spoken[4096] }
-// What you’ve typed in one community about one chapter, and what it answers.
-type Draft = { at: string, say: string, reply: string, whole: bool }
+type ClubTalk = { group: string, release: string, covered: number, last: string, said: Spoken[4096] }
+// What you’ve typed in one community about one chapter, what it answers and the page that was about, and why it wasn’t sent.
+type Draft = { at: string, say: string, reply: string, page: number, whole: bool, wrong: string }
 type Invitation = { link: string, name: string, about: string, host: string }
 type Member = { id: string, name: string, joined: bool, twice: bool }
 
@@ -39,21 +39,23 @@ members App:
   state club_wrong = ""
   // It's still there if sending it goes wrong, and when you come back to it.
   state club_drafts: Draft[40] = []
-  state club_sent = Draft(at="", say="", reply="", whole=false)
+  state club_sent = Draft(at="", say="", reply="", page=0, whole=false, wrong="")
   derive club_here = `${club_key} ${talk_release}`
-  derive club_draft = first(club_drafts.filter(d => d.at == club_here)) ?? Draft(at=club_here, say="", reply="", whole=false)
-  action keepDraft(say: string, reply: string, whole: bool):
-    club_drafts = club_drafts.filter(d => d.at != club_here).concat([Draft(at=club_here, say=say, reply=reply, whole=whole)]).slice(-40)
-  // What you're answering can be taken back while you type. Then it's a comment like any other.
+  derive club_draft = first(club_drafts.filter(d => d.at == club_here)) ?? Draft(at=club_here, say="", reply="", page=0, whole=false, wrong="")
+  // The page goes with the words, so it stays for as long as there are any.
+  action keepDraft(say: string, reply: string, page: number, whole: bool):
+    club_drafts = club_drafts.filter(d => d.at != club_here).concat([Draft(at=club_here, say=say, reply=reply, page=(reply == "" && say.trim() == "" ? 0 : page), whole=whole, wrong="")]).slice(-40)
+  // What you're answering can be taken back while you type. Then it's a comment like any other, about the same page. Otherwise
+  // people who haven't read that far would see it.
   derive club_reply = club_talk.said.some(m => m.id == club_draft.reply) ? club_draft.reply : ""
-  // What went wrong here, and where that was. Another community's box says nothing about it.
+  derive club_page = club_reply == "" && club_draft.page > 0 ? club_draft.page : talk_page
+  // What went wrong with a like or taking something back, and where that was. Another community's box says nothing about it.
   state club_unsaid = ""
   state club_unsaid_at = ""
   state club_asked_at = ""
   mutation club_said as shape string then clubHeard
     on failed(e):
-      club_unsaid = said(e.message)
-      club_unsaid_at = club_sent.at
+      club_drafts = club_drafts.map(d => d.at == club_sent.at ? d with { wrong: said(e.message) } : d)
   mutation club_answered as shape string then clubAnswered
     on failed(e):
       club_unsaid = said(e.message)
@@ -62,18 +64,23 @@ members App:
     club_last = key
     club_pin = key
   action typeClub(value: string):
-    keepDraft(value, club_draft.reply, club_draft.whole)
-    club_unsaid = ""
+    keepDraft(value, club_draft.reply, club_draft.page, club_draft.whole)
+    if club_unsaid_at == club_here:
+      club_unsaid = ""
   action replyClub(id: string):
-    keepDraft(club_draft.say, club_draft.reply == id ? "" : id, club_draft.whole)
+    if club_draft.reply == id:
+      keepDraft(club_draft.say, "", club_draft.page, false)
+    else:
+      keepDraft(club_draft.say, id, first(club_talk.said.filter(m => m.id == id).map(m => m.page ?? 0)) ?? 0, false)
     focus("club-say")
   action wholeClub:
-    keepDraft(club_draft.say, club_draft.reply, !club_draft.whole)
+    keepDraft(club_draft.say, club_draft.reply, club_draft.page, !club_draft.whole)
   action sayIt:
     if club_ready && club_draft.say.trim() != "" && !pending(club_said):
-      club_unsaid = ""
       club_sent = club_draft
-      send club_said = sayClub(club_key, talk_release, club_draft.say.trim(), club_draft.whole ? 0 : talk_page, club_reply, club_talk.last)
+      send club_said = sayClub(club_key, talk_release, club_draft.say.trim(), club_draft.whole ? 0 : club_page, club_reply, club_talk.last)
+      club_unsaid = ""
+      club_drafts = club_drafts.map(d => d.at == club_here ? d with { wrong: "" } : d)
       club_last = club_key
   action clubHeard:
     // Words typed while it was going are the next thing you're saying.
@@ -109,20 +116,27 @@ members App:
     refresh club_talk
   task club_heard when club_ready && !pending(club_talk) key=`${talk_visit} ${club_beat} ${talk_release} ${club_key}`:
     after(1, keepClub)
-  // How many of the earliest wait behind a button. The newest can be an answer to something said long ago, a long way up, so
-  // then fewer do. Something new at the bottom never puts away what you can see.
-  state club_hid = 0
+  // The earliest wait behind a button. What's remembered is the first one you can see and the one before it, not how many, so
+  // nothing that comes or goes puts away what you can see. The newest can be an answer to something said long ago, a long way
+  // up, and so can what you've just said. Then fewer wait.
+  state club_first = ""
+  state club_before = ""
   state club_hid_at = ""
-  derive club_early = club_hid_at == club_here ? club_hid : club_talk.said.length > 50 ? club_talk.said.length - 50 : 0
-  derive club_above = club_talk.said.length - club_talk.deep
-  derive club_hidden = !club_ready ? 0 : club_above < club_early ? club_above : club_early
-  task club_keeps when club_ready && !pending(club_talk) && (club_hid_at != club_here || club_hidden != club_hid) key=`${club_hidden} ${club_here}`:
+  derive club_ids = club_talk.said.map(m => m.id)
+  derive club_usual = club_ids.length > 50 ? club_ids.length - 50 : 0
+  derive club_early = club_hid_at != club_here ? club_usual : club_before == "" ? 0 : club_ids.includes(club_first) ? club_ids.indexOf(club_first) : club_ids.includes(club_before) ? club_ids.indexOf(club_before) + 1 : club_usual
+  derive club_hidden = !club_ready || club_ids.isEmpty() ? 0 : club_ids.indexOf(first(club_ids.filter((id, i) => i >= club_early || id == club_talk.last || id == club_go)) ?? "")
+  derive club_first_now = club_ids.at(club_hidden) ?? ""
+  derive club_before_now = club_hidden > 0 ? club_ids.at(club_hidden - 1) ?? "" : ""
+  task club_keeps when club_ready && !pending(club_talk) && !club_ids.isEmpty() && (club_hid_at != club_here || club_first != club_first_now || club_before != club_before_now) key=`${club_first_now} ${club_before_now} ${club_here}`:
     after(1, keepShown)
   action keepShown:
-    club_hid = club_hidden
-    club_hid_at = club_here
+    showFrom(club_first_now, club_before_now)
   action moreClub:
-    club_hid = club_hidden > 50 ? club_hidden - 50 : 0
+    showFrom(club_hidden > 50 ? club_ids.at(club_hidden - 50) ?? "" : "", club_hidden > 50 ? club_ids.at(club_hidden - 51) ?? "" : "")
+  action showFrom(id: string, before: string):
+    club_first = id
+    club_before = before
     club_hid_at = club_here
   // It opens at the newest, and goes to what you said once it's there.
   state club_fell = ""
@@ -154,16 +168,23 @@ members App:
   state club_for = ""
   state club_sure = ""
   derive club_one = first(all_clubs.filter(c => c.key == club_at))
+  // What's being started or joined, or left, and what the sheet is on now. A slow answer only changes the step that asked.
+  state club_asked = ""
+  state club_parting = ""
+  derive club_doing = club_step == "start" ? `start ${club_name.trim()}` : `join ${club_link.trim()}`
   derive club_busy = pending(club_made) || pending(club_looked) || pending(club_parted)
   mutation club_made as shape string then clubMade
     on failed(e):
-      club_wrong = said(e.message)
+      if club_asked.startsWith(`${club_step} `):
+        club_wrong = said(e.message)
   mutation club_looked as shape Invitation then clubLooked
     on failed(e):
-      club_wrong = said(e.message)
+      if club_step == "join":
+        club_wrong = said(e.message)
   mutation club_parted as shape string then clubParted
     on failed(e):
-      club_wrong = said(e.message)
+      if club_step == "one" && club_at == club_parting:
+        club_wrong = said(e.message)
   derive club_invite = match club_looked { case some(i) => i.link == club_link.trim() && club_link != "" ? some(i) : none, case none => none }
   // A link lets somebody in, so an answer that comes once you've left isn't kept.
   action clubLooked:
@@ -224,6 +245,7 @@ members App:
   action startIt:
     if club_name.trim() != "" && club_as.trim() != "" && !club_busy:
       club_wrong = ""
+      club_asked = club_doing
       send club_made = startClub(club_name.trim(), club_about, club_as.trim())
   action lookIt:
     if club_link.trim() != "" && !club_busy:
@@ -232,13 +254,14 @@ members App:
   action joinClubNow:
     if club_invite != none && club_as.trim() != "" && !club_busy:
       club_wrong = ""
+      club_asked = club_doing
       send club_made = joinClub(club_link.trim(), club_as.trim())
   action clubMade:
     match club_made:
       some(key):
         club_visit = club_visit + 1
         // It can take a while, and by then you may be talking somewhere else. What you type stays where you were.
-        if showing == "communities" && (club_step == "start" || club_step == "join"):
+        if showing == "communities" && (club_step == "start" || club_step == "join") && club_doing == club_asked:
           club_last = key
           club_pin = key
           club_link = ""
@@ -260,14 +283,16 @@ members App:
       club_sure = parting
     elif !club_busy:
       club_wrong = ""
+      club_parting = club_at
       send club_parted = partClub(how, club_at, who)
   action clubParted:
-    club_sure = ""
     club_visit = club_visit + 1
     match club_parted:
       some(how):
-        if how != "remove":
-          clubStep("")
+        if club_step == "one" && club_at == club_parting:
+          club_sure = ""
+          if how != "remove":
+            clubStep("")
       none:
         club_wrong = ""
 
@@ -403,9 +428,9 @@ component Talk:
                 text(`Replying to ${m.name}`, class=Small, color=look.sub, flex=1, min-width=0, line-clamp=1, testId="club-replying")
                 Quiet(says="Cancel", press=answer(m.id), id="club-unreply")
             none:
-              if page > 0:
-                row(width="100%", gap=12, align-items="center"):
-                  text(whole ? "About the whole chapter. Everybody sees it, however far they’ve read." : `About page ${page}. People see it once they’ve read that far.`, class=Small, color=look.sub, flex=1, min-width=0, testId="club-where")
+              row(width="100%", gap=12, align-items="center"):
+                text(whole || page == 0 ? "About the whole chapter. Everybody sees it, however far they’ve read." : `About page ${page}. People see it once they’ve read that far.`, class=Small, color=look.sub, flex=1, min-width=0, testId="club-where")
+                if page > 0:
                   Quiet(says=(whole ? `Page ${page}` : "Whole chapter"), press=flip, id="club-whole")
           row(width="100%", gap=8, align-items="center"):
             column(flex=1, min-width=0):

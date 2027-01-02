@@ -2734,7 +2734,7 @@ component App:
                   else:
                     match club:
                       some(c):
-                        Talk(label=talk_label, page=talk_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=(club_unsaid_at == club_here ? club_unsaid : ""), words=club_draft.say, reply=club_reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=rereadClub, people=toClub, others=toClubs, folder=toFolder, hidden=club_hidden, more=moreClub)
+                        Talk(label=talk_label, page=club_page, edge=(20 + gutter), tall=(fills ? screen.height : screen.height * 0.76), all=all_clubs, is=c, talk=club_talk, ready=club_ready, loading=pending(club_talk), lost=(failed(club_talk) && !pending(club_talk)), wrong=(club_draft.wrong != "" ? club_draft.wrong : club_unsaid_at == club_here ? club_unsaid : ""), words=club_draft.say, reply=club_reply, whole=club_draft.whole, busy=pending(club_said), pick=pickClub, typed=typeClub, answer=replyClub, flip=wholeClub, send=sayIt, respond=answerIt, reload=rereadClub, people=toClub, others=toClubs, folder=toFolder, hidden=club_hidden, more=moreClub)
                       none:
                         if failed(all_clubs):
                           Problem(message="Ferry couldn’t load your communities.", code=(match failure(all_clubs) { case some(f) => f.code, case none => "" }), retry=true, press=retryClubs)

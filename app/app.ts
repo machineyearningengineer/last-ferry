@@ -1245,7 +1245,7 @@ export async function syncClub(community: string, mine: boolean): Promise<string
   const { synced } = await act("community-sync", { community });
   return synced[0]?.state ?? "away";
 }
-export async function readClub(group: string, release: string, _visit: number): Promise<{ group: string; release: string; covered: number; last: string; deep: number; said: Spoken[] }> {
+export async function readClub(group: string, release: string, _visit: number): Promise<{ group: string; release: string; covered: number; last: string; said: Spoken[] }> {
   const { comments, covered } = await act("comments", { group, release });
   type Row = Omit<Spoken, "who" | "under" | "refused"> & { by: string; reply: string | null; refused: string | null };
   const all: Row[] = comments;
@@ -1268,10 +1268,8 @@ export async function readClub(group: string, release: string, _visit: number): 
     for (const a of (answers.get(m.id) ?? []).slice().reverse()) waiting.push({ m: a, under: true });
   }
   // They come in the order they got here, so the newest is the last one before the answers are moved.
-  const last = all[all.length - 1]?.id ?? "", yours = all.filter(m => m.mine).pop()?.id;
-  // How many, counted from the bottom, it takes to show that one and the last thing you said.
-  const top = said.findIndex(m => m.id === last || m.id === yours);
-  return { group, release, covered, last, deep: top < 0 ? 0 : said.length - top, said };
+  const last = all[all.length - 1]?.id ?? "";
+  return { group, release, covered, last, said };
 }
 // What's being sent, and the newest thing there when you first sent it. Together they let Ferry tell a second press, after a slow
 // answer, from saying the same thing again.
