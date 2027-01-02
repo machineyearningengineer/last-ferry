@@ -121,7 +121,7 @@ impl Shelf {
         self.db.run(RECALL, [same]).map(drop)
     }
     /// A scan can replace a file or reuse its row between opening a chapter and taking the writer's lock.
-    pub(super) fn begin_for(&self, work: &Work) -> R<super::change::Change<'_>> {
+    pub(crate) fn begin_for(&self, work: &Work) -> R<super::change::Change<'_>> {
         let change = self.begin()?;
         let same = work.same.as_ref().ok_or("run `ferry look` first")?;
         let sql = "select 1 from work where id = ? and release is ? and same = ? and pages = ? and chapter is ?";
@@ -229,12 +229,8 @@ impl Shelf {
     /// Remembers the page you're on. Getting to the last one finishes it, unless you only `skipped` there. Reading it again
     /// doesn't take that back.
     pub(crate) fn read_to(&self, work: &Work, page: u32, skipped: bool) -> R<At> {
-        let pages = u32::try_from(work.pages).unwrap_or(u32::MAX);
-        let page = page.clamp(1, pages.max(1));
-        let done = page >= pages && !skipped;
-        let all = [("place", super::places::progress(page.into())), ("done", "1".into())];
         let change = self.begin_for(work)?;
-        let at = self.does(work, all.into_iter().take(if done { 2 } else { 1 }))?;
+        let at = self.reads(work, page, skipped)?;
         change.finish()?;
         Ok(at)
     }

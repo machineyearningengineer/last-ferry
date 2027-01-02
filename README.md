@@ -36,7 +36,7 @@ To share real files, [invite someone to your shelf or a pile](docs/fitting-in.md
 | Write code with it | [The docs](https://lastferry.page/docs) |
 | Write my own version | [The format](spec/README.md) |
 | Know about phones and desktops | [Clients](docs/clients.md) |
-| Read your shelf in KOReader | [Other apps](docs/other-apps.md) |
+| Read your shelf in KOReader or Mihon | [Other apps](docs/other-apps.md) |
 | Know who can see what you read | [Privacy](docs/privacy.md) |
 | Know how it copes with a crowd or an attack | [Overload and spam](docs/overload.md) |
 | Know how it copes with bad signal | [One bar of signal](docs/weak-lines.md) |
