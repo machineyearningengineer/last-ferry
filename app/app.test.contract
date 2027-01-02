@@ -7700,6 +7700,7 @@ test "one that wasn’t kept says why":
 test "two people with one name can be told apart, and the link says who it’s for":
   answer call "clubs" with [{"key": "k1", "name": "Night readers", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
   answer call "clubMembers" with [{"id": "abcdef01", "name": "Jay", "joined": true, "twice": true, "by": "", "fresh": false, "trusted": false},{"id": "12345678", "name": "Jay", "joined": true, "twice": true, "by": "", "fresh": false, "trusted": false}]
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
   size 390x844
   clock data
   tap "other"
@@ -7931,7 +7932,7 @@ test "you report a comment from under it, and are told who hears":
   expect text "care-seen" == "Only whoever started One is told. They see your name and what you write here. Jay doesn’t. Try not to give the story away."
   expect disabled "care-go"
   type "care-why" "Unkind"
-  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "waiting", "refused": ""}]}
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "waiting", "refused": "", "about": "Rude words", "called": "Jay", "covered": false, "page": null}]}
   tap "care-go"
   clock data
   clock settle
@@ -8136,8 +8137,8 @@ test "whoever started it sees that something waits, and leaves it up or hides it
   clock data
   expect sent careClub.0 == "dismiss"
   expect sent careClub.2 == "p1"
-  expect text "care-told" == "Left as it is."
-  expect tree missing "plea-d1"
+  expect text "did-d1" == "Left as it is."
+  expect tree missing "plea-leave-d1"
   tap "report-hide-a"
   clock data
   clock settle
@@ -8155,8 +8156,8 @@ test "whoever started it sees that something waits, and leaves it up or hides it
   expect sent careClub.3 == "r2"
   expect sent careClub.4 == ""
   expect state club_step == "reports"
-  expect tree has "care-none"
-  expect text "care-told" == "Hidden. You can take it back under What was decided."
+  expect text "did-a" == "Hidden. You can take it back under What was decided."
+  expect tree missing "report-leave-a"
   tap "step-back"
   clock data
   clock settle
@@ -8301,7 +8302,8 @@ test "a slow answer about one community says nothing in another":
   clock data
   clock settle
   clock data
-  expect tree missing "club-told-now"
+  expect tree missing "did-a"
+  expect tree missing "trouble-a"
   expect state club_at == "k2"
   expect state club_step == "one"
 
@@ -8391,7 +8393,6 @@ test "somebody whose comment was hidden reads why, and asks once":
   expect sent careClub.0 == "appeal"
   expect sent careClub.2 == "d1"
   expect state club_step == "log"
-  expect text "care-told" == "You’ve asked them to think again."
   expect text "log-plea-d1" == "You asked them to think again. That’s still waiting to send."
   expect tree missing "log-appeal-d1"
   tap "step-back"
@@ -8475,7 +8476,7 @@ test "taking back says what it did: one that’s still hidden":
   clock data
   expect sent careClub.0 == "undo"
   expect sent careClub.2 == "d1"
-  expect text "care-told" == "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too."
+  expect text "did-d1" == "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too."
   expect text "log-when-d1" == "Taken back since"
   expect tree missing "log-undo-d1"
 
@@ -8508,7 +8509,7 @@ test "taking back says what it did: one that shows again":
   clock data
   expect sent careClub.0 == "undo"
   expect sent careClub.2 == "d1"
-  expect text "care-told" == "Taken back. Everybody can see it again."
+  expect text "did-d1" == "Taken back. Everybody can see it again."
   expect text "log-when-d1" == "Taken back since"
   expect tree missing "log-undo-d1"
 
@@ -8541,7 +8542,7 @@ test "taking back says what it did: somebody who’s still out":
   clock data
   expect sent careClub.0 == "undo"
   expect sent careClub.2 == "d1"
-  expect text "care-told" == "Taken back, but they’re still out. Something else you decided keeps them out, so take that back too."
+  expect text "did-d1" == "Taken back, but they’re still out. Something else you decided keeps them out, so take that back too."
   expect text "log-when-d1" == "Taken back since"
   expect tree missing "log-undo-d1"
 
@@ -8574,7 +8575,7 @@ test "taking back says what it did: somebody who needs a new link":
   clock data
   expect sent careClub.0 == "undo"
   expect sent careClub.2 == "d1"
-  expect text "care-told" == "Taken back, but the link they had doesn’t work any more. Invite them again."
+  expect text "did-d1" == "Taken back, but the link they had doesn’t work any more. Invite them again."
   expect text "log-when-d1" == "Taken back since"
   expect tree missing "log-undo-d1"
 
@@ -8607,7 +8608,7 @@ test "taking back says what it did: somebody whose link works":
   clock data
   expect sent careClub.0 == "undo"
   expect sent careClub.2 == "d1"
-  expect text "care-told" == "Taken back. They can come in again with the link they had."
+  expect text "did-d1" == "Taken back. They can come in again with the link they had."
   expect text "log-when-d1" == "Taken back since"
   expect tree missing "log-undo-d1"
 
@@ -8637,7 +8638,7 @@ test "a take-back that can’t be done leaves the decision as it was":
   clock data
   clock settle
   clock data
-  expect tree has "care-trouble"
+  expect tree has "trouble-d1"
   expect text "log-undo-d1" == "Take it back"
 
 test "everybody slows down at once, and goes back if it couldn’t be done":
@@ -8675,7 +8676,7 @@ test "everybody slows down at once, and goes back if it couldn’t be done":
   clock data
   clock settle
   clock data
-  expect tree has "clubs-wrong"
+  expect tree has "trouble-pace"
   expect state pace_now == "slow"
 
 test "you trust somebody who’s new, and only once they’ve joined":
@@ -8741,8 +8742,8 @@ test "removing somebody asks why, keeps what you were typing, and says who reads
   expect sent careClub.2 == "m1"
   expect state club_step == "one"
   expect state club_guest == "Cat"
-  expect text "club-told-now" == "Removed. You can take it back under What was decided."
-  expect tree missing "member-Ann"
+  expect text "did-m1" == "Removed. You can take it back under What was decided."
+  expect tree missing "member-remove-Ann"
 
 test "comments that are off are never said to be open":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
@@ -8762,7 +8763,7 @@ test "comments that are off are never said to be open":
   clock settle
   clock data
   expect tree missing "club-pace"
-  expect text "club-pace-says" == "Comments are off in this community. That was set outside the app, with `ferry rules`, and is changed there too."
+  expect text "club-pace-says" == "Comments are off in this community. That was set outside the app, with ferry rules, and is changed there too."
 
 test "what was reported that can’t be read can be tried again":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
@@ -8793,7 +8794,7 @@ test "what was reported that can’t be read can be tried again":
 test "what you reported and what came of it":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
   answer call "syncClub" with "ok"
-  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "", "say": "", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "dismissed", "refused": ""}]}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "", "say": "", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "dismissed", "refused": "", "about": "Rude words", "called": "Jay", "covered": false, "page": null}]}
   size 390x844
   clock data
   tap "other"
@@ -8935,13 +8936,13 @@ test "taking back a way in says they’re out again":
   clock data
   clock settle
   clock data
-  expect text "care-told" == "Taken back. They’re out again."
+  expect text "did-d1" == "Taken back. They’re out again."
 
 test "a report that missed can be made again":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
   answer call "readClub" with {"group": "k1", "release": "r2", "covered": 0, "last": "a", "said": [{"id": "a", "name": "Jay", "who": "", "say": "Rude words", "page": null, "votes": 0, "voted": false, "mine": false, "sent": true, "refused": "", "later": false, "under": false}, {"id": "b", "name": "Wren", "who": "", "say": "Mine", "page": null, "votes": 0, "voted": false, "mine": true, "sent": true, "refused": "", "later": false, "under": false}]}
   answer call "syncClub" with "ok"
-  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "refused", "refused": "It was hidden."}]}
+  answer call "careFor" with {"key": "k1", "pace": "", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "refused", "refused": "It was hidden.", "about": "Rude words", "called": "Jay", "covered": false, "page": null}]}
   size 390x844
   clock data
   tap "series-1"
@@ -8959,3 +8960,449 @@ test "a report that missed can be made again":
   clock data
   expect text "said-told-a" == "Your report wasn’t taken. It was hidden."
   expect tree has "said-report-a"
+
+test "leaving one up keeps the next where it was, until you go":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "c", "release": "r2", "name": "Lou", "say": "More words", "covered": false, "page": null, "tellers": [{"id": "tc0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  remember layout "report-leave-b" as NEXT
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "c", "release": "r2", "name": "Lou", "say": "More words", "covered": false, "page": null, "tellers": [{"id": "tc0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  tap "report-leave-a"
+  clock data
+  clock settle
+  clock data
+  expect text "did-a" == "Left up"
+  expect tree missing "report-leave-a"
+  expect layout "report-leave-b" top == layout NEXT top
+  expect sent careClub times == 1
+  tap "step-back"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "report-a"
+  expect tree missing "did-a"
+  expect tree has "report-leave-b"
+
+test "leaving what somebody asks keeps the next where it was":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [{"id": "p1", "decision": "d1", "action": "ban", "name": "Bo", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}, {"id": "p2", "decision": "d2", "action": "ban", "name": "Moss", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  remember layout "plea-leave-d2" as NEXT
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [{"id": "p2", "decision": "d2", "action": "ban", "name": "Moss", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}], "log": [], "sent": []}
+  tap "plea-leave-d1"
+  clock data
+  clock settle
+  clock data
+  expect text "did-d1" == "Left as it is."
+  expect layout "plea-leave-d2" top == layout NEXT top
+
+test "one that couldn’t be left up says so under its own button":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  fail call "careClub" as unavailable times 1
+  tap "report-leave-b"
+  clock data
+  clock settle
+  clock data
+  expect tree has "trouble-b"
+  expect tree missing "trouble-a"
+  expect text "report-leave-b" == "Leave it up"
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  tap "report-leave-b"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "trouble-b"
+  expect text "did-b" == "Left up"
+
+test "more that’s reported while you look goes at the end, and nothing moves":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "c", "release": "r2", "name": "Lou", "say": "More words", "covered": false, "page": null, "tellers": [{"id": "tc0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  remember layout "report-leave-b" as FIRST
+  remember layout "report-leave-c" as SECOND
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "c", "release": "r2", "name": "Lou", "say": "More words", "covered": false, "page": null, "tellers": [{"id": "tc0", "name": "Ann", "say": "Unkind", "dismissed": 0}, {"id": "tc1", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  clock +15000
+  clock data
+  clock settle
+  clock data
+  expect tree has "report-leave-a"
+  expect layout "report-leave-b" top == layout FIRST top
+  expect layout "report-leave-c" top == layout SECOND top
+  expect text "report-again-c" == "Reported again since"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  clock +15000
+  clock data
+  clock settle
+  clock data
+  expect text "did-c" == "Nothing to decide here any more"
+  expect tree missing "report-leave-c"
+  fail call "careFor" as unavailable times 1
+  clock +15000
+  clock data
+  clock settle
+  clock data
+  expect tree missing "care-lost"
+  expect tree has "report-leave-b"
+
+test "while one is being saved the others say they can’t be pressed":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  defer call "careClub"
+  answer call "careClub" with {"how": "dismiss", "action": "", "still": false, "back": null, "banned": false}
+  tap "report-leave-a"
+  clock +200
+  expect text "report-leave-a" == "Leaving it…"
+  expect disabled "report-leave-b"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  release call "careClub"
+  clock data
+  clock settle
+  clock data
+  expect enabled "report-leave-b"
+
+test "each button says which one it’s for, and never what’s covered":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "", "say": "", "covered": true, "page": 7, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [{"id": "p1", "decision": "d1", "action": "ban", "name": "Bo", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect name "report-leave-a" == "Leave it up: Jay, Rude words"
+  expect name "report-hide-a" == "Hide it: Jay, Rude words"
+  expect name "report-leave-b" == "Leave it up: About page 7, further than you’ve read"
+  expect name "report-words-b-show" == "Show it: About page 7, further than you’ve read"
+  expect name "plea-undo-d1" == "Let them back in: Bo"
+
+test "each thing decided says which one it takes back":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d2", "action": "hide", "pace": "", "why": "", "when": 0, "name": "", "say": "", "covered": true, "page": 7, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  expect name "log-undo-d1" == "Take it back: You hid what Jay said, Rude words"
+  expect name "log-undo-d2" == "Take it back: You hid a comment, About page 7, further than you’ve read"
+
+test "what came of taking one back is beside it, and the next stays put":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d2", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Other words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  remember layout "log-undo-d2" as NEXT
+  answer call "careClub" with {"how": "undo", "action": "hide", "still": true, "back": null, "banned": false}
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [{"id": "d1", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Rude words", "covered": false, "page": null, "mine": false, "undone": true, "back_why": "", "appeal": "", "can_appeal": false}, {"id": "d2", "action": "hide", "pace": "", "why": "", "when": 0, "name": "Jay", "say": "Other words", "covered": false, "page": null, "mine": false, "undone": false, "back_why": "", "appeal": "", "can_appeal": false}], "sent": []}
+  tap "log-undo-d1"
+  clock data
+  clock settle
+  clock data
+  expect text "did-d1" == "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too."
+  expect layout "did-d1" bottom <= layout "log-undo-d2" top
+  expect tree missing "did-d2"
+
+test "things to look at come first, and the room for them is held":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  defer call "careFor"
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  remember layout "club-guest" as GUEST
+  expect tree missing "member-Ann"
+  release call "careFor"
+  clock data
+  clock settle
+  clock data
+  expect text "club-reports" == "1 thing to look at"
+  expect layout "club-guest" top == layout GUEST top
+  expect layout "club-reports" bottom <= layout "club-guest" top
+  expect tree has "member-Ann"
+
+test "trusting somebody says so where the button was":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect name "member-trust-Ann" == "Trust: Ann"
+  expect name "member-again-Bo" == "New link: Bo"
+  remember layout "member-again-Ann" as LINK
+  remember layout "member-trust-Ann" as TRUST
+  answer call "careClub" with {"how": "trust", "action": "", "still": false, "back": null, "banned": false}
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": true}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  tap "member-trust-Ann"
+  clock data
+  clock settle
+  clock data
+  expect text "did-b1" == "Trusted"
+  expect layout "did-b1" left == layout TRUST left
+  expect layout "member-again-Ann" top == layout LINK top
+  expect layout "member-again-Ann" left >= layout LINK left
+
+test "taking somebody out who never came says so where they were":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  remember layout "member-remove-Cat" as NEXT
+  answer call "partClub" with "remove"
+  tap "member-remove-Bo"
+  clock settle
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  tap "member-remove-Bo"
+  clock data
+  clock settle
+  clock data
+  expect text "did-m2" == "Removed. Their link doesn’t work any more."
+  expect layout "member-remove-Cat" top == layout NEXT top
+
+test "a new link that can’t be made says so beside the person":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  fail call "showCode" as unavailable times 1
+  tap "member-again-Bo"
+  clock data
+  clock settle
+  clock data
+  expect tree has "trouble-link-m2"
+  expect tree missing "club-invite-wrong"
+
+test "you see how much you can write before you send it":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with []
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [], "log": [], "sent": []}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  expect text "care-count" == "0 of 200"
+  type "care-why" "Unkind"
+  expect text "care-count" == "6 of 200"
+
+test "what you reported says which comment, and keeps what’s covered":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": false, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [], "pleas": [], "log": [], "sent": [{"id": "s1", "action": "report", "of": "a", "say": "Unkind", "state": "sent", "refused": "", "about": "Rude words", "called": "Jay", "covered": false, "page": null}, {"id": "s2", "action": "report", "of": "b", "say": "Spoils it", "state": "sent", "refused": "", "about": "", "called": "", "covered": true, "page": 7}, {"id": "s3", "action": "report", "of": "c", "say": "Mean", "state": "sent", "refused": "", "about": "", "called": "", "covered": false, "page": null}]}
+  size 390x844
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  tap "club-record"
+  clock data
+  clock settle
+  clock data
+  expect text "sent-about-a" == "Rude words"
+  expect text "sent-say-a" == "You said: Unkind"
+  expect text "sent-about-b-covered" == "About page 7, further than you’ve read"
+  expect text "sent-gone-c" == "That comment isn’t here any more"
+  expect tree missing "sent-gone-b"

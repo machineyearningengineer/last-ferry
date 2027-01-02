@@ -84,7 +84,7 @@ try:
     back = told("answer", start(wren, "answer", talk(wren) + f"wait-for:said-{first}:6000;press:said-like-{first};wait:900;press:said-reply-{first};wait:400;" + say("Isn’t it")))
     has(back, "What a first page", "Isn’t it")
     # The first app keeps the discussion open. It learns of the report there, hides the comment, and learns of the appeal there too.
-    host = start(wren, "hide", talk(wren) + f"wait-for:club-asks:60000;press:club-asks;wait-for:report-hide-{first}:9000;wait:600;press:report-hide-{first};wait-for:care-why:5000;type:care-why:It gives too much away;wait:300;press:care-go;wait-for:care-none:9000;wait:600;press:step-back;wait-for:club-list:5000;wait-for:club-asks:60000;wait:600")
+    host = start(wren, "hide", talk(wren) + f"wait-for:club-asks:60000;press:club-asks;wait-for:report-hide-{first}:9000;wait:600;press:report-hide-{first};wait-for:care-why:5000;type:care-why:It gives too much away;wait:300;press:care-go;wait-for:did-{first}:9000;wait:600;press:step-back;wait-for:club-list:5000;wait-for:club-asks:60000;wait:600")
     until("the door again", door_open)
     reply = next(c["id"] for c in said(wren, key) if c["id"] != first)
     again = told("again", start(ann, "again", talk(ann) + f"wait-for:said-{reply}:20000;wait:3000"))
@@ -99,7 +99,8 @@ try:
     told("hide", host)
     print("ok  a report reaches the first app, which hides the comment, and its writer sees why and appeals")
     # Kit's next report is how this tells the first app to go on.
-    host = start(wren, "back", menu + f"wait-for:club-{key}:4000;press:club-{key};wait-for:club-reports:9000;wait:300;press:club-reports;wait-for:plea-undo-{hidden}:9000;wait:600;press:plea-undo-{hidden};wait-for:care-none:9000;press:step-back;wait-for:club-pace:5000;wait:600;press:club-pace-slow;wait:2500;press:close;wait:900;" + talk(wren) + f"wait:30000;wait-for:club-asks:60000;press:club-people;wait-for:club-pace-slow:9000;wait-for:member-remove-Ann:9000;press:member-remove-Ann;wait-for:care-go:5000;wait:300;press:care-go;wait-for:club-told-now:9000;wait:20000")
+    ann_id = next(m["id"] for m in ask(wren, "community-members", key)["members"] if m["name"] == "Ann")
+    host = start(wren, "back", menu + f"wait-for:club-{key}:4000;press:club-{key};wait-for:club-reports:9000;wait:300;press:club-reports;wait-for:plea-undo-{hidden}:9000;wait:600;press:plea-undo-{hidden};wait-for:did-{hidden}:9000;press:step-back;wait-for:club-pace:5000;wait:600;press:club-pace-slow;wait:2500;press:close;wait:900;" + talk(wren) + f"wait:30000;wait-for:club-asks:60000;press:club-people;wait-for:club-pace-slow:9000;wait-for:member-remove-Ann:9000;press:member-remove-Ann;wait-for:care-go:5000;wait:300;press:care-go;wait-for:did-{ann_id}:9000;wait:20000")
     until("the slower pace", lambda: any(d["action"] == "rules" for d in ask(wren, "community-log", key)["log"]), 60)
     slow = told("slow", start(ann, "slow", talk(ann) + f"wait-for:said-{first}:20000;" + say("One more thing") + say("And another")))
     has(slow, "What a first page", "And another")

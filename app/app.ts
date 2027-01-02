@@ -1296,7 +1296,7 @@ type Teller = { id: string; name: string; say: string; dismissed: number };
 type Reported = { id: string; release: string; name: string; say: string; covered: boolean; page: number | null; tellers: Teller[] };
 type Plea = { id: string; decision: string; action: string; name: string; why: string; about: string; covered: boolean; page: number | null; say: string };
 type Decided = { id: string; action: string; pace: string; why: string; when: number; name: string; say: string; covered: boolean; page: number | null; mine: boolean; undone: boolean; back_why: string; appeal: string; can_appeal: boolean };
-type Sent = { id: string; action: string; of: string; say: string; state: string; refused: string };
+type Sent = { id: string; action: string; of: string; say: string; state: string; refused: string; about: string; called: string; covered: boolean; page: number | null };
 type Care = { key: string; pace: string; more: number; reports: Reported[]; pleas: Plea[]; log: Decided[]; sent: Sent[] };
 type Row = Record<string, string | null> & { number: number | null; when: number | null; covered?: boolean; page?: number | null; mine: boolean; undone: boolean; can_appeal: boolean; rules: { off: boolean; slow: boolean; trusted: boolean } | null };
 // The same answer with every word in it. Only the ones that were asked for are taken from it.
@@ -1327,18 +1327,23 @@ export async function careFor(community: string, mine: boolean, whole: boolean, 
     tellers: r.reports.slice(0, 500).map(t => ({ id: t.id, name: t.name ?? "", say: t.say, dismissed: t.dismissed })),
   }));
   let reports = heard(told.reports);
-  if (mine && [...log, ...reports].some(one => one.covered && asked.includes(one.id))) {
+  const yours = (all: (Omit<Sent, "refused" | "about" | "called"> & { refused: string | null; about?: string | null; called?: string | null })[] = []): Sent[] => all.slice(-5000).reverse().map(s => ({
+    id: s.id, action: s.action, of: s.of, say: s.say, state: s.state, refused: s.refused ? `${s.refused}.` : "", about: s.about ?? "", called: s.called ?? "", covered: s.covered ?? false, page: s.page ?? null,
+  }));
+  let sent = yours(told.mine);
+  if ([...log, ...reports, ...sent].some(one => one.covered && asked.includes(one.id))) {
     const [all, every] = await read({ reveal: true });
     log = shown(log, words(decided(every.log), asked));
     // The name somebody chose is covered as well, so the whole report is taken.
     const bare = new Map(heard(all.reports).map(r => [r.id, r]));
     reports = reports.map(r => asked.includes(r.id) ? bare.get(r.id) ?? r : r);
+    const whose = new Map(yours(all.mine).map(s => [s.id, s]));
+    sent = sent.map(s => asked.includes(s.id) ? whose.get(s.id) ?? s : s);
   }
   const pleas = (told.appeals ?? []).slice(0, 500).map((p: Record<string, string | null>) => {
     const was = log.find(d => d.id === p.decision);
     return { id: p.id, decision: p.decision, action: p.action, name: p.name ?? "", why: p.why ?? "", about: was?.say ?? "", covered: was?.covered ?? p.action === "hide", page: was?.page ?? null, say: p.say };
   });
-  const sent = (told.mine ?? []).slice(-5000).reverse().map((s: Sent & { refused: string | null }) => ({ id: s.id, action: s.action, of: s.of, say: s.say, state: s.state, refused: s.refused ? `${s.refused}.` : "" }));
   return { key: community, pace: record.pace, more: told.more ?? 0, reports, pleas, log: log.slice(0, 4096), sent: mine ? [] : sent };
 }
 // How many things wait in each one you started. One that can't be read says so when it's opened, and never stops the list.

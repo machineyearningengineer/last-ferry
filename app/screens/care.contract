@@ -1,6 +1,6 @@
 // Looking after a community: what people report, what the host decides and how fast everybody talks. Only whoever started one
 // decides anything, and nobody else is ever shown who reported what.
-use Field, Go, NoteField, Quiet from "../look/parts.contract"
+use Field, Go, NoteField, Quiet, QuietOn from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use Club, many, said from "./shapes.contract"
 
@@ -11,9 +11,14 @@ type Reported = { id: string, release: string, name: string, say: string, covere
 type Plea = { id: string, decision: string, action: string, name: string, why: string, about: string, covered: bool, page: number?, say: string }
 type Decided = { id: string, action: string, pace: string, why: string, when: number, name: string, say: string, covered: bool, page: number?, mine: bool, undone: bool, back_why: string, appeal: string, can_appeal: bool }
 // What you reported or asked, and what came of it.
-type Sent = { id: string, action: string, of: string, say: string, state: string, refused: string }
+type Sent = { id: string, action: string, of: string, say: string, state: string, refused: string, about: string, called: string, covered: bool, page: number? }
 type ClubCare = { key: string, pace: string, more: number, reports: Reported[200], pleas: Plea[500], log: Decided[4096], sent: Sent[5000] }
 type Cared = { how: string, action: string, still: bool, back: bool?, banned: bool }
+// One thing that waits for the host. It stays where it is while the page is open, so nothing moves under the pointer when another
+// is settled or more arrive. `about` is what it's about, and `here` whether it still waits.
+type Waits = { id: string, about: string, plea: Plea?, report: Reported?, covered: bool, tellers: number, here: bool, changed: bool }
+// What came of something you did, said beside what you did it to.
+type Did = { at: string, says: string, wrong: bool }
 type Now = { epochAtZero: number, utcOffset: number }
 type Asks = { key: string, n: number }
 // What a reason is for. `at` is the community.
@@ -23,6 +28,15 @@ type Reason = { at: string, say: string, wrong: string }
 
 // One about a page you haven’t reached keeps its words to itself until you ask.
 fn cover_says(page: number?) -> string = match page { case some(n) => `About page ${n}, further than you’ve read`, case none => "Further than you’ve read" }
+// Enough of what somebody said to tell it from the others.
+fn short(say: string) -> string = say.length > 60 ? `${say.slice(0, 60)}…` : say
+fn who_said(name: string, say: string) -> string = [name == "" ? "Somebody" : name, short(say)].filter(t => t != "").join(", ")
+fn outcome(all: Did[100], id: string) -> Did = first(all.filter(d => d.at == id)) ?? Did(at="", says="", wrong=false)
+// One can be settled two ways, by leaving it or by taking back what it's about. The last thing you tried is the one to say.
+fn plea_did(all: Did[100], p: Plea) -> Did = all.filter(d => d.at == p.id || d.at == p.decision).at(-1) ?? Did(at="", says="", wrong=false)
+fn waiting_for(c: ClubCare) -> Waits[700] = c.pleas.map(p => Waits(id=p.id, about=p.decision, plea=some(p), report=none, covered=p.covered, tellers=0, here=true, changed=false)).concat(c.reports.map(r => Waits(id=r.id, about=r.id, plea=none, report=some(r), covered=r.covered, tellers=r.tellers.length, here=true, changed=false)))
+// The one you saw stays as you saw it, unless you've asked for its words since.
+fn stays(w: Waits, bare: Waits[40], marks: string, sure: bool) -> Waits = (w.covered ? first(bare.filter(b => b.id == w.id)) : none) ?? w with { here: marks.includes(`|${w.id} `) || (w.here && !sure), changed: marks.includes(`|${w.id} `) && !marks.includes(`|${w.id} ${w.tellers}|`) }
 fn to_look(n: number) -> string = `${many(n, "thing")} to look at`
 fn pace_says(pace: string) -> string = pace == "off" ? "Nobody can comment" : pace == "trusted" ? "Only people the host trusts can comment" : pace == "slow" ? "Everybody waits 5 minutes between comments" : "Everybody can comment"
 // What was decided, as the host, the person it's about, or anybody else would say it.
@@ -33,7 +47,7 @@ fn report_says(s: Sent) -> string = s.state == "hidden" ? "It’s hidden now" : 
 fn told_by(t: Teller, covered: bool) -> string = `${t.name == "" ? "Somebody" : t.name} reported it${covered ? "" : `: ${t.say}`}${t.dismissed > 0 ? `. You left up ${t.dismissed} of their others` : ""}`
 // What a take-back did, and what it didn't.
 fn back_says(c: Cared) -> string = c.action == "hide" ? (c.still ? "Taken back, but it’s still hidden. Something else you decided hides it, so take that back too." : "Taken back. Everybody can see it again.") : c.action == "ban" ? (c.still ? "Taken back, but they’re still out. Something else you decided keeps them out, so take that back too." : c.back == some(true) ? "Taken back. They can come in again with the link they had." : "Taken back, but the link they had doesn’t work any more. Invite them again.") : c.action == "unban" ? (c.banned ? "Taken back. They’re out again." : "Taken back.") : c.action == "trust" ? (c.still ? "Taken back, but something else you decided still lets them comment." : "Taken back. They wait like anybody else.") : "Taken back."
-fn cared_says(c: Cared) -> string = c.how == "undo" ? back_says(c) : c.how == "hide" ? "Hidden. You can take it back under What was decided." : c.how == "remove" ? "Removed. You can take it back under What was decided." : c.how == "dismiss" ? "Left as it is." : c.how == "appeal" ? "You’ve asked them to think again." : ""
+fn cared_says(c: Cared) -> string = c.how == "undo" ? back_says(c) : c.how == "hide" ? "Hidden. You can take it back under What was decided." : c.how == "remove" ? "Removed. You can take it back under What was decided." : c.how == "dismiss" ? "Left as it is." : c.how == "trust" ? "Trusted" : ""
 
 members App:
   derive care_inside = ["one", "reports", "log", "say"].includes(club_step)
@@ -60,7 +74,16 @@ members App:
   state care_acting = ""
   state care_acted_at = ""
   state care_sent = Reason(at="", say="", wrong="")
-  state care_told = ""
+  // What came of each thing you did on this page, and which one is being done.
+  state care_did: Did[100] = []
+  state care_row = ""
+  // It has taken long enough to say so. Until then nothing fades, or every button would blink each time.
+  state care_late = false
+  derive care_off = (club_busy || pending(code_made)) && care_late
+  task care_lags when club_busy || pending(code_made):
+    after(150, careLate)
+  action careLate:
+    care_late = true
   state care_shown = 50
   resource care_now = exactTime() as shape Now
   state care_pace = ""
@@ -74,8 +97,8 @@ members App:
     on failed(e):
       if care_sent.at != "":
         club_reasons = club_reasons.map(r => r.at == care_sent.at ? r with { wrong: said(e.message) } : r)
-      elif club_waits:
-        club_wrong = said(e.message)
+      elif care_acted_at == club_at:
+        care_did = care_did.filter(d => d.at != care_row).concat([Did(at=care_row, says=said(e.message), wrong=true)]).slice(-100)
   // One step further in, and one back.
   action clubDeeper(step: string):
     club_trail = club_trail.concat([club_step]).slice(-8)
@@ -93,23 +116,57 @@ members App:
     club_turn = club_turn + 1
     club_wrong = ""
     club_sure = ""
-    care_told = ""
   derive care_from_talk = club_trail.length == 1 && club_trail.includes("talk")
+  // What waits, as it was when you opened it, with anything new at the end.
+  state care_held: Waits[1400] = []
+  derive care_live = care_ready ? waiting_for(club_care) : []
+  derive care_marks = `|${care_live.map(w => `${w.id} ${w.tellers}`).join("|")}|`
+  derive care_held_marks = `|${care_held.map(w => w.id).join("|")}|`
+  derive care_asked = `|${care_open.join("|")}|`
+  derive care_bare = care_live.filter(w => !w.covered && care_asked.includes(`|${w.about}|`)).slice(0, 40)
+  derive care_rows = care_held.map(w => stays(w, care_bare, care_marks, care_ready && club_care.more == 0)).concat(care_live.filter(w => !care_held_marks.includes(`|${w.id}|`))).slice(0, 1400)
+  state care_beat = 0
+  task care_holds when showing == "communities" && club_step == "reports" && care_ready && !pending(club_care) key=`${club_visit} ${care_beat} ${care_asked}`:
+    after(1, careHold)
+  action careHold:
+    care_held = care_rows
+  // More can be reported while you're looking.
+  task care_looks when showing == "communities" && club_step == "reports" && !pending(club_care) && !club_busy key=care_beat:
+    after(15000, careLook)
+  action careLook:
+    care_beat = care_beat + 1
+    refresh club_care
+  action careAfresh:
+    care_held = []
+    care_did = []
+  // Back goes to the one you pressed.
+  state care_go = ""
+  task care_went_back when showing == "communities" && care_go != "" && club_step != "say" key=care_go:
+    after(60, toRow)
+  action toRow:
+    scrollIntoView(care_go, block="nearest")
+    care_go = ""
   action toReports:
+    careAfresh()
     club_visit = club_visit + 1
     clubDeeper("reports")
   action toLog:
+    careAfresh()
     care_shown = 50
     club_visit = club_visit + 1
     clubDeeper("log")
   // From the discussion the same steps open over it, and Back is the discussion again.
   action careFromTalk(step: string):
+    careAfresh()
     careTo(step)
     club_at = club_key
     club_trail = ["talk"]
     club_visit = club_visit + 1
     openSheet("communities", path("communities"), "")
   action sayWhy(how: string, target: string, release: string, name: string, say: string):
+    care_go = how == "hide" ? `report-${target}` : how == "remove" ? `member-at-${target}` : club_step == "log" ? `log-${target}` : ""
+    if how == "remove":
+      keepPlace(target)
     club_doing = Doing(how=how, at=club_at, target=target, release=release, name=name, say=say)
     clubDeeper("say")
   // Yours to hide if you started it. Anybody else tells whoever did.
@@ -123,7 +180,7 @@ members App:
         club_doing = Doing(how="appeal", at=c.key, target=c.ban, release="", name="You were removed", say=c.why)
         careFromTalk("say")
       none:
-        care_told = ""
+        club_wrong = ""
   action typeWhy(value: string):
     club_reasons = club_reasons.filter(r => r.at != club_why_at).concat([Reason(at=club_why_at, say=value, wrong="")]).slice(-40)
   action sayWhyNow:
@@ -140,12 +197,15 @@ members App:
   action careNow(how: string, at: string, target: string, release: string, say: string):
     club_asked = club_turn
     club_wrong = ""
-    care_told = ""
+    care_late = false
+    let row = how == "pace" ? how : target
+    care_row = row
+    care_did = care_did.filter(d => d.at != row)
     care_acted_at = at
     care_acting = `${how} ${target}`
     send club_cared = careClub(how, at, target, release, say)
-  action setPace(pace: string):
-    if care_ready && !club_busy && pace != club_care.pace:
+  action setPace(pace: string, e: MouseEvent):
+    if e.detail < 2 && care_ready && !club_busy && pace != club_care.pace:
       care_pace = pace
       careDo("pace", pace)
   // The one you chose shows at once, and the one that's true is back if it couldn't be done.
@@ -156,22 +216,42 @@ members App:
     club_reasons = club_reasons.filter(r => r.at != care_sent.at || r.say != care_sent.say)
     match club_cared:
       some(c):
+        if care_acted_at == club_at && cared_says(c) != "":
+          care_did = care_did.filter(d => d.at != care_row).concat([Did(at=care_row, says=cared_says(c), wrong=false)]).slice(-100)
         // Only their Ferry can answer, so it goes now.
         if c.how == "report" || c.how == "appeal":
           send care_went = syncClub(care_acted_at, false)
-        if club_waits:
-          if club_step != "say":
-            care_told = cared_says(c)
-          elif care_from_talk:
+        if club_waits && club_step == "say":
+          if care_from_talk:
             club_turn = club_turn + 1
             endStage()
           else:
             clubBack()
-            care_told = cared_says(c)
       none:
-        care_told = ""
+        club_wrong = ""
   action moreLog:
     care_shown = care_shown + 50
+
+// What came of something, in the place its buttons had. It's as tall as they were, so nothing under it moves.
+component Settled:
+  props:
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    row(width="100%", min-height=48, align-items="center"):
+      text(says, class=Small, role="status", color=look.ink, min-width=0, testId=`did-${id}`)
+
+// Something that couldn't be done, under the button that was to do it.
+component Undone:
+  props:
+    did: Did
+  inject:
+    look: Look
+  view:
+    if did.wrong:
+      text(did.says, class=Small, role="alert", color=look.alarm, testId=`trouble-${did.at}`)
 
 // Something somebody said, and who said it.
 component Quoted:
@@ -181,19 +261,91 @@ component Quoted:
     id: string
     covered: bool
     page: number?
+    // You can still ask for its words.
+    shows: bool
     reveal: action
   inject:
     look: Look
   view:
     column(width="100%", gap=4):
       if name != "":
-        text(name, class=Strong, color=look.ink)
+        text(name, class=Strong, color=look.ink, overflow-wrap="anywhere")
       if covered:
-        row(width="100%", gap=20, align-items="center", flex-wrap="wrap"):
+        row(width="100%", min-height=48, gap=20, align-items="center", flex-wrap="wrap"):
           text(cover_says(page), color=look.sub, testId=`${id}-covered`)
-          Quiet(says="Show it", press=reveal, id=`${id}-show`)
+          if shows:
+            QuietOn(says="Show it", about=cover_says(page), off=false, press=reveal, id=`${id}-show`)
       elif say != "":
-        text(say, color=look.ink, user-select="text", testId=id)
+        text(say, color=look.ink, user-select="text", overflow-wrap="break-word", testId=id)
+
+// Somebody asking to be let back in, or for their comment to be shown again.
+component Pleading:
+  props:
+    p: Plea
+    did: Did
+    here: bool
+    busy: bool
+    off: bool
+    acting: string
+    do: action
+    reveal: action
+  inject:
+    look: Look
+  derive who = p.name == "" ? "Somebody" : p.name
+  derive open = here && (did.at == "" || did.wrong)
+  derive about = p.covered ? cover_says(p.page) : p.action == "ban" ? who : who_said(p.name, p.about)
+  view:
+    column(width="100%", id=`plea-${p.decision}`, testId=`plea-${p.decision}`):
+      column(width="100%", gap=4):
+        text(p.action == "ban" ? `${who} was removed, and asks to come back` : `${who} asks you to show this again`, class=Strong, color=look.ink, overflow-wrap="anywhere")
+        Quoted(name="", say=p.about, id=`plea-about-${p.decision}`, covered=p.covered, page=p.page, shows=open, reveal=reveal(p.decision))
+        text(p.why == "" ? "You gave no reason" : `Your reason: ${p.why}`, class=Small, color=look.sub, overflow-wrap="anywhere")
+        text((p.covered ? "What they wrote is covered too" : `They say: ${p.say}`), class=Small, color=look.ink, user-select="text", overflow-wrap="break-word", testId=`plea-say-${p.decision}`)
+      if open:
+        row(width="100%", gap=20, flex-wrap="wrap"):
+          QuietOn(says=(busy && acting == `undo ${p.decision}` ? "Taking it back…" : p.action == "ban" ? "Let them back in" : "Show it again"), about=about, off=off, press=do("undo", p.decision), id=`plea-undo-${p.decision}`)
+          QuietOn(says=(busy && acting == `dismiss ${p.id}` ? "Leaving it…" : "Leave it as it is"), about=about, off=off, press=do("dismiss", p.id), id=`plea-leave-${p.decision}`)
+        Undone(did=did)
+      else:
+        Settled(says=(did.at == "" ? "Nothing to decide here any more" : did.says), id=p.decision)
+
+// A comment somebody reported, who did and why.
+component Complaint:
+  props:
+    r: Reported
+    did: Did
+    here: bool
+    changed: bool
+    busy: bool
+    off: bool
+    acting: string
+    ask: action
+    do: action
+    reveal: action
+  inject:
+    look: Look
+  derive open = here && (did.at == "" || did.wrong)
+  derive about = r.covered ? cover_says(r.page) : who_said(r.name, r.say)
+  view:
+    column(width="100%", id=`report-${r.id}`, testId=`report-${r.id}`):
+      column(width="100%", gap=4):
+        Quoted(name=(r.name == "" ? "Somebody" : r.name), say=r.say, id=`report-words-${r.id}`, covered=r.covered, page=r.page, shows=open, reveal=reveal(r.id))
+        if r.covered:
+          text("Why it was reported is covered too", class=Small, color=look.sub, testId=`report-covered-${r.id}`)
+        elif r.say == "":
+          text("Ferry couldn’t read this comment", class=Small, color=look.sub, testId=`report-blank-${r.id}`)
+        for t in r.tellers key=t.id:
+          text(told_by(t, r.covered), class=Small, color=look.sub, overflow-wrap="anywhere", testId=`teller-${t.id}`)
+      if open:
+        row(width="100%", gap=20, flex-wrap="wrap", align-items="center"):
+          QuietOn(says="Hide it", about=about, off=off, press=ask("hide", r.id, r.release, r.name, r.covered ? cover_says(r.page) : r.say), id=`report-hide-${r.id}`)
+          QuietOn(says=(busy && acting == `dismiss ${r.id}` ? "Leaving it…" : "Leave it up"), about=about, off=off, press=do("dismiss", r.id), id=`report-leave-${r.id}`)
+          // More is only shown when you come back, so this doesn't grow while you're reaching for a button.
+          if changed:
+            text("Reported again since", class=Small, color=look.sub, flex=1, min-width=0, line-clamp=1, testId=`report-again-${r.id}`)
+        Undone(did=did)
+      else:
+        Settled(says=(did.at == "" ? "Nothing to decide here any more" : did.says == "Left as it is." ? "Left up" : did.says), id=r.id)
 
 // What's reported, what was decided, and the one place to say why.
 component Care:
@@ -203,14 +355,15 @@ component Care:
     tall: number
     club: Club?
     care: ClubCare
+    rows: Waits[1400]
     ready: bool
     lost: bool
     doing: Doing
     why: Reason
     busy: bool
+    off: bool
     acting: string
-    told: string
-    wrong: string
+    did: Did[100]
     shown: number
     now: Now
     retry: action
@@ -225,89 +378,112 @@ component Care:
   derive own = match club { case some(c) => c.mine, case none => false }
   derive called = match club { case some(c) => c.name, case none => "this community" }
   derive whoever = doing.name == "" ? "Whoever wrote it" : doing.name
+  derive sending = busy && acting == `${doing.how} ${doing.target}`
+  derive most = doing.how == "appeal" ? 500 : 200
+  derive long = why.say.trim().length
   view:
     scroll(id="care-list", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="care"):
       column(gap=16, padding=`4px ${edge}px 32px 20px`):
         if step == "say":
-          Quoted(name=doing.name, say=doing.say, id="care-quote", covered=false, page=none, reveal=reveal(""))
+          Quoted(name=doing.name, say=doing.say, id="care-quote", covered=false, page=none, shows=false, reveal=reveal(""))
           if doing.how == "hide":
             text("Nobody else sees it once it’s hidden. You can take that back.", color=look.sub)
-            Field(value=why.say, typed=typed, send=send, hint="Why? You can leave this empty", says="Why you’re hiding it", id="care-why")
-            text(`${whoever} is told, and everybody in ${called} can read the reason. Don’t repeat the comment in it.`, class=Small, color=look.sub, testId="care-seen")
           elif doing.how == "remove":
             text("They can’t come in any more, and what they said is hidden. You can take that back.", color=look.sub)
-            Field(value=why.say, typed=typed, send=send, hint="Why? You can leave this empty", says=`Why you’re removing ${doing.name}`, id="care-why")
+          column(width="100%", gap=4):
+            if doing.how == "hide":
+              Field(value=why.say, typed=typed, send=send, hint="Why? You can leave this empty", says="Why you’re hiding it", id="care-why")
+            elif doing.how == "remove":
+              Field(value=why.say, typed=typed, send=send, hint="Why? You can leave this empty", says=`Why you’re removing ${doing.name}`, id="care-why")
+            elif doing.how == "report":
+              Field(value=why.say, typed=typed, send=send, hint="What’s wrong with it?", says="What’s wrong with it", id="care-why")
+            else:
+              NoteField(value=why.say, typed=typed, live=true, hint="Your side of it", says="Your side of it", tall=140, id="care-why")
+            text(`${long} of ${most}`, class=Small, color=(long > most ? look.alarm : look.sub), testId="care-count")
+          if doing.how == "hide":
+            text(`${whoever} is told, and everybody in ${called} can read the reason. Don’t repeat the comment in it.`, class=Small, color=look.sub, testId="care-seen")
+          elif doing.how == "remove":
             text(`${doing.name} is told, and everybody in ${called} can read the reason.`, class=Small, color=look.sub, testId="care-seen")
           elif doing.how == "report":
-            Field(value=why.say, typed=typed, send=send, hint="What’s wrong with it?", says="What’s wrong with it", id="care-why")
             text(`Only whoever started ${called} is told. They see your name and what you write here. ${doing.name} doesn’t. Try not to give the story away.`, class=Small, color=look.sub, testId="care-seen")
           else:
-            NoteField(value=why.say, typed=typed, live=true, hint="Your side of it", says="Your side of it", tall=140, id="care-why")
             text(`Only whoever started ${called} sees this. You can ask once.`, class=Small, color=look.sub, testId="care-seen")
           if why.wrong != "":
             text(why.wrong, class=Small, role="alert", color=look.alarm, testId="care-wrong")
-          Go(says=(doing.how == "hide" ? (busy ? "Hiding…" : "Hide it") : doing.how == "remove" ? (busy ? "Removing…" : "Remove them") : doing.how == "report" ? (busy ? "Reporting…" : "Report it") : busy ? "Sending…" : "Ask them to think again"), press=send, off=(busy || (why.say.trim() == "" && doing.how != "hide" && doing.how != "remove")), id="care-go")
+          Go(says=(doing.how == "hide" ? (sending ? "Hiding…" : "Hide it") : doing.how == "remove" ? (sending ? "Removing…" : "Remove them") : doing.how == "report" ? (sending ? "Reporting…" : "Report it") : sending ? "Sending…" : "Ask them to think again"), press=send, off=(busy || (long == 0 && doing.how != "hide" && doing.how != "remove")), id="care-go")
+        elif lost && (step != "reports" || rows.isEmpty()):
+          text((step == "reports" ? "Ferry couldn’t load what was reported." : "Ferry couldn’t load what was decided."), role="alert", color=look.alarm, testId="care-lost")
+          Quiet(says="Try again", press=retry, id="care-retry")
+        elif !ready && (step != "reports" || rows.isEmpty()):
+          text("Opening…", color=look.sub, role="status")
+        elif step == "reports":
+          if rows.isEmpty():
+            text("Nothing to look at.", color=look.sub, role="status", testId="care-none")
+          for w in rows key=w.id:
+            match w.plea:
+              some(p):
+                Pleading(p=p, did=plea_did(did, p), here=w.here, busy=busy, off=off, acting=acting, do=do, reveal=reveal)
+              none:
+                column(width=0)
+            match w.report:
+              some(r):
+                Complaint(r=r, did=outcome(did, r.id), here=w.here, changed=w.changed, busy=busy, off=off, acting=acting, ask=ask, do=do, reveal=reveal)
+              none:
+                column(width=0)
+          if care.more > 0:
+            text(`${many(care.more, "more comment")} reported. They show once you’ve been through these.`, class=Small, color=look.sub, testId="care-more")
         else:
-          if told != "":
-            text(told, class=Small, role="status", color=look.ink, testId="care-told")
-          if wrong != "":
-            text(wrong, class=Small, role="alert", color=look.alarm, testId="care-trouble")
-          if lost:
-            text((step == "reports" ? "Ferry couldn’t load what was reported." : "Ferry couldn’t load what was decided."), role="alert", color=look.alarm, testId="care-lost")
-            Quiet(says="Try again", press=retry, id="care-retry")
-          elif !ready:
-            text("Opening…", color=look.sub, role="status")
-          elif step == "reports":
-            if care.reports.isEmpty() && care.pleas.isEmpty():
-              text("Nothing to look at.", color=look.sub, role="status", testId="care-none")
-            for p in care.pleas key=p.id:
-              column(width="100%", gap=4, testId=`plea-${p.decision}`):
-                text(p.action == "ban" ? `${p.name == "" ? "Somebody" : p.name} was removed, and asks to come back` : `${p.name == "" ? "Somebody" : p.name} asks you to show this again`, class=Strong, color=look.ink)
-                Quoted(name="", say=p.about, id=`plea-about-${p.decision}`, covered=p.covered, page=p.page, reveal=reveal(p.decision))
-                text(p.why == "" ? "You gave no reason" : `Your reason: ${p.why}`, class=Small, color=look.sub)
-                text((p.covered ? "What they wrote is covered too" : `They say: ${p.say}`), class=Small, color=look.ink, user-select="text", testId=`plea-say-${p.decision}`)
-                row(width="100%", gap=20, flex-wrap="wrap"):
-                  Quiet(says=(busy && acting == `undo ${p.decision}` ? "Taking it back…" : p.action == "ban" ? "Let them back in" : "Show it again"), press=do("undo", p.decision), id=`plea-undo-${p.decision}`)
-                  Quiet(says=(busy && acting == `dismiss ${p.id}` ? "Leaving it…" : "Leave it as it is"), press=do("dismiss", p.id), id=`plea-leave-${p.decision}`)
-            for r in care.reports key=r.id:
-              column(width="100%", gap=4, testId=`report-${r.id}`):
-                Quoted(name=(r.name == "" ? "Somebody" : r.name), say=r.say, id=`report-words-${r.id}`, covered=r.covered, page=r.page, reveal=reveal(r.id))
-                if r.covered:
-                  text("Why it was reported is covered too", class=Small, color=look.sub, testId=`report-covered-${r.id}`)
-                elif r.say == "":
-                  text("Ferry couldn’t read this comment", class=Small, color=look.sub, testId=`report-blank-${r.id}`)
-                for t in r.tellers key=t.id:
-                  text(told_by(t, r.covered), class=Small, color=look.sub, testId=`teller-${t.id}`)
-                row(width="100%", gap=20, flex-wrap="wrap"):
-                  Quiet(says="Hide it", press=ask("hide", r.id, r.release, r.name, r.covered ? cover_says(r.page) : r.say), id=`report-hide-${r.id}`)
-                  Quiet(says=(busy && acting == `dismiss ${r.id}` ? "Leaving it…" : "Leave it up"), press=do("dismiss", r.id), id=`report-leave-${r.id}`)
-            if care.more > 0:
-              text(`${many(care.more, "more comment")} reported. They show once you’ve been through these.`, class=Small, color=look.sub, testId="care-more")
-          else:
-            if !own && care.sent.some(s => s.action == "report"):
-              column(width="100%", gap=16):
-                text("What you reported", class=Name, color=look.ink, role="heading")
-                for s in care.sent.filter(s => s.action == "report") key=s.id:
-                  column(width="100%", gap=4, testId=`sent-${s.of}`):
-                    text(s.say, color=look.ink, user-select="text")
-                    text(report_says(s), class=Small, color=look.sub, testId=`sent-state-${s.of}`)
-                text(`In ${called}`, class=Name, color=look.ink, role="heading")
-            if care.log.isEmpty():
-              text("Nothing has been decided here yet.", color=look.sub, testId="log-none")
-            for d in care.log.slice(0, shown) key=d.id:
-              column(width="100%", gap=4, testId=`log-${d.id}`):
-                text(decided(d, own), class=Strong, color=look.ink, testId=`log-says-${d.id}`)
-                Quoted(name="", say=d.say, id=`log-words-${d.id}`, covered=d.covered, page=d.page, reveal=reveal(d.id))
-                if d.why != "":
-                  text(`Reason: ${d.why}`, class=Small, color=look.ink, testId=`log-why-${d.id}`)
-                text([d.when > 0 ? formatDay(d.when * 1000, now.epochAtZero + performanceNow(), now.utcOffset, "day") : "", d.undone ? (d.back_why == "" ? "Taken back since" : `Taken back since: ${d.back_why}`) : ""].filter(t => t != "").join(". "), class=Small, color=look.sub, testId=`log-when-${d.id}`)
-                if d.mine && !d.undone && plea_says(d.appeal) != "":
-                  text(plea_says(d.appeal), class=Small, color=look.sub, testId=`log-plea-${d.id}`)
-                if own && !d.undone && d.action != "rules":
-                  row(width="100%", gap=20, flex-wrap="wrap"):
-                    Quiet(says=(busy && acting == `undo ${d.id}` ? "Taking it back…" : "Take it back"), press=do("undo", d.id), id=`log-undo-${d.id}`)
-                elif d.can_appeal:
-                  row(width="100%", gap=20, flex-wrap="wrap"):
-                    Quiet(says="Ask them to think again", press=ask("appeal", d.id, "", decided(d, own), (d.say == "" ? d.why : d.say)), id=`log-appeal-${d.id}`)
-            if care.log.length > shown:
-              Quiet(says="Show earlier", press=more, id="log-more")
+          if !own && care.sent.some(s => s.action == "report"):
+            column(width="100%", gap=16):
+              text("What you reported", class=Name, color=look.ink, role="heading")
+              for s in care.sent.filter(s => s.action == "report") key=s.id:
+                column(width="100%", gap=4, testId=`sent-${s.of}`):
+                  Quoted(name=s.called, say=s.about, id=`sent-about-${s.of}`, covered=s.covered, page=s.page, shows=true, reveal=reveal(s.id))
+                  if s.about == "" && !s.covered && s.state != "hidden":
+                    text("That comment isn’t here any more", class=Small, color=look.sub, testId=`sent-gone-${s.of}`)
+                  text(`You said: ${s.say}`, class=Small, color=look.ink, user-select="text", overflow-wrap="break-word", testId=`sent-say-${s.of}`)
+                  text(report_says(s), class=Small, color=look.sub, testId=`sent-state-${s.of}`)
+              text(`In ${called}`, class=Name, color=look.ink, role="heading", overflow-wrap="anywhere")
+          if care.log.isEmpty():
+            text("Nothing has been decided here yet.", color=look.sub, testId="log-none")
+          for d in care.log.slice(0, shown) key=d.id:
+            Ruling(d=d, own=own, did=outcome(did, d.id), now=now, busy=busy, off=off, acting=acting, ask=ask, do=do, reveal=reveal)
+          if care.log.length > shown:
+            Quiet(says="Show earlier", press=more, id="log-more")
+
+// One thing the host decided, and what you can do about it.
+component Ruling:
+  props:
+    d: Decided
+    own: bool
+    did: Did
+    now: Now
+    busy: bool
+    off: bool
+    acting: string
+    ask: action
+    do: action
+    reveal: action
+  inject:
+    look: Look
+  derive says = decided(d, own)
+  derive about = [says, d.covered ? cover_says(d.page) : short(d.say)].filter(t => t != "").join(", ")
+  view:
+    column(width="100%", id=`log-${d.id}`, testId=`log-${d.id}`):
+      column(width="100%", gap=4):
+        text(says, class=Strong, color=look.ink, overflow-wrap="anywhere", testId=`log-says-${d.id}`)
+        Quoted(name="", say=d.say, id=`log-words-${d.id}`, covered=d.covered, page=d.page, shows=true, reveal=reveal(d.id))
+        if d.why != "":
+          text(`Reason: ${d.why}`, class=Small, color=look.ink, overflow-wrap="anywhere", testId=`log-why-${d.id}`)
+        text([d.when > 0 ? formatDay(d.when * 1000, now.epochAtZero + performanceNow(), now.utcOffset, "day") : "", d.undone ? (d.back_why == "" ? "Taken back since" : `Taken back since: ${d.back_why}`) : ""].filter(t => t != "").join(". "), class=Small, color=look.sub, overflow-wrap="anywhere", testId=`log-when-${d.id}`)
+        if d.mine && !d.undone && plea_says(d.appeal) != "":
+          text(plea_says(d.appeal), class=Small, color=look.sub, testId=`log-plea-${d.id}`)
+      if did.at != "" && !did.wrong:
+        Settled(says=did.says, id=d.id)
+      elif own && !d.undone && d.action != "rules":
+        row(width="100%", gap=20, flex-wrap="wrap"):
+          QuietOn(says=(busy && acting == `undo ${d.id}` ? "Taking it back…" : "Take it back"), about=about, off=off, press=do("undo", d.id), id=`log-undo-${d.id}`)
+        Undone(did=did)
+      elif d.can_appeal:
+        row(width="100%", gap=20, flex-wrap="wrap"):
+          QuietOn(says="Ask them to think again", about=about, off=off, press=ask("appeal", d.id, "", says, (d.say == "" ? d.why : d.say)), id=`log-appeal-${d.id}`)
