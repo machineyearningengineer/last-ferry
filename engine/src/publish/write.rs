@@ -18,6 +18,7 @@ use ferry_core::{
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    error::Error,
     fs::{self, File},
     io::{self, Write},
     os::unix::fs::OpenOptionsExt,
@@ -84,6 +85,16 @@ fn put(at: &Path, part: &str, what: &[u8], sure: bool) -> R<()> {
     lay(&part, what, sure)?;
     fs::rename(&part, at).inspect_err(|_| drop(fs::remove_file(&part)))?;
     if sure { Ok(disk::sync(&File::open(dir)?)?) } else { Ok(()) }
+}
+/// A folder that can't be written to, said so somebody knows what to do about it.
+pub(super) fn denied(e: Box<dyn Error + Send + Sync>) -> Box<dyn Error + Send + Sync> {
+    use io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+    match e.downcast_ref::<io::Error>().map(io::Error::kind) {
+        Some(PermissionDenied | ReadOnlyFilesystem) => {
+            "Ferry isn’t allowed to write to that folder. Choose another one, or let Ferry write there".into()
+        }
+        _ => e,
+    }
 }
 
 /// What a publish is about to sign, before any of it is written.

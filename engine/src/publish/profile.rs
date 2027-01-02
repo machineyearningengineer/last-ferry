@@ -168,7 +168,7 @@ fn profile(a: &Asked) -> R<Answer> {
 /// whether somebody else could be writing to it.
 fn again(a: &Asked, shelf: &Shelf, state: &mut State, key: &SecretKey, name: &str) -> R<bool> {
     let mut dir = folder::last(shelf, state, key)?;
-    dir.add(a, shelf, state, key, name, vec![])?;
+    dir.add(a, shelf, state, key, name, vec![]).map_err(super::write::denied)?;
     Ok(dir.shared)
 }
 /// An address as you'd type it.

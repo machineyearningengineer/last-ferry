@@ -2,7 +2,12 @@
 use super::{Desk, page, stop};
 use ferry_core::Print;
 use serde_json::json;
-use std::{collections::BTreeMap, fs, os::unix::fs::symlink, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::PathBuf,
+};
 
 #[test]
 fn a_folder_with_something_else_in_it_is_left_alone() {
@@ -77,6 +82,23 @@ fn whats_written_down_is_what_wasnt_there_before() {
     let (ours, _) = &all[&desk.out().canonicalize().unwrap()];
     assert!(!ours.contains(&Print::of(&page(1))), "a page that's been public already is never cleared");
     assert!(!ours.is_empty());
+}
+
+#[test]
+fn a_folder_that_cant_be_written_to_says_so() {
+    let desk = Desk::new("publish-denied").named();
+    desk.0.put("Low Tide/1.cbz", 1);
+    desk.publish("Low Tide").unwrap();
+    desk.0.put("Low Tide/2.cbz", 2);
+    let (may, files) = (|mode| fs::Permissions::from_mode(mode), desk.out().join("f"));
+    fs::set_permissions(&files, may(0o500)).unwrap();
+    let why = [desk.publish("Low Tide").unwrap_err(), {
+        let said = desk.0.ask("profile", json!({ "about": "The sea" }));
+        said.map_or_else(|e| e.to_string(), |said| said["why"].to_string())
+    }];
+    fs::set_permissions(&files, may(0o755)).unwrap();
+    assert!(why.iter().all(|why| why.contains("isn’t allowed to write to that folder")), "{why:?}");
+    desk.publish("Low Tide").unwrap();
 }
 
 #[test]

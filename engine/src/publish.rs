@@ -252,7 +252,7 @@ fn publish(a: &Asked) -> R<Answer> {
     choice::remember(&mut state.left, &now.rows);
     let mut new = seen.also;
     new.extend(choice::agreed(&seen.rows, now.rows)?);
-    let (added, total) = dir.add(a, &shelf, &mut state, &key, &name, new)?;
+    let (added, total) = dir.add(a, &shelf, &mut state, &key, &name, new).map_err(write::denied)?;
     let called = self::key(&shelf, &seen.series);
     state.titles.retain(|other, title| *other == called || *title != seen.title);
     state.titles.insert(called, seen.title.clone());
