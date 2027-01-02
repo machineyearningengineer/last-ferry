@@ -77,7 +77,9 @@ module:
   // reader either way, once this has answered.
   async put(cover: string) -> bool
   // The ring round what the keyboard is on. It's drawn over everything, wherever this is.
+  // `felt` says what was pressed with a pointer, by name, or that Tab went to another part of the window.
   view focus-ring:
+    event felt(what: string)
     prop line: string
     prop edge: string
     prop round: string

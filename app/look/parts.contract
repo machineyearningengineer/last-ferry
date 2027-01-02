@@ -274,7 +274,7 @@ component Pill:
   inject:
     look: Look
   view:
-    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", pointer-events="auto", background-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.panel), border-width=2, border-style="solid", border-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.ink), aria-label=label, testId=id):
+    button(press=press, disabled=off, appearance="none", border-radius=look.pill_corner, min-height=48, flex-shrink=0, box-sizing="border-box", padding="0 20px", display="flex", align-items="center", pointer-events="auto", background-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.panel), border-width=2, border-style="solid", border-color=(on == "main" ? look.lamp : on == "over" ? look.night : look.ink), aria-label=label, id=id, testId=id):
       text(says, class=Strong, color=(on == "main" ? look.on : on == "over" ? look.pale : look.ink))
 
 // The bar across the top, and its buttons. It's ours on a phone and on a Mac. Apple's bar on a phone would hold the whole

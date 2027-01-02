@@ -1,0 +1,78 @@
+// A few keys, when they'd help. They come once you've used a key and stopped, or after a press on something that has one, and go
+// with the next thing you do. Each one stops coming once you know it.
+use Aside from "../look/notice.contract"
+use Cap from "../look/parts.contract"
+use Look, Small from "../look/style.contract"
+use Key, has, spelt from "./keys.contract"
+
+// What's worth saying in each place, best first. Turning pages isn't here, since everyone finds that.
+fn worth(place: string) -> string = match place { case "home" => "right start act keys part-on carry find filter", case "series" => "down start act carry order keys part-on", case "there" => "right start part-on find keys", case "read" => "how next bookmark keys just find", case "strip" => "turn-right next how keys bookmark just", case _ => "" }
+// The key that does the same as something you pressed.
+fn same(pressed: string) -> string = match pressed { case "filter-open" => "filter", case "filters-close" => "filter", case "arriving" => "arriving", case "beside" => "beside", case "beside-page" => "beside", case "beside-there" => "beside", case "pane-close" => "beside", case "rail-open" => "rail", case "search-open" => "find", case "seek-open" => "find", case "seek-there-open" => "find", case "flip" => "order", case "back" => "leave", case "reader-back" => "leave", case "view-all" => "all", case "view-reading" => "reading", case "view-new" => "new", case "view-read" => "done", case "previous" => "previous", case "next" => "next", case "undo-now" => "undo", case "begin" => "carry", case _ => "" }
+// It says a word or two here. The whole list has the sentence.
+fn briefly(k: Key) -> string = match k.id { case "right" => "right", case "down" => "down", case "start" => "open", case "act" => "more", case "keys" => "all keys", case "part-on" => "next part", case "carry" => "carry on", case "find" => "search", case "filter" => "filter", case "order" => "turn it over", case "how" => "how it reads", case "next" => "next chapter", case "previous" => "chapter before", case "bookmark" => "star this page", case "just" => "just the page", case "turn-right" => "a page on", case "leave" => "back", case "beside" => "side by side", case "rail" => "sidebar", case "arriving" => "downloads", case _ => k.says.slice(0, 1).toLowerCase() + k.says.slice(1) }
+// The one under your left hand, or Space, or the first there is.
+fn handy(keys: string) -> string = first(keys.split(" ").filter(c => c.startsWith("Key"))) ?? (has(keys, "Space") ? "Space" : first(keys.split(" ")) ?? "")
+// You know it once you've used it three times. Somebody who's seen it six times and never used it doesn't want it.
+fn known(log: string[], id: string) -> bool = log.filter(x => x == id).length >= 3 || log.filter(x => x == `~${id}`).length >= 6
+fn to_say(all: Key[82], ids: string[], place: string, log: string[]) -> Key[] = ids.map(id => all.filter(k => k.id == id && k.keys != "" && has(k.on, place) && !known(log, id))).flat().slice(0, 4)
+
+members App:
+  // Each key's name once for every time you've used it, and with ~ in front for every time it was shown.
+  state hint_log: string[] = [] persist
+  // What you pressed, if it has a key of its own. Otherwise it's for where you are.
+  state hint_one = ""
+  state hint_due = 0
+  state hinting = false
+  // Where it was last shown. It doesn't come back until you've been somewhere else.
+  state hint_told = ""
+  // A Mac can be set to stop at every button with Tab, and then ours doesn't go by part.
+  resource every_stop = everyStop() as shape bool else empty() when mac && (hint_due > 0 || hinting)
+  derive hint_keys = to_say(keys, hint_one != "" ? [hint_one] : worth(keys_at).split(" ").filter(x => x != "part-on" || !every_stop), hint_one != "" && !has(first(keys.filter(k => k.id == hint_one).map(k => k.on)) ?? "", keys_at) ? "" : keys_at, hint_log)
+  derive hint_fits = mac && front == "bare" && !greeting && (top(nav).name != "read" || (ready && bars))
+  task hint_wait when hint_due > 0 key=hint_due:
+    after(hint_one == "" ? 1000 : 300, hintNow)
+  task hint_rest when hinting key=hint_due:
+    after(8000, hintOff)
+  action hintOff:
+    hinting = false
+  action hintNow:
+    hint_due = 0
+    if hint_fits && !hint_keys.isEmpty() && (hint_one != "" || hint_told != keys_at):
+      if hint_one == "":
+        hint_told = keys_at
+      hint_log = hint_log.concat(hint_keys.map(k => `~${k.id}`)).slice(-600)
+      hinting = true
+  // A key was used.
+  action hintUsed(id: string):
+    hinting = false
+    hint_one = ""
+    // A search takes what you type next, so nothing comes over it.
+    hint_due = id == "find" ? 0 : hint_due + 1
+    if !known(hint_log, id):
+      hint_log = hint_log.concat([id]).slice(-600)
+  // Something was pressed with a pointer, or a word is being typed. `part-on` is Tab, which the window hears before the page does.
+  action hintFelt(what: string):
+    if what == "part-on" || what == "part-back":
+      hintUsed(what)
+    else:
+      hinting = false
+      let its = same(what)
+      hint_one = its
+      hint_due = its != "" && !known(hint_log, its) ? hint_due + 1 : 0
+
+component Hints:
+  props:
+    keys: Key[]
+    letters: string
+    left: number
+    right: number
+    bottom: number
+  inject:
+    look: Look
+  view:
+    Aside(left=left, right=right, bottom=bottom, id="hints"):
+      for k in keys key=k.id:
+        row(gap=8, align-items="center", flex-shrink=0, testId=`hint-${k.id}`):
+          Cap(says=spelt(handy(k.keys), letters))
+          text(briefly(k), class=Small, color=look.sub, white-space="nowrap")
