@@ -185,7 +185,7 @@ pub fn act() {
     let does = env::var(DOES).ok().filter(|does| version == OLD || does == "stays").unwrap_or_default();
     let restart =
         || say(&format!("{:?}", ferry_renew::ask("update-restart", "{}").unwrap().map_err(|e| e.to_string())));
-    if does.starts_with("asks") {
+    if does.starts_with("asks") || does == "gets and stops" {
         let own = serde_json::json!({ "note": lab.join("own") }).to_string();
         ferry_renew::ask("update-begin", &own).unwrap().unwrap();
     }
@@ -197,6 +197,13 @@ pub fn act() {
             restart();
             sleep(Duration::from_secs(6));
             return say("closes");
+        }
+        "gets and stops" => {
+            let getting = std::thread::spawn(|| ferry_renew::ask("update-take", r#"{"channel":"edge"}"#).unwrap());
+            sleep(Duration::from_secs(3));
+            say(if getting.is_finished() { "ended by itself" } else { "getting" });
+            ferry_renew::ask("update-stop", "{}").unwrap().unwrap();
+            return say(&getting.join().unwrap().unwrap_err().to_string());
         }
         _ => {}
     }

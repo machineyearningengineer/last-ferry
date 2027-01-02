@@ -29,7 +29,7 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 /// Anything that can go wrong, in words for whoever asked.
@@ -75,6 +75,11 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         },
         "update-heard" => |at, _| start::heard(at).map(|()| json!(true)),
         "update-restart" => |at, _| restart(at),
+        "update-channel" => |at, told| {
+            let channel = channel(told)?;
+            at.follow(channel)?;
+            note::choose(channel).map(|()| json!(true))
+        },
         "update-begin" => begin,
         "update-ready" => |at, _| at.ready().map(|()| json!(true)),
         "update-quit" => |at, _| at.quit().map(|()| json!(true)),
@@ -82,13 +87,25 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
     };
     Some(Place::mine().and_then(|at| does(&at, &serde_json::from_str(told)?)))
 }
+/// How long to leave between two looks nobody pressed a button for.
+const DAY: u64 = 86_400_000;
+/// Milliseconds, as a screen counts them.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() * 1000)
+}
+/// Whether it's been a day since `asked`. A clock that was put back counts too, or it might never be.
+fn due(asked: u64, now: u64) -> bool {
+    now.checked_sub(asked).is_none_or(|gone| gone >= DAY)
+}
 /// Which version this is, whether another is waiting, and whether one had to be taken back. Nothing leaves the computer.
-fn state(at: &Place, _: &Value) -> R<Value> {
-    let journal = at.read();
+fn state(at: &Place, told: &Value) -> R<Value> {
+    let (journal, now) = (at.read(), now());
     Ok(json!({
         "version": Mine::of(&at.app).called,
         "waiting": waiting(at, Look::Program),
         "failed": journal.as_ref().and_then(|j| j.news()),
+        "now": now,
+        "due": due(told.get("asked").and_then(Value::as_u64).unwrap_or_default(), now),
     }))
 }
 /// The version that only needs a restart, if the publisher's note is still about exactly that one.
@@ -109,7 +126,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
     let feed = Feed::new(&mine.feed)?;
     let have = Version::read(&mine.called);
     let Some(newest) = feed.newest(channel, TARGET)? else {
-        return Ok(json!({ "version": mine.called, "channel": channel.to_string(), "newest": null }));
+        return Ok(json!({ "version": mine.called, "channel": channel.to_string(), "newest": null, "at": now() }));
     };
     let theirs = Version::read(&newest.version).ok_or("This version has an odd name")?;
     let how = match &have {
@@ -127,6 +144,7 @@ fn look(at: &Place, told: &Value) -> R<Value> {
         "notes": newest.notes,
         "how": how,
         "why": why.map(|why| why.to_string()),
+        "at": now(),
     }))
 }
 fn promised(at: &Place, me: &Mine, channel: Channel, feed: &Feed, newest: &Newest) -> R<Promise> {
@@ -144,9 +162,12 @@ fn stop() {
 }
 /// Fetches the newest and puts it beside this one. Nothing changes until the app restarts.
 fn fetch(at: &Place, told: &Value) -> R<Value> {
+    // First, so that stopping works from the moment it's offered.
+    let stop = Arc::new(AtomicBool::new(false));
+    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&stop));
     let (channel, mine) = (channel(told)?, Mine::of(&at.app));
-    let feed = Feed::new(&mine.feed)?;
-    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&feed.stop));
+    let mut feed = Feed::new(&mine.feed)?;
+    feed.stop = stop;
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
     let promise = promised(at, &mine, channel, &feed, &newest)?;
     let build = &promise.build;
@@ -160,6 +181,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
             at.throw_away()?;
             return Err("You stopped it. Nothing was changed".into());
         }
+        remember(at);
     }
     Ok(json!({ "waiting": build.version }))
 }
@@ -179,10 +201,17 @@ fn restart(at: &Place) -> R<Value> {
     }
     keeper(at, &at.app.join(KEEPER)).map(|()| json!(true))
 }
+/// Without this an update is only lost if the app moves, which is no reason not to open or to refuse one.
+fn remember(at: &Place) {
+    if let Some(own) = note::OWN.get() {
+        drop(at.follow_app(own));
+    }
+}
 /// Said first thing. True if this version keeps failing and has to close, so that the old one can come back.
 fn begin(at: &Place, told: &Value) -> R<Value> {
     if let Some(own) = told.get("note").and_then(Value::as_str) {
         note::own(own);
+        remember(at);
     }
     if at.begin()? == Found::Fine {
         return Ok(json!(false));
@@ -208,4 +237,17 @@ fn keeper(at: &Place, program: &Path) -> R<()> {
     keeper.args(all).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
     *hold = Some(keeper.spawn()?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DAY, due};
+
+    #[test]
+    fn it_looks_by_itself_once_a_day() {
+        assert!(due(0, 9 * DAY), "never asked");
+        assert!(!due(9 * DAY, 9 * DAY) && !due(9 * DAY, 10 * DAY - 1));
+        assert!(due(9 * DAY, 10 * DAY));
+        assert!(due(9 * DAY, 8 * DAY), "the clock was put back");
+    }
 }

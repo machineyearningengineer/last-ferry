@@ -83,7 +83,7 @@ impl Place {
 }
 
 /// Where Ferry's own things are, beside which it writes down what you chose about updates.
-static OWN: OnceLock<PathBuf> = OnceLock::new();
+pub(crate) static OWN: OnceLock<PathBuf> = OnceLock::new();
 /// Said once, as the app opens.
 pub(crate) fn own(at: &str) {
     drop(OWN.set(at.into()));

@@ -178,7 +178,7 @@ def shots(narrow=False):
         "sheet-feedback": ({}, True, sheet("feedback-open")), "sheet-details": ({}, True, sheet("feedback-open", "press:feedback-more;wait:400")),
         "sheet-devices": ({}, True, sheet("devices-open")), "sheet-code": ({}, True, sheet("devices-open", "press:pair-code;wait:2000")),
         "sheet-invite": ({}, True, sheet("seen-open")), "sheet-guest": ({}, True, sheet("seen-open", "type:invite-name:Sam;wait:200;press:invite-go;wait:2000")), "sheet-apps": ({}, True, sheet("apps-open")), "sheet-password": ({}, True, sheet("apps-open", "type:app-name:Kobo;wait:200;press:app-go;wait:2000")), "sheet-page": ({}, True, local + "press:begin;wait-for:back:6000;wait:900;press:page-entry;wait:900"), "sheet-privacy": ({}, True, sheet("privacy-open")), "sheet-dress": ({}, True, sheet("dress-open")),
-        "sheet-settings": ({}, True, sheet("settings-open")), "sheet-marks": ({}, True, sheet("marks")), "sheet-removed": ({}, True, sheet("removed-open")),
+        "sheet-settings": ({}, True, sheet("settings-open")), "sheet-updates": ({}, True, sheet("updates-open")), "sheet-marks": ({}, True, sheet("marks")), "sheet-removed": ({}, True, sheet("removed-open")),
         "sheet-link": ({}, True, "press:new;wait:400;press:copy;wait:900"), "sheet-servers": ({}, True, "press:new;wait:400;press:servers-open;wait:900"),
         "sheet-import": ({}, True, "press:new;wait:400;press:add-another;wait:900"),
         "find-shelf": ({}, True, find), "find-all": ({}, True, "wait-for:series-{umbra}:4000;wait:900"),

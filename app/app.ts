@@ -1317,6 +1317,42 @@ export async function feedbackDraft(category: string, observed: string, expected
   return JSON.stringify(await act("feedback", { category, observed, expected, reproduction, workaround }), null, 2);
 }
 
+// New versions of the Mac app. Only `lookForUpdate` and `takeUpdate` use the network.
+const version = (v: string) => {
+  const edge = /^(\d+\.\d+\.\d+)-edge\.\d+\.g([0-9a-f]{7})$/.exec(v);
+  return edge ? `${edge[1]} Edge (${edge[2]})` : v.endsWith("-dev") ? `${v.slice(0, -4)}, your own build` : v;
+};
+export async function updateState(asked: number): Promise<{ version: string; waiting: string; failed: string; due: boolean; asked: number }> {
+  const it = await act("update-state", { asked });
+  return { version: version(it.version), waiting: it.waiting ?? "", failed: version(it.failed ?? ""), due: it.due, asked };
+}
+type Update = { channel: string; newest: string; published: number; notes: string; how: string; why: string; at: number; wrong: string };
+// One that didn't work still says when, so nothing asks again and again by itself.
+export async function lookForUpdate(channel: string): Promise<Update> {
+  const none = { channel, newest: "", published: 0, notes: "", how: "", why: "", wrong: "" };
+  try {
+    const it = await act("update-look", { channel });
+    if (!it.newest) return { ...none, at: it.at };
+    return { ...none, newest: version(it.newest), published: Date.parse(it.published) || 0, notes: it.notes, how: it.how, why: it.why ?? "", at: it.at };
+  } catch (e) {
+    return { ...none, wrong: (e as Error).message, at: (await act("update-state", {})).now };
+  }
+}
+export async function takeUpdate(channel: string): Promise<string> {
+  return version((await act("update-take", { channel })).waiting);
+}
+export async function stopUpdate(): Promise<boolean> {
+  return act("update-stop", {});
+}
+// What's waiting is dropped if this channel doesn't take it. Only once that's done is it your channel.
+export async function followUpdate(channel: string): Promise<string> {
+  await act("update-channel", { channel });
+  return channel;
+}
+export async function hearFailedUpdate(): Promise<boolean> {
+  return act("update-heard", {});
+}
+
 // How long you read for. The engine keeps it on this device and adds it up. This only puts it in words.
 type Timed = { on: boolean; begun: boolean; left: string; since: string; missed: string; total: string; also: string; most: string; spoken: string; more: string; hours: { at: number; part: number }[]; series: { id: string; title: string; time: string; also: string }[] };
 const spell = (seconds: number): string => {
