@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 /// Two chapters of one series and one of another, signed.
-fn library(temp: &Temp) -> (Shelf, Vec<String>) {
+pub(super) fn library(temp: &Temp) -> (Shelf, Vec<String>) {
     let shelf = Shelf::open(&temp.0, Path::new("/comics")).unwrap();
     let change = shelf.begin().unwrap();
     for (n, name) in ["Low Tide/Chapter 1", "Low Tide/Chapter 2", "Orchard/Chapter 1"].into_iter().enumerate() {
@@ -18,10 +18,10 @@ fn library(temp: &Temp) -> (Shelf, Vec<String>) {
     let releases = shelf.works(&[], 9).unwrap().iter().map(|w| w.release.unwrap().to_string()).collect();
     (shelf, releases)
 }
-fn ask(shelf: &Shelf, request: Value) -> Value {
+pub(super) fn ask(shelf: &Shelf, request: Value) -> Value {
     shelf.stats(&request.to_string()).unwrap()
 }
-fn add(shelf: &Shelf, release: &str, day: &str, hour: u8, seconds: u32, done: bool) -> Value {
+pub(super) fn add(shelf: &Shelf, release: &str, day: &str, hour: u8, seconds: u32, done: bool) -> Value {
     ask(shelf, json!({"op":"add","release":release,"day":day,"hour":hour,"seconds":seconds,"done":done}))
 }
 
@@ -166,7 +166,7 @@ fn it_stays_on_this_device_and_goes_when_you_forget_what_you_read() {
 }
 
 /// Every file in Ferry's home, however it's packed inside.
-fn kept(home: &Path, text: &str) -> bool {
+pub(super) fn kept(home: &Path, text: &str) -> bool {
     let find = |at: &Path| std::fs::read(at).unwrap().windows(text.len()).any(|w| w == text.as_bytes());
     std::fs::read_dir(home).unwrap().map(|e| e.unwrap().path()).filter(|at| at.is_file()).any(|at| find(&at))
 }

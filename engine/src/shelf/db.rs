@@ -1,5 +1,6 @@
 //! The only way to the database. Every question has to do work in proportion to its answer, and this is where that's checked.
 mod reading;
+pub(super) mod settle;
 use super::rows::Stamp;
 use crate::{R, disk};
 use ferry_core::Print;
@@ -21,7 +22,7 @@ fn retry() -> impl FnMut(i32) -> bool {
         if tries == 0 {
             since = Instant::now();
         }
-        if since.elapsed() >= Duration::from_secs(5) {
+        if since.elapsed() >= settle::patience() {
             return false;
         }
         std::thread::sleep(RETRY);
@@ -255,13 +256,6 @@ impl Db {
         copy.pragma_update(None, "secure_delete", true)?;
         copy.execute_batch("begin; delete from spent; delete from counting; commit")?;
         Ok(())
-    }
-    /// What's been forgotten is still in the log until that's written back and emptied. If somebody else is reading just now,
-    /// it goes the next time, or when the last one closes.
-    pub(super) fn settle(&self) {
-        if let Ok(db) = self.it() {
-            let _ = db.query_row("pragma yours.wal_checkpoint(truncate)", [], |_| Ok(()));
-        }
     }
     /// Takes back a change that isn't finished. If there's none, or the disk took it back already, there's nothing to do.
     pub(super) fn undo(&self) {

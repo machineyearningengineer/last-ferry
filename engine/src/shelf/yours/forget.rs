@@ -1,6 +1,7 @@
 //! Empty progress is a new fact, so syncing an older copy cannot undo the reset.
 use super::{Shelf, WHEN, Work};
 use crate::R;
+use crate::shelf::db::settle::ASKED;
 use ferry_core::Print;
 use std::{collections::BTreeSet, path::Path};
 
@@ -64,6 +65,7 @@ impl Shelf {
                 cleared.insert(Print::from_bytes(same.try_into()?));
             }
             self.forget_stats_now()?;
+            self.db.owe()?;
             // A device's last open page is a separate hint. Never clear its place in a different book.
             let devices = self.devices()?.into_iter().map(|(id, _)| id).chain(self.own("me")?);
             for device in devices {
@@ -78,7 +80,7 @@ impl Shelf {
         }
         change.finish()?;
         if confirm.is_some() {
-            self.db.settle();
+            self.db.settle(ASKED);
         }
         Ok((chapters.len(), token, stats))
     }
@@ -182,5 +184,14 @@ mod tests {
         assert!(!ask(json!({})).0.contains("stats"));
         let (text, data) = clear();
         assert!(text.starts_with("Cleared progress for 1 chapter.") && data["stats"] == false, "{text}");
+        assert!(data["owed"] == false && !text.contains("still in Ferry"), "{text}");
+
+        // Somebody else is reading the same file, so it can't all be written over yet.
+        shelf.stats(r#"{"op":"forget","day":"2026-03-02"}"#).unwrap();
+        count();
+        let reader = rusqlite::Connection::open(temp.0.join("yours.db")).unwrap();
+        reader.execute_batch("begin; select count(*) from fact").unwrap();
+        let (text, data) = clear();
+        assert!(data["owed"] == true && text.contains("still in Ferry’s files"), "{text}");
     }
 }

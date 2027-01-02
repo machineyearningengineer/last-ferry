@@ -16,12 +16,14 @@ pub(crate) const FORGET: Action = Action {
 
 fn forget(a: &Asked) -> R<Answer> {
     let confirm = a.text("confirm");
-    let (count, token, stats) = a.shelf()?.forget_history(&a.home.canonicalize()?, confirm)?;
+    let shelf = a.shelf()?;
+    let (count, token, stats) = shelf.forget_history(&a.home.canonicalize()?, confirm)?;
+    let owed = confirm.is_some() && shelf.still_there()?;
     let forgotten = if confirm.is_some() { count } else { 0 };
     let chapters = many(count as u64, "chapter");
     // They were only ever on this device, so there's nothing to sync.
     let too = if stats { " Your reading stats for this shelf go too, and can’t come back." } else { "" };
-    let text = if count == 0 && !stats {
+    let mut text = if count == 0 && !stats {
         "No reading progress to clear on this shelf".into()
     } else if count == 0 && confirm.is_some() {
         "Cleared your reading stats for this shelf. There was no reading progress to clear".into()
@@ -39,5 +41,11 @@ fn forget(a: &Asked) -> R<Answer> {
             "Clear progress for {chapters} on this shelf, including every edition. Copies with identical pages share that progress. Paired devices follow on sync. Bookmarks and remembered entries stay.{too}\nNothing changed. To clear it, repeat this command with --confirm {token}"
         )
     };
-    Ok(Answer::new(json!({ "count": count, "confirm": token, "forgotten": forgotten, "stats": stats }), text))
+    if owed {
+        text += ". What you forgot is still in Ferry’s files, because another program is using them. Ferry tries again each time it opens this shelf";
+    }
+    Ok(Answer::new(
+        json!({ "count": count, "confirm": token, "forgotten": forgotten, "stats": stats, "owed": owed }),
+        text,
+    ))
 }

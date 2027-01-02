@@ -27,12 +27,14 @@ import Foundation
     watching = Device.changes.map { center, name in
       center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.look() } }
     }
-    // There's no time left to wait for an answer.
+    // There's no later to write it in.
     watching.append(NotificationCenter.default.addObserver(forName: Device.leaving, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
         self.meter.show(false, sure: !Device.dark, now: self.now, wall: .now)
-        for time in self.meter.take(all: true) { Self.tell(Self.request(time)) }
+        // Somebody else may be writing. Each of these waits a second at most, and after one second there are no more.
+        let end = self.now + 1
+        for time in self.meter.take(all: true) where self.now < end { Self.tell(Self.request(time, leaving: true)) }
       }
     })
   }
@@ -42,7 +44,7 @@ import Foundation
     if !shown { write(all: true) }
   }
   private func write(all: Bool) {
-    let times = meter.take(all: all).map(Self.request)
+    let times = meter.take(all: all).map { Self.request($0, leaving: false) }
     guard !times.isEmpty else { return }
     writing = Task { [writing] in
       await writing?.value
@@ -61,8 +63,8 @@ import Foundation
     return await FerryModule.say { ferry_ask("stats", text) }
   }
 
-  private static func request(_ time: Meter.Time) -> String {
-    let told: [String: Any] = ["op": "add", "release": time.release, "day": time.day, "hour": time.hour, "seconds": time.seconds, "done": time.done]
+  private static func request(_ time: Meter.Time, leaving: Bool) -> String {
+    let told: [String: Any] = ["op": "add", "release": time.release, "day": time.day, "hour": time.hour, "seconds": time.seconds, "done": time.done, "leaving": leaving]
     return (try? JSONSerialization.data(withJSONObject: told)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
   }
   private static func tell(_ request: String) {

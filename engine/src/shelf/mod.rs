@@ -85,6 +85,7 @@ impl Shelf {
         let shelf = Shelf { db, called, root: root.to_path_buf() };
         if new {
             shelf.catch_up()?;
+            shelf.db.settle(db::settle::PASSING);
         }
         Ok(shelf)
     }

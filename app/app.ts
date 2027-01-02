@@ -1228,7 +1228,7 @@ export async function feedbackDraft(category: string, observed: string, expected
 }
 
 // How long you read for. The engine keeps it on this device and adds it up. This only puts it in words.
-type Timed = { on: boolean; begun: boolean; since: string; missed: string; total: string; also: string; most: string; spoken: string; more: string; hours: { at: number; part: number }[]; series: { id: string; title: string; time: string; also: string }[] };
+type Timed = { on: boolean; begun: boolean; left: string; since: string; missed: string; total: string; also: string; most: string; spoken: string; more: string; hours: { at: number; part: number }[]; series: { id: string; title: string; time: string; also: string }[] };
 const spell = (seconds: number): string => {
   const [h, m] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60];
   return h === 0 ? (m === 0 ? "Under a minute" : `${m} min`) : m === 0 ? `${h} h` : `${h} h ${m} min`;
@@ -1248,7 +1248,7 @@ export async function timeSpent(over: string, _visit: number): Promise<Timed> {
   const ends = (n: number): string => n === 0 ? "" : `${several(n, "chapter")} finished`;
   const busiest = hours.indexOf(Math.max(...hours));
   return {
-    on: it.on, begun: it.since !== null, since: it.since === null ? "" : longDay(it.since),
+    on: it.on, begun: it.since !== null, left: it.owed ? "What you forgot is still in Ferry’s files, because something else is using them. Ferry will keep trying to clear it." : "", since: it.since === null ? "" : longDay(it.since),
     missed: it.missed === 0 ? "" : `${several(it.missed, "day")} in this time ${it.missed === 1 ? "wasn’t" : "weren’t"} counted`,
     total: whole === 0 && it.finished === 0 ? "" : spell(whole),
     also: [`On ${several(it.days, "day")}`, ends(it.finished)].filter(s => s !== "").join(", "),

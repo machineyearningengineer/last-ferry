@@ -2,7 +2,10 @@
 //! never synced, exported, carried in a folder or answered to a guest or an agent. Only the app's own screens can ask.
 //!
 //! A day or an hour is the local one when it was counted. Nothing is ever filled in for a time that wasn't.
-use super::{Shelf, Work};
+use super::{
+    Shelf, Work,
+    db::settle::{ASKED, PASSING, waiting},
+};
 use crate::R;
 use ferry_core::Print;
 use rusqlite::params;
@@ -42,6 +45,9 @@ enum Request {
         hour: u8,
         seconds: u32,
         done: bool,
+        /// The app is quitting, and mustn't be held up.
+        #[serde(default)]
+        leaving: bool,
     },
     /// One series, by the id `look` gave it, or everything.
     Forget {
@@ -54,7 +60,8 @@ enum Request {
     },
 }
 
-/// Chapters read from a server have no pages of ours to know them by, so they're counted together.
+/// Chapters read from a server have no pages of ours to know them by. Each row has this and a print of its id, so finishing
+/// two of them is two. They're shown together.
 const SERVERS: &str = "servers";
 /// Counted once, and nothing of its series is on the shelf now.
 const GONE: &str = "gone";
@@ -101,6 +108,12 @@ impl Shelf {
             return Err("Stats request too large".into());
         }
         let request: Request = serde_json::from_str(raw).map_err(|_| "Invalid stats request")?;
+        if !matches!(request, Request::Add { leaving: true, .. }) {
+            self.db.settle(PASSING);
+        }
+        if !matches!(request, Request::Add { .. }) {
+            self.right_the_days()?;
+        }
         match request {
             Request::Look { day, over } => {
                 let day = self.day(&day)?;
@@ -126,8 +139,9 @@ impl Shelf {
                 self.db.run(sql, params![self.day(&day)?, self.folder()])?;
                 Ok(json!(false))
             }
-            Request::Add { release, day, hour, seconds, done } => {
-                self.spend(&release, &self.day(&day)?, hour, seconds, done).map(Value::Bool)
+            Request::Add { release, day, hour, seconds, done, leaving } => {
+                let spend = || self.spend(&release, &self.day(&day)?, hour, seconds, done).map(Value::Bool);
+                if leaving { waiting(ASKED, spend) } else { spend() }
             }
             Request::Forget { day, series } => {
                 let day = self.day(&day)?;
@@ -136,9 +150,9 @@ impl Shelf {
                     Some(series) => self.forget_part(&series)?,
                     None => self.forget_every_shelf(&day)?,
                 }
+                self.db.owe()?;
                 change.finish()?;
-                self.db.settle();
-                Ok(json!(true))
+                Ok(json!(self.db.settle(ASKED)))
             }
             Request::Save { day, file } => {
                 std::fs::write(file, self.written_out(&self.day(&day)?)?)?;
@@ -172,8 +186,15 @@ impl Shelf {
         if hour > 23 || seconds > 3600 || (seconds == 0 && !done) {
             return Err("Invalid time".into());
         }
-        let about = if release.starts_with("online.") {
-            SERVERS.as_bytes().to_vec()
+        // Writing waits for its turn, even to write nothing.
+        if !self.counting()? {
+            return Ok(false);
+        }
+        self.right_the_days()?;
+        let about = if let Some(online) = release.strip_prefix("online.") {
+            // Its book, and then the list it was opened from, which can be another one next time.
+            let book = online.split('.').next().unwrap_or(online);
+            [SERVERS.as_bytes(), Print::of(book.as_bytes()).as_bytes()].concat()
         } else {
             let release = Print::read(release).ok_or("Invalid release")?;
             match self.work_of(&release)?.and_then(|w| w.same) {
@@ -181,16 +202,13 @@ impl Shelf {
                 None => return Ok(false),
             }
         };
-        // Looking at the last page on both sides of midnight is finishing it once. Chapters from servers share one row, so
-        // there's no telling whether it's the same one.
+        // Looking at the last page on both sides of midnight is finishing it once.
         let sql = "select 1 from yours.spent where shelf = ?1 and day in (date(?2, '-1 day'), date(?2, '+1 day'))
             and hour between 0 and 23 and about = ?3 and finished limit 1";
-        let twice = done
-            && about != SERVERS.as_bytes()
-            && self.db.one(sql, params![self.folder(), day, about], |_| Ok(()))?.is_some();
+        let twice = done && self.db.one(sql, params![self.folder(), day, about], |_| Ok(()))?.is_some();
         let done = done && !twice;
         if seconds == 0 && !done {
-            return self.counting();
+            return Ok(true);
         }
         let series = self.part_of(&about, "", &Names::new())?.0;
         let sql = "insert into yours.spent select ?1, ?2, ?3, ?4, ?5, ?6, ?7
@@ -207,7 +225,7 @@ impl Shelf {
     }
     /// Which series these pages are in, and what you call it. A chapter that's gone is still in the one it `was` in.
     fn part_of(&self, about: &[u8], was: &str, names: &Names) -> R<(String, String)> {
-        if about == SERVERS.as_bytes() {
+        if about.starts_with(SERVERS.as_bytes()) {
             return Ok((SERVERS.into(), "Read from your servers".into()));
         }
         let sql = format!("{} where same = ? limit 1", super::rows::WORK);
@@ -288,57 +306,17 @@ impl Shelf {
         let (since, missed) = self.missed(from, to)?;
         let part = |(id, p): (&String, &Part)| json!({"id":id,"title":p.title,"seconds":p.seconds,"finished":p.finished.len()});
         Ok(json!({
-            "on": self.counting()?, "since": since, "missed": missed,
+            "on": self.counting()?, "owed": self.still_there()?, "since": since, "missed": missed,
             "seconds": sum.seconds, "days": sum.days.len(), "finished": sum.finished(), "hours": sum.hours,
             "count": sum.parts.len(), "series": sum.parts().into_iter().take(200).map(part).collect::<Vec<_>>(),
         }))
     }
-
-    fn written_out(&self, to: &str) -> R<String> {
-        let (since, missed) = self.missed(None, to)?;
-        let sum = self.sum(self.spent(None, to)?)?;
-        let mut out = format!("Time spent reading\nUp to {to}\n");
-        if let Some(since) = since {
-            out += &format!("Counted since {since}\n");
-        }
-        if missed > 0 {
-            out += &format!("Not counted for {missed} of the days since then\n");
-        }
-        out += &format!(
-            "\n{} in all\nDays with reading: {}\nChapters finished: {}\n",
-            length(sum.seconds),
-            sum.days.len(),
-            sum.finished()
-        );
-        let mut months = BTreeMap::<String, u64>::new();
-        for row in self.spent(None, to)? {
-            *months.entry(row.day.chars().take(7).collect()).or_default() += row.seconds;
-        }
-        let hours = (0..24).filter(|h| sum.hours[*h] > 0).map(|h| (format!("{h:02}:00"), sum.hours[h]));
-        let parts = sum.parts();
-        let parts = parts.iter().map(|(_, p)| (p.title.split_whitespace().collect::<Vec<_>>().join(" "), p.seconds));
-        for (name, all) in [
-            ("By month", months.into_iter().collect::<Vec<_>>()),
-            ("By time of day", hours.collect()),
-            ("By series", parts.collect()),
-        ] {
-            out += &format!("\n{name}\n");
-            all.iter().for_each(|(what, seconds)| out += &format!("{what}: {}\n", length(*seconds)));
-        }
-        Ok(out)
-    }
 }
 
-/// Whole minutes, rounded down, because nobody reads to the second.
-fn length(seconds: u64) -> String {
-    match (seconds / 3600, seconds / 60 % 60) {
-        (0, 0) => "under a minute".into(),
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
-    }
-}
-
+#[cfg(test)]
+mod again;
+mod clock;
 mod forget;
 #[cfg(test)]
 mod tests;
+mod text;
