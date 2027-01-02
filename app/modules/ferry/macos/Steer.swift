@@ -20,14 +20,21 @@ import ExactAppModules
   private(set) var keyed = false
   /// Looking for what can be reached moves the focus for a moment. Nobody needs to see that.
   private var looking = false
+  /// Told what was pressed, or that Tab went somewhere.
+  var felt: (@MainActor (String) -> Void)?
   /// What was on before, newest last, so coming back to a page finds your place.
   private var trail: [String] = []
+  /// Where you were in each part of the window.
+  private var kept: [String: String] = [:]
 
   func start() {
     guard heard == nil else { return }
     heard = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
       self?.keyed = event.type == .keyDown
       if event.type == .keyDown { self?.mend() }
+      if event.type == .leftMouseDown { self?.pressed(event) }
+      // Words being typed have the window to themselves.
+      if event.type == .keyDown, self?.window?.firstResponder is NSText { self?.felt?("typing") }
       if event.type == .keyDown, self?.tab(event) == true || self?.typed(event) == true { return nil }
       self?.draw()
       return event
@@ -56,11 +63,21 @@ import ExactAppModules
     draw()
   }
 
-  /// Tab passes over buttons on a Mac, unless a setting for the whole Mac says otherwise. Here it stops at every one.
+  /// Tab passes over buttons on a Mac, unless a setting for the whole Mac says otherwise, and then it stops at every one as
+  /// the Mac does. Here it goes from one part of the window to the next, and the arrows go about inside it.
   private func tab(_ event: NSEvent) -> Bool {
     guard event.keyCode == 48, !NSApp.isFullKeyboardAccessEnabled, (event.window ?? window) === window, !(window?.firstResponder is Stage),
           event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return false }
-    return go(event.modifierFlags.contains(.shift) ? "back" : "next")
+    let way = event.modifierFlags.contains(.shift) ? "part-back" : "part-on"
+    felt?(way)
+    return go(way)
+  }
+  /// The nearest thing with a name to where the pointer is.
+  private func pressed(_ event: NSEvent) {
+    guard let window, event.window === window, let all = window.contentView else { return }
+    var view = all.hitTest(all.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+    while let one = view, one.accessibilityIdentifier().isEmpty { view = one.superview }
+    felt?(view?.accessibilityIdentifier() ?? "")
   }
 
   /// Down from what you typed goes to what it found, and so does Return in a search. Escape leaves what you're typing in, and the
@@ -155,16 +172,46 @@ import ExactAppModules
       let side = way == "side-none" ? nil : way == "side-first" ? sides.first : sides.last
       Stage.front = side
       return window.makeFirstResponder(side ?? root(window))
-    case "next", "back":
-      let all = places()
-      guard let on, let at = all.firstIndex(of: on) else { return (way == "next" ? all.first : all.last).map(land) ?? false }
-      return land(all[(at + (way == "next" ? 1 : all.count - 1)) % all.count])
+    case "next", "back", "part-on", "part-back": return along(way == "next" || way == "part-on" ? 1 : -1, parts: way.hasPrefix("part"))
     default: return enter(fresh: true)
     }
   }
   private func stages(_ view: NSView?) -> [Stage] {
     guard let view else { return [] }
     return view is Stage ? [view as! Stage] : view.subviews.flatMap(stages)
+  }
+  /// To the next part, and to where you were in it. A menu or a sheet is all one part, so there it's the next thing.
+  private func along(_ way: Int, parts: Bool) -> Bool {
+    if parts, NSApp.isFullKeyboardAccessEnabled { return false }
+    let all = places()
+    guard !all.isEmpty else { return false }
+    // What's being typed in is a place as well.
+    let here = on ?? ((window?.firstResponder as? NSText)?.delegate as? NSView)
+    let named = all.map(part), at = here.flatMap(all.firstIndex)
+    var order: [String] = []
+    for one in named where !order.contains(one) { order.append(one) }
+    guard parts, order.count > 1, !order.contains("") else {
+      return land(all[at.map { ($0 + way + all.count) % all.count } ?? (way > 0 ? 0 : all.count - 1)])
+    }
+    guard let at, let now = order.firstIndex(of: named[at]) else { return enter() }
+    if let name = here?.accessibilityIdentifier(), !name.isEmpty { kept[named[at]] = name }
+    let to = order[(now + way + order.count) % order.count]
+    let mine = zip(all, named).filter { $0.1 == to }.map(\.0)
+    // Your place, or somewhere to begin.
+    let one = mine.first { !$0.accessibilityIdentifier().isEmpty && $0.accessibilityIdentifier() == kept[to] }
+    return (one ?? first(mine.filter(shown)) ?? mine.first).map(land) ?? false
+  }
+  /// The part of the window something's in: a list, the sidebar, what's open beside it, or else the bar along the top with its
+  /// filters. Nothing, in front of the page.
+  private func part(_ view: NSView) -> String {
+    var last: NSView?, above = view.superview
+    while let one = above, one.accessibilityIdentifier() != "app" {
+      if one.accessibilityIdentifier().hasSuffix("-sheet") { return "" }
+      if !one.accessibilityIdentifier().isEmpty { last = one }
+      above = one.superview
+    }
+    guard above != nil else { return "" }
+    return last.map { $0 is NSScrollView || ["docked", "side-two"].contains($0.accessibilityIdentifier()) ? $0.accessibilityIdentifier() : "bar" } ?? "bar"
   }
   private func land(_ view: NSView) -> Bool {
     guard view.window?.makeFirstResponder(view) == true else { return false }
@@ -182,8 +229,10 @@ import ExactAppModules
     if !fresh, let was = trail.reversed().lazy.compactMap({ name in seen.first { $0.accessibilityIdentifier() == name } }).first { return land(was) }
     let rows = seen.filter { $0.enclosingScrollView != nil }
     let main = rows.max { size($0) < size($1) }?.enclosingScrollView
-    return (rows.first { $0.enclosingScrollView === main } ?? seen.first).map(land) ?? false
+    return (first(rows.filter { $0.enclosingScrollView === main }) ?? seen.first).map(land) ?? false
   }
+  /// On a series that's what starts you reading, and not its cover.
+  private func first(_ some: [NSView]) -> NSView? { some.first { $0.accessibilityIdentifier() == "begin" } ?? some.first }
   private func size(_ view: NSView) -> CGFloat { view.enclosingScrollView.map { $0.bounds.width * $0.bounds.height } ?? 0 }
 
   private func move(_ way: String, tries: Int) -> Bool {
@@ -197,7 +246,8 @@ import ExactAppModules
     soon { _ = self.move(way, tries: tries - 1) }
     return true
   }
-  /// How far it is that way, or nothing if it isn't. Being off to one side counts for more than being further on.
+  /// How far it is that way, or nothing if it isn't. Being off to one side counts for more than being further on, and along a
+  /// row anything that's in it comes before what's above or below.
   nonisolated static func far(_ a: CGRect, _ b: CGRect, _ way: String) -> CGFloat? {
     let upright = way == "up" || way == "down"
     let (a, b) = upright ? (a, b) : (CGRect(x: a.minY, y: a.minX, width: a.height, height: a.width), CGRect(x: b.minY, y: b.minX, width: b.height, height: b.width))
@@ -205,7 +255,7 @@ import ExactAppModules
     let gap = on ? b.minY - a.maxY : a.minY - b.maxY, slack = min(a.height, b.height) / 3
     guard gap > -slack, on ? b.midY > a.midY : b.midY < a.midY else { return nil }
     let aside = max(0, max(b.minX - a.maxX, a.minX - b.maxX))
-    return max(0, gap) + aside * 3 + abs(b.minX - a.minX) / 4
+    return (upright || aside == 0 ? 0 : 4000) + max(0, gap) + aside * 3 + abs(b.minX - a.minX) / 4
   }
   private func turn(_ way: CGFloat) -> Bool {
     guard let on, let list = on.enclosingScrollView else { return enter() }
@@ -337,6 +387,10 @@ import ExactAppModules
 final class FocusRing: LocalFerry_FocusRing {
   private let spot = ExactNativeView()
   override var view: ExactNativeView { spot }
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    Steer.shared.felt = { [weak self] in try? self?.emitFelt($0) }
+  }
   override func update(_ props: Props) {
     Steer.shared.paint = Steer.Coat(line: props.line, edge: props.edge, round: CGFloat(Double(props.round.dropLast(2)) ?? 0))
   }

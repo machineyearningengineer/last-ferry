@@ -1,9 +1,13 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, steer, uncarry, unveil } from "local/ferry";
 
 // What each key from A to Z types here.
 export async function typedHere(): Promise<string> {
   return letters();
+}
+// Whether this Mac is set to stop at every button with Tab, and not at each part of the window as Ferry does.
+export async function everyStop(): Promise<boolean> {
+  return steer({ way: "every-stop" });
 }
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {

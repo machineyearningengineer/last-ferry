@@ -2,9 +2,10 @@ import AppKit
 import Carbon.HIToolbox
 
 extension NSEvent {
-  /// What was pressed, written the way `screens/keys.contract` writes it. Shift is already in a letter or a mark.
+  /// What was pressed, written the way `screens/keys.contract` writes it. Shift is already in a letter or a mark. Caps Lock
+  /// makes a capital without it, and that's still the small letter.
   var chord: String {
-    let raw = charactersIgnoringModifiers ?? ""
+    let typed = charactersIgnoringModifiers ?? "", raw = modifierFlags.contains(.shift) ? typed : typed.lowercased()
     let named: String? = switch specialKey {
     case .leftArrow: "ArrowLeft"
     case .rightArrow: "ArrowRight"

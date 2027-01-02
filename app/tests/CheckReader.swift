@@ -43,6 +43,10 @@ private final class TrimProbe: URLProtocol, @unchecked Sendable {
         windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: repeated, keyCode: place)!
       stage.keyDown(with: event)
     }
+    func chord(_ text: String, _ flags: NSEvent.ModifierFlags) -> String {
+      NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 5)!.chord
+    }
+    precondition(chord("G", .capsLock) == "g" && chord("G", .shift) == "G" && chord("G", [.shift, .capsLock]) == "G", "Caps Lock isn't Shift")
     show()
     precondition(stage.accessibilityRole() == .group && stage.accessibilityLabel() == "Comic reader")
     let cover = tree(stage).first { $0.accessibilityIdentifier() == "page-1" }!

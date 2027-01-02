@@ -24,6 +24,7 @@ use has_star from "./screens/keep.contract"
 use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
 use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
+use Hints from "./screens/hints.contract"
 use PaneChoose, PaneNotes, PaneSeries, PaneShelf, PaneStars, Side, SideDrop from "./screens/panes.contract"
 use Beside from "./screens/two.contract"
 use Readout from "./screens/zoom.contract"
@@ -255,6 +256,7 @@ component App:
   members "./screens/two.contract"
   members "./screens/panes.contract"
   members "./screens/rail.contract"
+  members "./screens/hints.contract"
   members "./screens/pictures.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
@@ -276,6 +278,7 @@ component App:
     inked = on
   provide:
     reduced
+    keys
     toServers
     back
     inked
@@ -2353,7 +2356,7 @@ component App:
   view:
     // The window has no bar of its own, on a Mac either. Everything runs to its top edge, and the bar across it is ours.
     main(viewport-fit=(mac ? "cover" : "auto"), navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font, keydown=pressed_key, -exact-return-presses="descendants"):
-      focus-ring(line=look.lamp, edge=look.night, round=look.card_corner, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+      focus-ring(line=look.lamp, edge=look.night, round=look.card_corner, felt=hintFelt, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       cover-colours(on=inked, dark=look.night, light=look.pale, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       KeyMenus(here=keys_at, run=runKey)
       if pane_open:
@@ -2671,7 +2674,7 @@ component App:
                 elif showing == "rail":
                   Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
                 elif showing == "keys":
-                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall, letters=letters_here)
+                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall, letters=letters_here, changes=key_changes, changing=changing_key, slot=changing_slot, wanted=wanted_key, rivals=key_rivals, even=even_trade, change=changeKey, take=takeKey, keep=keepKey, reset=usualKeys)
                 elif showing == "sent":
                   SentList(it=(sent_ready ? sent_preview : none), edge=(20 + gutter), tall=tall, busy=(pending(sent_file) || pending(sent_preview) || pending(sent_kept)), wrong=sent_wrong, choose=pickList, accept=keepList)
                 elif showing == "batch":
@@ -2836,6 +2839,9 @@ component App:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, does="", press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
       elif newer && top(below).name != "read" && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says="New version ready", wrong=false, does="Restart", press=restart, stays=true, hide=hideNewer, over=waitUndo, behind=(front == "menu"), id="newer")
+      elif hinting && hint_fits:
+        // In a book they're over the controls, and only there with them.
+        Hints(keys=hint_keys, letters=letters_here, left=(side_by && two_on ? pane_x : page_x), right=(window.width - (side_by && two_on ? pane_x + pane_wide : page_x + page_wide)), bottom=(top(nav).name == "read" ? 128 : 16))
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))
