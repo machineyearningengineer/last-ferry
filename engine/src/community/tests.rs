@@ -11,6 +11,7 @@ use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
 mod fair;
+mod many;
 mod said;
 
 struct Home(PathBuf);

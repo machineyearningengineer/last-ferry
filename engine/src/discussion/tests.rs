@@ -88,3 +88,28 @@ fn a_ban_makes_room_to_write_and_a_member_has_a_share() -> R<()> {
     assert!(!writes(&mine, &f)? && writes(&nearly, &f)?, "a member has one");
     Ok(())
 }
+#[test]
+fn what_was_put_aside_in_a_chapter_still_counts_when_you_write() -> R<()> {
+    let tmp = Local(std::env::temp_dir().join(format!("ferry-files-{}", getrandom::u64()?)));
+    let (dir, identity, about) = (tmp.0.join("talk"), tmp.0.join("writer"), Print::of(b"release"));
+    disk::make(&dir)?;
+    disk::make(&identity)?;
+    let group = disk::key(&identity)?.public();
+    let f = Folder { group, dir, identity, row: Some(json!({ "mine": true })) };
+    let writes = |files: usize| -> R<Answer> {
+        let t = Thread::load(&f, about, vec![f.aside(group).join("one.comment"); files])?;
+        let (name, say) = ("Me".into(), "Hello".into());
+        t.write(
+            &History::read(&f)?,
+            &f,
+            false,
+            |_| Ok(()),
+            |by, number| {
+                let to = group;
+                Ok(Comment { by, number, to, about, reply: None, page: None, place: None, pass: None, name, say })
+            },
+        )
+    };
+    assert!(writes(CANDIDATES).is_err_and(|e| e.to_string().contains("Too many files")));
+    writes(CANDIDATES - 1).map(|_| ())
+}

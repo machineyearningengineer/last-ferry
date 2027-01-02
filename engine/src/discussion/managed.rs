@@ -1,7 +1,7 @@
 //! The talk of a community Ferry looks after itself, in its private data. Everything that arrives here came from somebody
 //! else, so each file is checked first and its name is always worked out again.
 use super::{
-    BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, Response, data, disk,
+    BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, Response, aside, disk,
     fs, govern, json,
 };
 use crate::{action::Asked, answers::now, community};
@@ -95,10 +95,13 @@ impl Folder {
             _ => Ok(()),
         }
     }
-    /// Every message here, by its id.
+    /// Every message here, by its id. What you said yourself counts as soon as you're let back in, though it may not all
+    /// have moved yet.
     pub(crate) fn messages(&self) -> R<BTreeMap<Print, PathBuf>> {
         let id = |path: &PathBuf| Print::read(path.file_stem()?.to_str()?.split_once('-')?.1);
-        let all = self.here(|_| true)?.into_values().flatten();
+        let mine = if self.joined() { self.own_aside()? } else { vec![] };
+        let mine = if mine.is_empty() || self.banned(self.key()?.public())? { vec![] } else { mine };
+        let all = self.here(|_| true)?.into_values().flatten().chain(mine.into_iter().map(|(_, path)| path));
         Ok(all.filter_map(|path| Some((id(&path)?, path))).collect())
     }
     /// Every decision that counts, in order.
@@ -107,8 +110,10 @@ impl Folder {
     }
     /// A file from here, with what it's about beside it.
     pub(crate) fn wrapped(path: &Path) -> R<Vec<u8>> {
-        let hint = fs::read(path.with_extension("about")).ok().and_then(|raw| serde_json::from_slice(&raw).ok());
-        let raw = if path.extension().is_some_and(|end| end == "decision") { fs::read(path)? } else { data(path)? };
+        let hint =
+            fs::read(aside::usual(path).with_extension("about")).ok().and_then(|raw| serde_json::from_slice(&raw).ok());
+        let raw =
+            if path.extension().is_some_and(|end| end == "decision") { fs::read(path)? } else { aside::raw(path)? };
         Ok(close(&hint.unwrap_or_else(|| json!({})), &raw))
     }
     /// What a message is about, in words, as its writer's Ferry said it.
@@ -188,7 +193,11 @@ impl Folder {
     }
     pub(crate) fn taken_back(&self, release: Print, comment: Print) -> bool {
         let by = fs::read_to_string(self.back_at(comment)).ok().and_then(|by| Print::read(&by));
-        by.is_some_and(|by| self.dir.join(format!("{release}-{by}.comment")).exists())
+        by.is_some_and(|by| {
+            // It may be on its way back from there.
+            let (name, me) = (format!("{release}-{by}.comment"), self.key());
+            me.is_ok_and(|me| self.aside(me.public()).join(&name).exists()) || self.dir.join(&name).exists()
+        })
     }
     /// Remembers why the host didn't keep one of your messages, when that was, and the last decision there then.
     pub(crate) fn refuse(&self, id: Print, why: &Refused, last: &str) -> R<()> {

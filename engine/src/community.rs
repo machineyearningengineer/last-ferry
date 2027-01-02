@@ -5,7 +5,12 @@ mod call;
 mod host;
 mod members;
 mod swap;
-use crate::{R, action::Asked, discussion::tidy, disk};
+use crate::{
+    R,
+    action::Asked,
+    discussion::{Folder, tidy},
+    disk,
+};
 pub(crate) use actions::{COMMUNITIES, COMMUNITY, END, INVITE, JOIN, LEAVE, LOOK, MEMBERS, REMOVE, SYNC};
 use ferry_core::{Print, PublicKey, name};
 pub(crate) use host::{Seat, answer};
@@ -74,6 +79,33 @@ fn every(home: &Path) -> R<Vec<Value>> {
     disk::saved(&home.join(FILE), "list of your communities", |row| {
         key(row, "community").is_some() && row["name"].is_string() && row["mine"].is_boolean()
     })
+}
+const CLOSED: &str = "what's kept here can't be read";
+/// How it is in one of them.
+struct Seen<'a> {
+    state: &'a str,
+    members: u64,
+    waiting: usize,
+    refused: usize,
+}
+/// One that can't be read says so, and never stops the others.
+fn seen<'a>(home: &Path, community: PublicKey, row: &'a Value) -> Seen<'a> {
+    let own = row["mine"] == true;
+    let look = || -> R<(u64, (usize, usize))> {
+        let members = if own { host::joined(home, community)? as u64 } else { 0 };
+        Ok((members, Folder::managed(home, community)?.waiting()?))
+    };
+    let all = look().inspect_err(|e| eprintln!("ferry: a community can't be read: {e}"));
+    let state = match word(row, "state") {
+        _ if row["ended"] == true => "ended",
+        "ended" => "ended",
+        _ if all.is_err() => "unreadable",
+        _ if own => "ok",
+        "" => "never",
+        state => state,
+    };
+    let (members, (waiting, refused)) = all.unwrap_or_default();
+    Seen { state, members: if own { members } else { row["members"].as_u64().unwrap_or(0) }, waiting, refused }
 }
 /// Changes the list, one program at a time.
 fn change<T>(home: &Path, how: impl FnOnce(&mut Vec<Value>) -> R<T>) -> R<T> {

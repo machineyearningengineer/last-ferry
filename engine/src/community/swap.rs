@@ -120,7 +120,11 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
         let members = said.all["members"].as_u64();
         set(home, community, |row| {
             (row["name"], row["about"]) = (json!(said.name), json!(said.about));
-            (row["members"], row["reached"]) = (json!(members), json!(now()));
+            row["reached"] = json!(now());
+            // Somebody who was banned isn't told, so it stays what it was.
+            if let Some(members) = members {
+                row["members"] = json!(members);
+            }
         })?;
         Ok(said.all)
     };
@@ -167,9 +171,10 @@ fn each<T>(
     }
     whole
 }
-fn ids(said: &Value, of: &str, most: usize) -> Vec<Print> {
+pub(super) fn ids(said: &Value, of: &str, most: usize) -> Vec<Print> {
     let all = said[of].as_array().into_iter().flatten();
-    all.filter_map(|id| Print::read(id.as_str()?)).take(most).collect()
+    let mut seen = BTreeSet::new();
+    all.filter_map(|id| Print::read(id.as_str()?)).filter(|id| seen.insert(*id)).take(most).collect()
 }
 /// The last thing they say was decided there. It's written down beside each message they refuse, so it's only ever an id.
 pub(super) fn latest(said: &Value) -> &str {
@@ -198,11 +203,17 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
     let mut kept = talk.kept()?;
     let room = ALL.saturating_sub(kept.all().filter(|(m, _)| kept.counts(m)).count());
     let missing: Vec<_> = ids(said, "messages", ALL).into_iter().filter(|id| !kept.has(*id)).take(room).collect();
+    let mut not = 0;
     let all = each(None, ring, missing, |call, id| {
         let Some(sent) = call.get(Thing::Talk(Some(id)), MOST)? else { return Ok(()) };
-        went.got += u64::from(talk.hear(&mut kept, id, &sent)?);
+        let new = talk.hear(&mut kept, id, &sent)?;
+        (went.got, not) = (went.got + u64::from(new), not + u64::from(!new));
         Ok(())
     });
+    // Said once, because a host can list as many as it likes.
+    if not > 0 {
+        eprintln!("ferry: {not} messages from a community weren't kept");
+    }
     worst([decided, all])
 }
 /// What we said and they don't have, oldest first, so an answer never comes before what it's about. What they didn't keep

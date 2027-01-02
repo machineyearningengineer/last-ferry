@@ -142,7 +142,7 @@ fn claim(
     Ok(no)
 }
 /// Before they've shown who they are, a link that nobody has used only says what it's for.
-fn about(
+pub(super) fn about(
     home: &Path,
     community: PublicKey,
     line: Print,
@@ -164,14 +164,17 @@ fn about(
         let (decisions, kept) = (talk.decisions()?, talk.kept()?);
         // What somebody was banned for stays here. Their own is always listed, so their Ferry knows it arrived.
         let theirs = by.map(|by| kept.aside_by(by)).unwrap_or_default();
-        let some = kept.all().filter(|(m, _)| Some(m.by) == by || theirs.is_none() && kept.counts(m));
+        let alone = theirs.is_some();
+        let some = kept.all().filter(|(m, _)| Some(m.by) == by || !alone && kept.counts(m));
         // Comments first, so what answers one never comes before it.
         let mut messages: Vec<_> = some.map(|(m, path)| (m.answers.is_some(), m.id, path.clone())).collect();
         messages.extend(theirs.into_iter().flatten().map(|(id, path)| (false, id, path)));
         messages.sort();
         said["decisions"] = decisions.iter().map(|(id, _)| json!(id)).collect();
         said["messages"] = messages.iter().map(|(_, id, _)| json!(id)).collect();
-        said["members"] = json!(joined(home, community)?);
+        if !alone {
+            said["members"] = json!(joined(home, community)?);
+        }
         seat.files = decisions.into_iter().chain(messages.into_iter().map(|(_, id, path)| (id, path))).collect();
     }
     Ok(said)

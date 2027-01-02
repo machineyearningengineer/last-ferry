@@ -116,6 +116,7 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
     let anchor = a.text("release").and_then(Print::read);
     let me = govern::existing(&folder.identity).ok().map(|key| key.public());
     let h = History::read(&folder)?;
+    // It reads what hasn't moved yet just the same.
     folder.bring_back(&h.policy)?;
     let review = a.yes("review");
     if review && !govern::existing(&folder.identity).is_ok_and(|k| h.policy.can_review(k.public())) {

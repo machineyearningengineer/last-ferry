@@ -1,4 +1,5 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
+mod aside;
 mod govern;
 mod inbox;
 mod kept;
@@ -158,12 +159,12 @@ impl Thread {
             votes: BTreeSet::new(),
             removed: BTreeSet::new(),
             ignored: 0,
-            candidates: files.iter().filter(|path| path.parent() == Some(&*folder.dir)).count(),
+            candidates: files.len(),
             _turn: None,
         };
         let mut responses = vec![];
         for path in files {
-            let Ok(raw) = data(&path) else {
+            let Ok(raw) = aside::raw(&path) else {
                 t.ignored += 1;
                 continue;
             };

@@ -5,11 +5,7 @@ use super::{
     managed::{self, Message},
 };
 use ferry_discussion::Policy;
-use std::{
-    collections::btree_map::Values,
-    io::{ErrorKind, Write},
-    time::UNIX_EPOCH,
-};
+use std::{collections::btree_map::Values, io::Write, time::UNIX_EPOCH};
 
 /// What one member can say and vote for in one chapter, so it takes many people to fill it.
 pub(super) const SHARE: usize = 256;
@@ -18,7 +14,6 @@ const EACH: usize = 4096;
 /// The most there can ever be, with what banned writers said, so nobody can fill a disk.
 const TOTAL: usize = 2 * CANDIDATES;
 const LIST: &str = "kept.txt";
-const ASIDE: &str = "aside";
 const PASSED: &str = "passed ";
 
 /// Why a message wasn't kept, in one word that one Ferry can tell another. Each shows words of its own for it.
@@ -62,8 +57,8 @@ impl std::error::Error for Refused {}
 
 pub(crate) struct Kept {
     all: BTreeMap<Print, (Message, PathBuf)>,
-    /// What somebody who was banned said, and who that is.
-    aside: BTreeMap<Print, (PublicKey, PathBuf)>,
+    /// What somebody who was banned said, who that is, and the chapter.
+    aside: BTreeMap<Print, (PublicKey, Print, PathBuf)>,
     /// What we fetched and didn't keep, because whoever said it was banned. Once they're let back in, it's fetched after all.
     passed: BTreeMap<Print, PublicKey>,
     policy: Policy,
@@ -106,8 +101,8 @@ impl Kept {
     }
     /// What this writer said, if they were banned.
     pub(crate) fn aside_by(&self, by: PublicKey) -> Option<Vec<(Print, PathBuf)>> {
-        let all = self.aside.iter().filter(|(_, (who, _))| *who == by);
-        self.policy.banned(by).then(|| all.map(|(id, (_, path))| (*id, path.clone())).collect())
+        let all = self.aside.iter().filter(|(_, (who, ..))| *who == by);
+        self.policy.banned(by).then(|| all.map(|(id, (.., path))| (*id, path.clone())).collect())
     }
     pub(crate) fn all(&self) -> Values<'_, Print, (Message, PathBuf)> {
         self.all.values()
@@ -142,7 +137,13 @@ impl Kept {
     pub(crate) fn room(&self) -> R<()> {
         if self.full(false) { Err(Refused("full").into()) } else { Ok(()) }
     }
-    /// Whether there's room for this, and it answers something that's here. Somebody who was banned takes up none.
+    /// How many files a chapter has, wherever they are.
+    fn files(&self, release: Print) -> usize {
+        let aside = self.aside.values().filter(|(_, about, _)| *about == release);
+        self.all().filter(|(m, _)| m.release == release).count() + aside.count()
+    }
+    /// Whether there's room for this, and it answers something that's here. What was put aside only takes up
+    /// room as files, in its chapter and in all.
     pub(crate) fn admits(&self, m: &Message, group: PublicKey) -> R<()> {
         if let Some(of) = m.answers {
             if self.aside.contains_key(&of) {
@@ -156,21 +157,24 @@ impl Kept {
                 return Err(Refused("twice").into());
             }
         }
-        let (mut chapter, mut theirs, mut share, mut files) = (0, 0, 0, 0);
+        let (mut chapter, mut theirs, mut share) = (0, 0, 0);
         for (other, _) in self.all() {
             if self.policy.banned(other.by) {
                 continue;
             }
             let here = other.release == m.release;
-            files += usize::from(here);
             if !other.retracts {
                 chapter += usize::from(here);
                 theirs += usize::from(other.by == m.by);
                 share += usize::from(here && other.by == m.by);
             }
         }
-        if self.full(m.retracts) || files >= CANDIDATES {
+        if self.full(m.retracts) {
             return Err(Refused("full").into());
+        }
+        // What was put aside is still a file, and it may come back.
+        if self.files(m.release) >= CANDIDATES {
+            return Err(Refused("chapter").into());
         }
         if m.retracts || m.by == group {
             return Ok(());
@@ -188,21 +192,6 @@ impl Kept {
         self.all.insert(m.id, (m, at));
     }
 }
-/// Everything in a folder. One that isn't there has nothing in it.
-fn inside(dir: &Path) -> R<Vec<PathBuf>> {
-    match fs::read_dir(dir) {
-        Ok(all) => Ok(all.map(|one| one.map(|one| one.path())).collect::<Result<_, _>>()?),
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(vec![]),
-        Err(e) => Err(e.into()),
-    }
-}
-/// Moves a message. Another program may be doing the same, and then it's done.
-fn travel(path: &Path, to: &Path) -> R<()> {
-    match path.file_name().map(|name| fs::rename(path, to.join(name))) {
-        Some(Err(e)) if e.kind() != ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
-    }
-}
 impl Folder {
     pub(crate) fn kept(&self) -> R<Kept> {
         let policy = History::read(self)?.policy;
@@ -210,7 +199,8 @@ impl Folder {
     }
     /// The same, for somebody who has the decisions open already.
     pub(super) fn kept_by(&self, policy: Policy) -> R<Kept> {
-        self.bring_back(&policy)?;
+        // First, so something that's moved meanwhile is seen twice and never missed.
+        let back = self.bring_back(&policy)?;
         // One letter that can't be read only costs its own line.
         let known = fs::read(self.dir.join(LIST)).unwrap_or_default();
         let known = String::from_utf8_lossy(&known);
@@ -222,11 +212,12 @@ impl Folder {
         let bad: BTreeSet<_> = known.lines().filter_map(whole).filter(|line| line.starts_with("damaged ")).collect();
         let mut known: BTreeMap<_, _> = known.lines().filter_map(whole).filter_map(read).collect();
         let (mut all, mut new) = (BTreeMap::new(), String::new());
-        for (release, path) in
-            self.here(|_| true)?.into_iter().flat_map(|(r, paths)| paths.into_iter().map(move |p| (r, p)))
-        {
+        let here = self.here(|_| true)?.into_iter().flat_map(|(r, paths)| paths.into_iter().map(move |p| (r, p)));
+        for (release, path) in here.chain(back) {
             let name = path.file_stem().and_then(|name| name.to_str()).and_then(|name| name.split_once('-'));
-            let Some(id) = name.and_then(|(_, id)| Print::read(id)) else { continue };
+            let Some(id) = name.and_then(|(_, id)| Print::read(id)).filter(|id| !all.contains_key(id)) else {
+                continue;
+            };
             let right = |m: &Message| m.id == id && m.release == release;
             let message = known.remove(&id).filter(right).or_else(|| {
                 let was = damaged(&path).ok()?;
@@ -249,60 +240,12 @@ impl Folder {
             self.remember(&new)?;
         }
         let mut aside = BTreeMap::new();
-        for (_, path) in self.put_by()? {
+        for (release, path) in self.put_by()? {
             let by = path.parent().and_then(|dir| PublicKey::read(dir.file_name()?.to_str()?));
             let id = path.file_stem().and_then(|name| Print::read(name.to_str()?.split_once('-')?.1));
-            aside.extend(id.zip(by).map(|(id, by)| (id, (by, path))));
+            aside.extend(id.zip(by).filter(|(_, by)| policy.banned(*by)).map(|(id, by)| (id, (by, release, path))));
         }
         Ok(Kept { all, aside, passed, policy })
-    }
-    /// What somebody who was banned said goes here, so it never takes up room. It's all still there if they're let back in.
-    fn aside(&self, by: PublicKey) -> PathBuf {
-        self.dir.join(ASIDE).join(by.to_string())
-    }
-    /// Everybody with something put aside. In a folder of your own nothing ever is.
-    fn writers(&self) -> R<Vec<PathBuf>> {
-        if self.row.is_some() { inside(&self.dir.join(ASIDE)) } else { Ok(vec![]) }
-    }
-    fn put_aside(&self, by: PublicKey, path: &Path) -> R<()> {
-        let to = self.aside(by);
-        disk::make(&to)?;
-        travel(path, &to)
-    }
-    /// What's put aside, and which release it's about.
-    pub(super) fn put_by(&self) -> R<Vec<(Print, PathBuf)>> {
-        let mut all = vec![];
-        for path in self.writers()?.iter().map(|by| inside(by)).collect::<R<Vec<_>>>()?.into_iter().flatten() {
-            let name = path.file_name().and_then(|name| name.to_str()).filter(|name| name.ends_with(".comment"));
-            all.extend(name.and_then(|name| Print::read(name.split_once('-')?.0)).map(|release| (release, path)));
-        }
-        Ok(all)
-    }
-    /// What's here to read, with what somebody who was banned said at the end. It's never shown, and a reply may need it.
-    pub(super) fn selected(&self, keep: impl Fn(Print) -> bool) -> R<BTreeMap<Print, Vec<PathBuf>>> {
-        let mut files = self.here(&keep)?;
-        for (release, path) in self.put_by()?.into_iter().filter(|(release, _)| keep(*release)) {
-            let batch = files.entry(release).or_default();
-            if batch.len() < 2 * CANDIDATES {
-                batch.push(path);
-            }
-        }
-        Ok(files)
-    }
-    /// Puts back what somebody said once they aren't banned any more.
-    pub(super) fn bring_back(&self, policy: &Policy) -> R<()> {
-        for from in self.writers()? {
-            let by = from.file_name().and_then(|name| name.to_str()).and_then(PublicKey::read);
-            if by.is_none_or(|by| policy.banned(by)) {
-                continue;
-            }
-            for path in inside(&from)?.iter().filter(|path| path.extension().is_some_and(|end| end == "comment")) {
-                travel(path, &self.dir)?;
-            }
-            // Something that came meanwhile is there next time.
-            _ = fs::remove_dir(&from);
-        }
-        Ok(())
     }
     fn remember(&self, lines: &str) -> R<()> {
         let mut list = fs::OpenOptions::new().append(true).create(true).open(self.dir.join(LIST))?;
@@ -311,6 +254,9 @@ impl Folder {
     /// Keeps what a host sent, and says whether it did. They may not be honest, so nothing from a banned writer goes in. It's
     /// remembered, up to a point, so it isn't fetched each time.
     pub(crate) fn hear(&self, kept: &mut Kept, id: Print, sent: &[u8]) -> R<bool> {
+        if kept.has(id) {
+            return Ok(false);
+        }
         let Some((hint, raw)) = managed::open(sent) else { return Ok(false) };
         let Some(m) = Message::read(raw, self.group).filter(|m| m.id == id) else { return Ok(false) };
         if kept.policy.banned(m.by) {
@@ -320,8 +266,8 @@ impl Folder {
             }
             return Ok(false);
         }
-        if let Err(e) = kept.admits(&m, self.group) {
-            eprintln!("ferry: a community message wasn't kept: {e}");
+        // You may say something in this chapter while this goes on, and take it all back, so that always fits.
+        if kept.files(m.release) >= CANDIDATES - 2 * SHARE || kept.admits(&m, self.group).is_err() {
             return Ok(false);
         }
         self.note(m.release, id, &hint)?;
@@ -340,6 +286,7 @@ impl Folder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discussion::{Comment, json};
 
     #[test]
     fn what_is_put_aside_still_counts_towards_the_most_there_can_be() {
@@ -348,12 +295,58 @@ mod tests {
             let id = Print::of(&n.to_le_bytes());
             Message { id, by: eve, number: 1, retracts: false, answers: None, release: id }
         };
-        let aside = |n| (0..n).map(|n| (m(n).id, (eve, PathBuf::new()))).collect();
+        let aside = |n| (0..n).map(|n| (m(n).id, (eve, m(n).release, PathBuf::new()))).collect();
         let none = Policy::new(eve);
         let mut kept =
             Kept { all: BTreeMap::new(), aside: aside(TOTAL - ADMISSION), passed: BTreeMap::new(), policy: none };
         assert!(kept.room().is_err() && kept.admits(&m(TOTAL), eve).is_err());
         kept.aside.pop_last();
         assert!(kept.room().is_ok() && kept.admits(&m(TOTAL), eve).is_ok());
+    }
+    #[test]
+    fn what_is_put_aside_in_a_chapter_counts_towards_its_files() {
+        let eve = ferry_core::SecretKey::from_bytes([[7; 32]; 2]).public();
+        let release = Print::of(b"one");
+        let m = |n: usize| {
+            let id = Print::of(&n.to_le_bytes());
+            Message { id, by: eve, number: 1, retracts: false, answers: None, release }
+        };
+        let aside = (0..CANDIDATES).map(|n| (m(n).id, (eve, release, PathBuf::new()))).collect();
+        let mut kept = Kept { all: BTreeMap::new(), aside, passed: BTreeMap::new(), policy: Policy::new(eve) };
+        assert!(kept.admits(&m(CANDIDATES), eve).is_err(), "one more could never be listed");
+        assert!(kept.admits(&Message { release: Print::of(b"two"), ..m(CANDIDATES) }, eve).is_ok());
+        kept.aside.pop_last();
+        assert!(kept.admits(&m(CANDIDATES), eve).is_ok());
+    }
+    #[test]
+    fn a_host_leaves_room_for_what_you_say_while_a_swap_goes_on() -> R<()> {
+        let tmp =
+            crate::discussion::tests::Local(std::env::temp_dir().join(format!("ferry-room-{}", getrandom::u64()?)));
+        let (dir, identity) = (tmp.0.join("talk"), tmp.0.join("writer"));
+        disk::make(&dir)?;
+        let ben = ferry_core::SecretKey::from_bytes([[7; 32]; 2]);
+        let (group, release) = (ben.public(), Print::of(b"one"));
+        let f = Folder { group, dir, identity, row: Some(json!({ "mine": false })) };
+        let (name, say) = ("Ben".into(), "Hi".into());
+        let said = Comment {
+            by: group,
+            to: group,
+            number: 1,
+            about: release,
+            name,
+            say,
+            page: None,
+            place: None,
+            reply: None,
+            pass: None,
+        };
+        let (id, sent) = (said.id()?, [b"{}\n", &ferry_core::list::seal(&said, &ben)?[..]].concat());
+        let most = CANDIDATES - 2 * SHARE;
+        let aside = (0..most).map(|n| (Print::of(&n.to_le_bytes()), (group, release, PathBuf::new()))).collect();
+        let mut kept = Kept { all: BTreeMap::new(), aside, passed: BTreeMap::new(), policy: Policy::new(group) };
+        assert!(!f.hear(&mut kept, id, &sent)?);
+        kept.aside.pop_last();
+        assert!(f.hear(&mut kept, id, &sent)?);
+        Ok(())
     }
 }

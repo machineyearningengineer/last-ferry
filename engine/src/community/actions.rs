@@ -1,6 +1,7 @@
 //! What a person can ask for. None of it is offered to an agent: each one gives somebody a way in, or is somebody's words.
 use super::{
-    MOST, SHORT, call, change, every, find, here, host, key, members, mine, named, rows, short, swap, typed, word,
+    CLOSED, MOST, SHORT, Seen, call, change, every, find, here, key, members, mine, named, rows, seen, short, swap,
+    typed, word,
 };
 use crate::{
     R,
@@ -127,22 +128,14 @@ fn community(a: &Asked) -> R<Answer> {
     );
     Ok(Answer::new(json!({ "community": community, "name": called, "about": about, "as": speaks }), text))
 }
-fn state(row: &Value) -> &str {
-    match word(row, "state") {
-        _ if row["ended"] == true => "ended",
-        _ if row["mine"] == true => "ok",
-        "" => "never",
-        state => state,
-    }
-}
 fn communities(a: &Asked) -> R<Answer> {
     let (mut out, mut text) = (vec![], vec![]);
     for row in rows(a.home)? {
         let Some(community) = key(&row, "community") else { continue };
         let own = row["mine"] == true;
-        let n = if own { host::joined(a.home, community)? as u64 } else { row["members"].as_u64().unwrap_or(0) };
-        let (waiting, refused) = Folder::managed(a.home, community)?.waiting()?;
-        let how = match state(&row) {
+        let Seen { state, members: n, waiting, refused } = seen(a.home, community, &row);
+        let how = match state {
+            "unreadable" => CLOSED,
             "ended" => "ended",
             "away" => "their Ferry is away",
             "never" => "not reached yet",
@@ -158,7 +151,7 @@ fn communities(a: &Asked) -> R<Answer> {
         out.push(json!({
             "community": row["community"], "name": row["name"], "about": row["about"],
             "as": super::speaks(&row), "mine": own, "members": n, "waiting": waiting, "refused": refused,
-            "reached": row["reached"], "state": state(&row),
+            "reached": row["reached"], "state": state,
         }));
     }
     if out.is_empty() {
@@ -327,15 +320,17 @@ fn sync(a: &Asked) -> R<Answer> {
     let (mut out, mut text) = (vec![], vec![]);
     for (community, went) in swap::all(a.home, some) {
         let Ok(row) = find(a.home, community) else { continue };
+        let Seen { state, refused, .. } = seen(a.home, community, &row);
         // What's written down may be from last time.
-        let (state, went) = went.map_or(("away", Default::default()), |went| (state(&row), went));
+        let state = if went.is_none() && state != "unreadable" { "away" } else { state };
+        let went = went.unwrap_or_default();
         let how = match state {
             "ok" => format!("{} sent, {} new", went.sent, went.got),
             "partly" => format!("{} sent, {} new, and the rest comes next time", went.sent, went.got),
             "ended" => "this has ended".into(),
+            "unreadable" => CLOSED.into(),
             _ => "their Ferry is away. What you said is sent once it's back".into(),
         };
-        let (_, refused) = Folder::managed(a.home, community)?.waiting()?;
         let not = if refused > 0 { format!(", {refused} not kept. `comments` says why") } else { String::new() };
         text.push(format!("{}: {how}{not}", word(&row, "name")));
         out.push(json!({
