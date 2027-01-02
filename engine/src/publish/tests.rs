@@ -1,8 +1,15 @@
 #![allow(clippy::unwrap_used)] // a crash in a test is a failed test
-use super::profile::{line, short, shown};
-use crate::{entry::tests::Home, shelf::Shelf};
+use super::{
+    State, agreed,
+    profile::{called, line, looks, short, shown},
+    review,
+};
+use crate::{action::Asked, disk, entry::tests::Home, shelf::Shelf, sign};
+use ferry_core::{Print, archive::Writer};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
+
+mod folder;
 
 struct Desk(Home);
 impl Desk {
@@ -25,15 +32,46 @@ impl Desk {
         self.0.ask("publish", json!({ "series": self.0.series()[title], "to": self.out() })).unwrap()
     }
     fn publish(&self, title: &str) -> Result<Value, String> {
-        let (id, seen) = (self.0.series()[title].clone(), self.look(title));
-        let told = json!({ "series": id, "to": self.out(), "check": seen["check"] });
+        self.publish_as(title, json!({}))
+    }
+    /// Looks and then publishes what it showed, with the same words both times.
+    fn publish_as(&self, title: &str, more: Value) -> Result<Value, String> {
+        let mut told = json!({ "series": self.0.series()[title], "to": self.out() });
+        told.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let seen = self.0.ask("publish", told.clone()).map_err(|e| e.to_string())?;
+        told["check"] = seen["check"].clone();
         self.0.ask("publish", told).map_err(|e| e.to_string())
+    }
+    fn states(&self, title: &str) -> Vec<String> {
+        let chapters = self.look(title)["chapters"].as_array().unwrap().clone();
+        chapters.iter().map(|c| c["state"].as_str().unwrap().into()).collect()
+    }
+    /// A comic with these pages.
+    fn pages(&self, name: &str, pages: &[Vec<u8>]) {
+        let at = self.0.0.join("comics").join(name);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        let (mut zip, mut file) = (Writer::default(), vec![]);
+        for (n, page) in pages.iter().enumerate() {
+            file.extend(zip.add(&format!("{n:03}.png"), page).unwrap());
+            file.extend(page);
+        }
+        file.extend(zip.finish().unwrap());
+        fs::write(at, file).unwrap();
+    }
+    /// The names in `f`.
+    fn files(&self) -> Vec<String> {
+        let all = fs::read_dir(self.out().join("f")).unwrap();
+        all.map(|e| e.unwrap().file_name().into_string().unwrap()).collect()
+    }
+    /// Where this page would be in the folder.
+    fn at(&self, page: &[u8]) -> PathBuf {
+        self.out().join("f").join(Print::of(page).to_string())
     }
 }
 
 #[test]
 fn what_somebody_says_about_themselves_is_one_plain_line() {
-    assert_eq!(line(" Ann\n\tLee\u{202e}gnp ", 100).unwrap(), "Ann Lee gnp");
+    assert_eq!(line(" Ann\n\tLee\u{202e}gnp ", 100).unwrap(), "Ann Leegnp");
     assert_eq!(line("\u{200b}\u{2066}", 100), None);
     assert_eq!(line(&"é".repeat(500), 300).unwrap().chars().count(), 300);
     let links = [
@@ -72,35 +110,6 @@ fn a_comic_from_a_server_is_never_published_even_once_its_shared_or_moved() {
 }
 
 #[test]
-fn a_folder_with_something_else_in_it_is_left_alone() {
-    let desk = Desk::new("publish-folder").named();
-    desk.0.put("Low Tide/1.cbz", 1);
-    fs::write(desk.out().join("index.html"), "my own page").unwrap();
-    let to = desk.publish("Low Tide").unwrap()["to"].as_str().unwrap().to_string();
-    assert!(to.ends_with("out/Ann Lee"), "{to}");
-    assert_eq!(fs::read_to_string(desk.out().join("index.html")).unwrap(), "my own page");
-    // The next time it finds its own, from the same place.
-    desk.0.put("Low Tide/2.cbz", 2);
-    let again = desk.publish("Low Tide").unwrap();
-    assert_eq!((again["to"].as_str().unwrap(), &again["chapters"]), (to.as_str(), &json!(2)));
-    // So does a choice of the same place, once she goes by another name.
-    desk.0.ask("profile", json!({ "name": "Ann L" })).unwrap();
-    desk.0.put("Low Tide/4.cbz", 4);
-    assert_eq!(desk.publish("Low Tide").unwrap()["to"], to);
-    // A page that says it's hers and isn't readable stops everything.
-    let by = fs::read_dir(format!("{to}/by")).unwrap().next().unwrap().unwrap().path();
-    fs::write(&by, "{}").unwrap();
-    desk.0.put("Low Tide/3.cbz", 3);
-    let wrong = desk.0.ask("publish", {
-        let id = desk.0.series()["Low Tide"].clone();
-        let seen = desk.0.ask("publish", json!({ "series": id })).unwrap();
-        json!({ "series": id, "check": seen["check"] })
-    });
-    assert!(wrong.unwrap_err().to_string().contains("is damaged"));
-    assert_eq!(fs::read(&by).unwrap(), b"{}");
-}
-
-#[test]
 fn a_chapter_put_right_takes_the_place_of_the_old_one() {
     let desk = Desk::new("publish-fixed").named();
     for (name, n) in [("1", 1), ("2", 2)] {
@@ -134,11 +143,111 @@ fn what_you_leave_out_stays_out() {
         desk.0.put(&format!("Low Tide/{name}.cbz"), n);
     }
     let (id, seen) = (desk.0.series()["Low Tide"].clone(), desk.look("Low Tide"));
-    let told = json!({ "series": id, "to": desk.out(), "leave": seen["chapters"][1]["release"], "lang": "en" });
+    let told = json!({ "series": id, "to": desk.out(), "leave": seen["chapters"][1]["same"], "lang": "en" });
     let mut told = told.as_object().unwrap().clone();
     let seen = desk.0.ask("publish", told.clone().into()).unwrap();
     assert_eq!((&seen["ready"], &seen["chapters"][1]["state"]), (&json!(1), &json!("left")));
     told.insert("check".into(), seen["check"].clone());
     assert_eq!(desk.0.ask("publish", told.into()).unwrap()["chapters"], 1);
-    assert_eq!(desk.look("Low Tide")["ready"], 1);
+    // Nobody has to remember to leave it out again, even once its pages are signed with something new said about it.
+    assert_eq!(desk.states("Low Tide"), ["published", "left"]);
+    desk.0.put("Low Tide/3.cbz", 3);
+    assert_eq!(desk.publish_as("Low Tide", json!({ "lang": "pt" })).unwrap()["chapters"], 2);
+    assert_eq!(desk.states("Low Tide"), ["published", "left", "published"]);
+    // Another comic has nothing to do with it.
+    desk.0.put("Paper Fox/1.cbz", 9);
+    desk.publish_as("Paper Fox", json!({ "leave": "" })).unwrap();
+    assert_eq!(desk.states("Low Tide"), ["published", "left", "published"]);
+    // Until you change your mind.
+    assert_eq!(desk.publish_as("Low Tide", json!({ "leave": "" })).unwrap()["added"], 1);
+    assert_eq!(desk.states("Low Tide"), ["published"; 3]);
+    assert!(desk.publish_as("Low Tide", json!({ "leave": "nonsense" })).unwrap_err().contains("`leave` takes"));
+}
+
+/// A page with something of its own in it.
+fn page(n: u8) -> Vec<u8> {
+    [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x03\x20\0\0\x04\xb0"[..], &[n; 99]].concat()
+}
+
+#[test]
+fn a_chapter_left_out_stays_out_after_a_try_that_failed() {
+    let desk = Desk::new("publish-failed").named();
+    for n in [1, 2] {
+        desk.0.put(&format!("Low Tide/{n}.cbz"), n);
+    }
+    let seen = desk.look("Low Tide");
+    let leave = seen["chapters"][1]["same"].clone();
+    let releases = |seen: &Value| -> Vec<Value> {
+        seen["chapters"].as_array().unwrap().iter().map(|c| c["release"].clone()).collect()
+    };
+    let told = json!({ "leave": leave, "lang": "pt" });
+    let missing = json!({ "leave": leave, "lang": "pt", "to": desk.out().join("missing") });
+    assert!(desk.publish_as("Low Tide", missing).unwrap_err().contains("There’s no folder"));
+    // The folder is checked first, so nothing was signed.
+    assert_eq!(releases(&desk.look("Low Tide")), releases(&seen));
+    // Even if the chapters were signed again and then it stopped, the one left out is the same one.
+    let shelf = desk.shelf();
+    let series = shelf.series_at(b"Low Tide/").unwrap().unwrap();
+    shelf.say_of(&series, Some("pt".into()), None).unwrap();
+    sign::refresh(&shelf, &desk.0.0.join("home")).unwrap();
+    drop(shelf);
+    assert_ne!(releases(&desk.look("Low Tide")), releases(&seen));
+    assert_eq!(desk.publish_as("Low Tide", told).unwrap()["chapters"], 1);
+    assert!(desk.at(&page(1)).exists() && !desk.at(&page(2)).exists());
+}
+
+#[test]
+fn a_chapter_that_arrives_after_you_looked_waits() {
+    let desk = Desk::new("publish-late").named();
+    for n in [1, 2] {
+        desk.0.put(&format!("Low Tide/{n}.cbz"), n);
+    }
+    let told = json!({ "series": desk.0.series()["Low Tide"], "leave": desk.look("Low Tide")["chapters"][1]["same"] });
+    let (home, comics) = (desk.0.0.join("home"), desk.0.0.join("comics"));
+    let asked = Asked { folder: &comics, home: &home, told: told.as_object().unwrap(), say: &|_| {} };
+    let (shelf, by) = (desk.shelf(), disk::key(&home).unwrap().public());
+    let state = State::read(&home).unwrap();
+    let saw = review(&asked, &shelf, &state, by).unwrap().rows;
+    desk.0.put("Low Tide/3.cbz", 3);
+    desk.0.series();
+    sign::refresh(&shelf, &home).unwrap();
+    let now = review(&asked, &shelf, &state, by).unwrap().rows;
+    assert_eq!((saw.len(), now.len()), (2, 3));
+    let titles: Vec<_> = agreed(&saw, now).into_iter().map(|(out, _)| out.item.title.unwrap()).collect();
+    assert_eq!(titles, ["1"]);
+}
+
+#[test]
+fn details_from_a_camera_are_said_first_and_only_when_there_are_some() {
+    let desk = Desk::new("publish-camera").named();
+    let camera = |n: u8| [&page(n)[..33], &[0, 0, 0, 0], b"eXIf", &[0; 4], &page(n)[33..]].concat();
+    desk.0.put("Low Tide/1.cbz", 1);
+    assert_eq!(desk.look("Low Tide")["details"], json!(null));
+    desk.pages("Low Tide/2.cbz", &[camera(2), camera(3), page(4)]);
+    let told = json!({ "series": desk.0.series()["Low Tide"], "to": desk.out() });
+    let answer = desk.0.answer("publish", told).unwrap();
+    let says = "2 pages hold details a camera or an app added, which can include where they were taken.";
+    assert_eq!(answer.data["details"], says);
+    assert!(answer.text.contains(says), "{}", answer.text);
+    // It's only about what would go out.
+    let leave = json!({ "series": desk.0.series()["Low Tide"], "leave": answer.data["chapters"][1]["same"] });
+    assert_eq!(desk.0.ask("publish", leave).unwrap()["details"], json!(null));
+    // The pages go out as they are.
+    desk.publish("Low Tide").unwrap();
+    assert_eq!(fs::read(desk.at(&camera(2))).unwrap(), camera(2));
+}
+
+#[test]
+fn names_that_look_the_same_count_as_the_same() {
+    for hidden in ["\u{200c}", "\u{200d}", "\u{3164}", "\u{fe0f}", "\u{e0061}", "\u{200b}", "\u{202e}"] {
+        for name in [format!("Ann{hidden} Lee"), format!("Ann Lee{hidden}"), format!("{hidden}A{hidden}nn Lee")] {
+            assert_eq!(looks(&name), looks("Ann Lee"), "{name:?}");
+        }
+    }
+    assert_ne!(looks("Ann Lee"), looks("Ann Leo"));
+    assert_eq!(looks("می\u{200c}خواهم"), looks("میخواهم"));
+    // Persian needs its joiner, and an emoji needs its own.
+    for name in ["علی\u{200c}رضا", "क्\u{200d}ष", "Ann 👩\u{200d}🚀"] {
+        assert_eq!(called(name).unwrap(), name);
+    }
 }

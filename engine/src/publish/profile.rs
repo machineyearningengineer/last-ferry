@@ -3,14 +3,17 @@ use super::{State, folder};
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, may},
+    discussion::tidy,
     disk,
+    find::plain,
     line::{Line, Place, Stop},
+    page,
     shelf::Shelf,
-    sign, web,
+    sign, theirs, web,
 };
 use ferry_core::{
-    PublicKey,
-    format::Latest,
+    Fault, Print, PublicKey,
+    format::{Latest, Release},
     http::Thing,
     list::{self, List},
 };
@@ -37,15 +40,21 @@ const LINK: usize = 200;
 /// What a shelf is called until somebody gives it a name.
 const UNNAMED: &str = "My shelf";
 
-/// One line of somebody's words, with nothing in it that hides or turns the rest. Nothing, if there's nothing left.
+/// One line of somebody's words, without what hides or turns the rest. Nothing, if there's nothing left.
 pub(crate) fn line(text: &str, most: usize) -> Option<String> {
-    let odd = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
-    };
-    let words = text.split(|c: char| c.is_whitespace() || odd(c)).filter(|word| !word.is_empty());
+    let text = tidy::words(text);
+    let words = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|word| !word.is_empty());
     let line: String = words.collect::<Vec<_>>().join(" ").chars().take(most).collect();
     Some(line.trim_end().to_string()).filter(|line| !line.is_empty())
+}
+/// A name as it's shown. What a script needs stays, such as the joiners in Persian.
+pub(crate) fn called(name: &str) -> Option<String> {
+    line(name, 100).map(|name| tidy::name(&name)).filter(|name| !name.is_empty())
+}
+/// What a name looks like at a glance. Two that only differ in something few people would see come out the same.
+pub(crate) fn looks(name: &str) -> String {
+    let faint = |c: &char| !matches!(c, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e0fff}');
+    plain(&tidy::name(name).chars().filter(faint).collect::<String>())
 }
 /// A link somebody can look at before they open it: HTTPS, with no login in it, in plain letters.
 fn fine(link: &str) -> bool {
@@ -65,11 +74,11 @@ pub(crate) fn short(key: &str) -> String {
 }
 /// The name you publish under, once you've chosen one.
 pub(super) fn name(shelf: &Shelf) -> R<Option<String>> {
-    Ok(shelf.own("name")?.and_then(|name| line(&name, 100)).filter(|name| name != UNNAMED))
+    Ok(shelf.own("name")?.and_then(|name| called(&name)).filter(|name| name != UNNAMED))
 }
 /// What somebody calls themselves, if we've ever seen their shelf.
 pub(crate) fn heard(shelf: &Shelf, key: &str) -> R<Option<String>> {
-    Ok(shelf.own(&format!("heard {key}"))?.and_then(|said| line(said.split_once(' ')?.1, 100)))
+    Ok(shelf.own(&format!("heard {key}"))?.and_then(|said| called(said.split_once(' ')?.1)))
 }
 
 fn profile(a: &Asked) -> R<Answer> {
@@ -81,7 +90,7 @@ fn profile(a: &Asked) -> R<Answer> {
         if said.chars().count() > ABOUT {
             return Err(format!("Keep it to {ABOUT} letters").into());
         }
-        state.about = line(said, ABOUT).unwrap_or_default();
+        state.about = line(tidy::typed(said)?, ABOUT).unwrap_or_default();
     }
     if let Some(said) = a.text("links") {
         let links: Vec<String> = said.split_whitespace().map(String::from).collect();
@@ -100,7 +109,7 @@ fn profile(a: &Asked) -> R<Answer> {
         state.at = if said.is_empty() { String::new() } else { web::address(said)? };
     }
     if let Some(said) = a.text("name") {
-        let name = line(said, 100).filter(|name| name != UNNAMED).ok_or("Choose a name")?;
+        let name = called(tidy::typed(said)?).filter(|name| name != UNNAMED).ok_or("Choose a name")?;
         sign::publish(&shelf, &key, &name)?;
     }
     state.keep(a.home)?;
@@ -151,16 +160,30 @@ fn tried(state: &State, by: PublicKey) -> R<()> {
         return Err("Say what address you put it at first".into());
     }
     let to = Place { host: state.at.clone(), fallback: None, by, lock: 0, plain: true, way: None };
-    let raw = Line::new(to).get(Thing::Newest(by), Latest::MOST).map_err(|e| {
+    let not_yet = |missing: &str, e: Box<dyn std::error::Error + Send + Sync>| {
         let why = match e.downcast_ref::<Stop>() {
-            Some(Stop::Missing) => "the folder isn’t at that address".to_string(),
+            Some(Stop::Missing) => missing.to_string(),
             _ => e.to_string(),
         };
         format!("Ferry can’t read it there yet: {why}. Check that everything in the folder is there")
-    })?;
+    };
+    let mut line = Line::new(to);
+    let raw = line.get(Thing::Newest(by), Latest::MOST).map_err(|e| not_yet("the folder isn’t at that address", e))?;
     let latest: Latest = list::open(&raw, by).map_err(|_| "Something else is at that address")?;
     if latest.number < state.number {
         return Err("An older copy is there. Put the folder there again".into());
     }
-    Ok(())
+    Ok(opens(&mut line, by, latest.list).map_err(|e| not_yet("some of the folder isn’t there", e))?)
+}
+/// Reads what somebody would on their way to a page: the whole list, the newest chapter in it, and its last page. A host can
+/// have the notice and lack the rest, or refuse some names.
+fn opens(line: &mut Line, by: PublicKey, list: Print) -> R<()> {
+    let mut get = |print: Print, most| {
+        let raw = line.get(Thing::File(print), most)?;
+        if Print::of(&raw) == print { Ok(raw) } else { Err(Fault::Changed.into()) }
+    };
+    let (_, items) = theirs::whole(by, list, &mut get)?;
+    let Some(item) = items.last() else { return Ok(()) };
+    let release: Release = list::open(&get(item.release, Release::MOST)?, item.from)?;
+    release.files.last().map_or(Ok(()), |file| page::one(line, file, &mut vec![]).map(drop))
 }

@@ -108,9 +108,9 @@ pub(crate) struct Place {
     pub(crate) way: Option<Way>,
 }
 impl Place {
-    /// How to write it down. What lets us in is never in it.
+    /// How to write it down, for us to read again. What lets us in is never in it. [`web::link`] is the one to show somebody.
     pub(crate) fn link(&self) -> String {
-        if self.plain { web::link(&self.host, self.by) } else { format!("http://{}/#{}", self.host, self.by) }
+        if self.plain { web::kept(&self.host, self.by) } else { format!("http://{}/#{}", self.host, self.by) }
     }
 }
 pub(crate) fn dial(host: &str) -> R<TcpStream> {

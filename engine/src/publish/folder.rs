@@ -10,7 +10,7 @@ use ferry_core::{
     verdict::next_number,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Write,
     os::unix::fs::OpenOptionsExt,
@@ -21,6 +21,10 @@ use std::{
 const KEEP: u64 = 256 << 20;
 /// Our page for a browser says this, so Ferry never writes over a page of yours.
 const OURS: &str = "<!-- made by Ferry -->";
+/// GitHub Pages leaves out every name that begins with `_` unless this is there, and a print can begin with one.
+const NO_JEKYLL: &str = ".nojekyll";
+/// What's being put where, kept beside the key until it's done.
+const DOING: &str = "publishing.json";
 
 /// What was listed there last, and who it said you are.
 type Before = (Latest, Library, Vec<Item>);
@@ -35,8 +39,32 @@ pub(super) struct Folder {
 fn place(at: &Path, thing: Thing) -> PathBuf {
     at.join(thing.path().trim_start_matches('/'))
 }
+/// Whether a name is one [`put`] gives a file while it's being written.
+fn part(name: &str) -> bool {
+    let id = name.strip_prefix(".ferry-").and_then(|rest| rest.strip_suffix(".part"));
+    id.is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+/// Whether there's nothing in it but what a publish that was stopped would leave. Its notice goes last, so there isn't one.
 fn empty(at: &Path) -> R<bool> {
-    Ok(!fs::read_dir(at)?.flatten().any(|e| e.file_name() != ".DS_Store"))
+    for e in fs::read_dir(at)? {
+        let e = e?;
+        let (name, kind) = (e.file_name(), e.file_type()?);
+        let fine = match name.to_str().unwrap_or_default() {
+            ".DS_Store" | NO_JEKYLL => true,
+            "index.html" => kind.is_file() && fs::read_to_string(e.path()).is_ok_and(|text| text.contains(OURS)),
+            dir @ ("f" | "by") if kind.is_dir() => fs::read_dir(e.path())?.try_fold(true, |fine, e| -> R<bool> {
+                let (e, name) = e.map(|e| (e.file_type(), e.file_name()))?;
+                let name = name.to_str().unwrap_or_default();
+                let ours = name == ".DS_Store" || part(name) || dir == "f" && Print::read(name).is_some();
+                Ok(fine && ours && e?.is_file())
+            })?,
+            name => kind.is_file() && part(name),
+        };
+        if !fine {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 /// What you published there before. A folder that says it's yours and can't prove it is never written to.
 fn before(at: &Path, key: &SecretKey) -> R<Option<Before>> {
@@ -89,12 +117,23 @@ pub(super) fn find(a: &Asked, shelf: &Shelf, to: &Path, last: &Path, key: &Secre
     }
     Err("Choose an empty folder".into())
 }
+/// What we put in this folder the last time, if that was stopped.
+fn stopped(home: &Path, at: &Path) -> Vec<Print> {
+    let raw = fs::read(home.join(DOING)).unwrap_or_default();
+    let (to, all): (PathBuf, Vec<Print>) = serde_json::from_slice(&raw).unwrap_or_default();
+    if to == at { all } else { vec![] }
+}
 /// Anybody may read these, so a host can serve them. Nobody ever sees half of one.
 fn put(at: &Path, what: &[u8], sure: bool) -> R<()> {
     let dir = at.parent().ok_or("That isn’t a place for a file")?;
     let part = dir.join(format!(".ferry-{}.part", std::process::id()));
     let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o644).open(&part)?;
-    let done = file.write_all(what).and_then(|()| if sure { disk::sync(&file) } else { Ok(()) });
+    // Handing it to the disk is quick. Waiting until the disk has it isn't, so that's done once for all the pages.
+    let hand = |file: &fs::File| match rustix::fs::fsync(file).map_err(std::io::Error::from) {
+        Err(e) if !disk::unsupported(&e) => Err(e),
+        _ => Ok(()),
+    };
+    let done = file.write_all(what).and_then(|()| if sure { disk::sync(&file) } else { hand(&file) });
     done.and_then(|()| fs::rename(&part, at)).inspect_err(|_| drop(fs::remove_file(&part)))?;
     if sure { Ok(disk::sync(&fs::File::open(dir)?)?) } else { Ok(()) }
 }
@@ -103,7 +142,9 @@ impl Folder {
     /// A file that has to be there: it's there already, or it's still on your shelf.
     fn file(&self, print: Print, bytes: u64, get: impl FnOnce() -> Option<Vec<u8>>) -> R<bool> {
         let at = place(&self.at, Thing::File(print));
-        if fs::symlink_metadata(&at).is_ok_and(|m| m.is_file() && m.len() == bytes) {
+        // It may have gone bad since, or been cut short, and then nobody could read it.
+        let plain = fs::symlink_metadata(&at).is_ok_and(|m| m.is_file() && m.len() == bytes);
+        if plain && limited(&at, bytes).is_ok_and(|raw| Print::of(&raw) == print) {
             return Ok(true);
         }
         let Some(raw) = get().filter(|raw| Print::of(raw) == print) else { return Ok(false) };
@@ -173,6 +214,8 @@ impl Folder {
         for dir in ["f", "by"] {
             fs::create_dir_all(self.at.join(dir))?;
         }
+        let pages = releases.iter().flat_map(|(id, (_, release))| release.files.iter().map(|f| f.print).chain([*id]));
+        self.begin(a.home, &pages.collect())?;
         for out in &state.all {
             let Some((raw, release)) = releases.get(&out.item.release) else { continue };
             if !had.contains(&out.item.release) {
@@ -190,9 +233,33 @@ impl Folder {
             return Err(format!("Some pages of {first} aren’t on this device or in that folder. Choose the folder you published to before").into());
         }
         let items: Vec<Item> = state.all.iter().map(|out| out.item.clone()).collect();
+        // Everything is on the disk before anything says it's there.
+        disk::sync(&fs::File::open(self.at.join("f"))?)?;
         self.sign(state, id, key, name, items)?;
+        let _ = fs::remove_file(a.home.join(DOING));
         let added = state.all.iter().filter(|out| !had.contains(&out.item.release)).count();
         Ok((added, state.all.len()))
+    }
+    /// Clears what a publish that was stopped left here and this one doesn't want, such as a chapter you've now left out.
+    /// Then it writes down what it's about to put here. Only what was written down like that is ever deleted.
+    fn begin(&self, home: &Path, want: &HashSet<Print>) -> R<()> {
+        for dir in [&self.at, &self.at.join("f"), &self.at.join("by")] {
+            for e in fs::read_dir(dir)?.flatten() {
+                if e.file_name().to_str().is_some_and(part) && e.file_type()?.is_file() {
+                    fs::remove_file(e.path())?;
+                }
+            }
+        }
+        let mut ours = stopped(home, &self.at);
+        for print in ours.extract_if(.., |print| !want.contains(print)) {
+            let at = place(&self.at, Thing::File(print));
+            if fs::read(&at).is_ok_and(|raw| Print::of(&raw) == print) {
+                fs::remove_file(at)?;
+            }
+        }
+        let fresh = |print: &&Print| fs::symlink_metadata(place(&self.at, Thing::File(**print))).is_err();
+        ours.extend(want.iter().filter(fresh));
+        disk::secret(&home.join(DOING), &serde_json::to_vec(&(&self.at, ours))?)
     }
     fn lost(&self, item: &Item) -> String {
         let title = clean(item.title.as_deref().unwrap_or("a chapter"));
@@ -224,7 +291,10 @@ impl Folder {
     }
     /// For somebody who opens the link in a browser.
     fn page(&self, name: &str) -> R<()> {
-        let at = self.at.join("index.html");
+        let (at, all) = (self.at.join("index.html"), self.at.join(NO_JEKYLL));
+        if !all.try_exists()? {
+            put(&all, b"", false)?;
+        }
         let ours = |text: String| text.contains(OURS);
         if at.try_exists()? && !fs::read_to_string(&at).is_ok_and(ours) {
             return Ok(());

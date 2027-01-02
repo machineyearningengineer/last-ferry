@@ -59,7 +59,7 @@ impl Shelf {
     /// Somebody else who signed more than half of its pages.
     pub(crate) fn mostly_by(&self, work: &Work, by: &str) -> R<Option<String>> {
         let mine: HashSet<Vec<u8>> =
-            self.db.all("select print from page where work = ?", [work.id], |r| r.get(0))?.into_iter().collect();
+            self.pages_of(work.id)?.into_iter().map(|page| page.print.as_bytes().to_vec()).collect();
         let sql = "select \"by\" from page cross join work on work.id = page.work where page.print = ?";
         let mut theirs = HashMap::<String, usize>::new();
         for print in &mine {

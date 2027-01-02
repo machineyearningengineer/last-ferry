@@ -75,6 +75,11 @@ pub(crate) fn askable(home: &Path, chosen: Option<Place>) -> R<Vec<Place>> {
     }
     Ok(all)
 }
+/// Where somebody puts what they publish, as a link to show. It's theirs alone, so who else you know makes no difference.
+pub(crate) fn published(home: &Path, by: PublicKey) -> R<Option<String>> {
+    let all = rows(home)?.into_iter().filter_map(|s| link(s["link"].as_str()?).ok());
+    Ok(all.into_iter().find(|to| to.by == by && to.plain).map(|to| crate::web::link(&to.host, by)))
+}
 /// Key replacement applies to every shelf. Sequence numbers apply to just one.
 fn check_rows(rows: &[Value], now: &(u8, Latest)) -> R<()> {
     let by = now.1.by;
@@ -174,6 +179,26 @@ mod tests {
     use ferry_core::SecretKey;
     use std::fs;
 
+    /// An older Ferry says the whole list is damaged if one link in it isn't `http://` or `ferry://`.
+    #[test]
+    fn a_web_host_is_kept_as_something_an_older_ferry_can_read() {
+        let home = std::env::temp_dir().join(format!("ferry-known-web-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let by = SecretKey::from_bytes([[8; 32]; 2]).public();
+        let to = link(&format!("https://boats.example/ann/#{by}")).unwrap();
+        remember(&home, &to, &(0, Latest { shelf: None, by, number: 1, list: Print::of(b"list") })).unwrap();
+        let rows = rows(&home).unwrap();
+        assert!(rows[0]["link"].as_str().unwrap().starts_with("http://"), "{}", rows[0]);
+        assert!(askable(&home, None).unwrap() == [to]);
+        // A friend with a private line changes who's asked, and not where she publishes.
+        let friend = SecretKey::from_bytes([[9; 32]; 2]).public();
+        let friend = link(&format!("http://10.0.0.1:7077/#{friend}")).unwrap();
+        remember(&home, &friend, &(0, Latest { shelf: None, by: friend.by, number: 1, list: Print::of(b"list") }))
+            .unwrap();
+        assert_eq!(published(&home, by).unwrap().unwrap(), format!("https://boats.example/ann/#{by}"));
+        assert!(published(&home, friend.by).unwrap().is_none());
+        fs::remove_dir_all(home).unwrap();
+    }
     /// An invitation is shown once, so it can't be the thing that makes room.
     #[test]
     fn shelf_numbers_are_independent_but_replacement_keys_are_shared() {

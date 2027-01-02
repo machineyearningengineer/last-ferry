@@ -11,6 +11,7 @@ use std::sync::{Arc, OnceLock};
 use ureq::http::Uri;
 
 const SAFE: &str = "https://";
+const HIDDEN: &str = "/.";
 /// An address longer than this isn't one somebody was given.
 const LONGEST: usize = 500;
 
@@ -80,6 +81,14 @@ pub(crate) fn link(host: &str, by: PublicKey) -> String {
     let Parts { safe, on, folder } = parts(host);
     if safe { format!("{SAFE}{on}{folder}/#{by}") } else { format!("http://{on}{folder}/?plain#{by}") }
 }
+/// How that's written down here. An older Ferry on the same data has to be able to read it, and it only knows `http://`. So an
+/// HTTPS folder begins with `/.`, which no address somebody types can. That also leaves an older Ferry with no port it can
+/// read, so it can't call, and never asks in the open for what should be asked over HTTPS.
+pub(crate) fn kept(host: &str, by: PublicKey) -> String {
+    let Parts { safe, folder, .. } = parts(host);
+    let folder = folder.replace(':', "%3A");
+    if safe { format!("http://{}{HIDDEN}{folder}/?plain#{by}", computer(host)) } else { link(host, by) }
+}
 /// A link to a folder on a web host: `https://HOST/FOLDER/#KEY`, or `http://HOST/FOLDER/?plain#KEY`. HTTPS can only be that,
 /// because a ferry has no certificate. Nothing, if it's another kind of link.
 pub(crate) fn read(text: &str) -> Option<R<Place>> {
@@ -90,7 +99,11 @@ pub(crate) fn read(text: &str) -> Option<R<Place>> {
     }
     let place = || {
         let by = PublicKey::read(by).ok_or("That link is missing its key. Copy the whole link they gave you")?;
-        Ok(Place { host: address(at)?, fallback: None, by, lock: 0, plain: true, way: None })
+        let hidden = at.strip_prefix("http://").and_then(|at| at.split_once('/'));
+        let hidden = hidden.and_then(|(on, folder)| Some((on, folder.strip_prefix('.')?)));
+        let safe = hidden.filter(|(_, folder)| folder.is_empty() || folder.starts_with('/'));
+        let at = safe.map_or_else(|| at.to_string(), |(on, folder)| format!("{SAFE}{on}{folder}"));
+        Ok(Place { host: address(&at)?, fallback: None, by, lock: 0, plain: true, way: None })
     };
     Some(place())
 }
@@ -150,10 +163,30 @@ mod tests {
             let place = any(&text).unwrap();
             assert_eq!((place.host.as_str(), super::computer(&place.host).as_str()), (host, computer), "{text}");
             assert!(place.plain && place.way.is_none());
+            assert_eq!(any(&link(&place.host, place.by)).unwrap(), place);
             assert_eq!(any(&place.link()).unwrap(), place);
         }
         // Without `?plain`, HTTP is still a ferry that has to prove itself.
         assert!(!any(&format!("http://boats.example/#{KEY}")).unwrap().plain);
+    }
+    /// Somebody can go back to the Ferry they had, or have both. This is how that one read a link, and what it then called.
+    #[test]
+    fn an_older_ferry_can_read_what_was_written_down_and_never_calls() {
+        for at in
+            ["https://boats.example", "https://boats.example/a", "https://boats.example:8443/a:80", "https://[::1]/a"]
+        {
+            let place = any(&format!("{at}/#{KEY}")).unwrap();
+            let kept = place.link();
+            let (host, key) = kept.strip_prefix("http://").unwrap().split_once('#').unwrap();
+            assert!(PublicKey::read(key).is_some());
+            let (host, plain) = host.split_once('?').unwrap();
+            assert_eq!(plain, "plain");
+            let host = host.trim_end_matches('/');
+            let (_, port) = host.rsplit_once(':').unwrap();
+            assert!(port.parse::<u16>().is_err(), "{host}");
+            assert_eq!(super::computer(&any(&kept).unwrap().host), super::computer(&place.host));
+            assert!(any(&kept).unwrap().host.starts_with(SAFE));
+        }
     }
     #[test]
     fn nothing_odd_gets_into_a_request() {

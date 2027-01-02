@@ -3,6 +3,7 @@ mod govern;
 mod inbox;
 mod kept;
 pub(crate) mod managed;
+pub(crate) mod tidy;
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},

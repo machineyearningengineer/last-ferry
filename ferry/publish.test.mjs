@@ -57,6 +57,13 @@ upload(out)
 const at = await ferry("ann", "profile", "--at", address, "--try"), link = at.is.link
 T("its address makes a link, and it's been tried", link?.startsWith(address.slice(0, -1)) && at.is.tried === "", at.said)
 
+// A host can have the notice and not the rest, as when names that begin with _ are left out
+const prints = readdirSync(`${site}/f`), readable = async () => (await ferry("ann", "profile", "--try")).is.tried
+const missed = async f => { const at = `${site}/f/${f}`, was = readFileSync(at); rmSync(at); const said = await readable(); writeFileSync(at, was); return said }
+const without = []; for (const f of prints) if (await missed(f)) without.push(f)
+T("it isn't readable with the list, a chapter or a page missing", without.length === 3 && await readable() === "", without.length)
+T("GitHub Pages is told to keep every name", existsSync(`${out}/.nojekyll`))
+
 // Reading
 const copied = await ferry("ben", "copy", link)
 T("somebody reads it from the link", copied.code === 0 && books("ben").length === 2, copied.said)

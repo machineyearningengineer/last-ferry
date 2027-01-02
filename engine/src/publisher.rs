@@ -5,10 +5,8 @@ use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, may},
     answers::{hex, many},
-    disk,
-    find::plain,
-    known,
-    publish::profile::{heard, line, short, shown},
+    disk, known,
+    publish::profile::{called, heard, looks, short, shown},
     reading,
     shelf::Shelf,
     theirs,
@@ -62,9 +60,9 @@ fn publisher(a: &Asked) -> R<Answer> {
     let told = theirs::profile(a.home, by);
     let named = |one: &str| -> R<String> {
         if one == me {
-            return Ok(shelf.own("name")?.and_then(|name| line(&name, 100)).unwrap_or_default());
+            return Ok(shelf.own("name")?.and_then(|name| called(&name)).unwrap_or_default());
         }
-        let signed = PublicKey::read(one).and_then(|by| theirs::profile(a.home, by)).and_then(|p| line(&p.name, 100));
+        let signed = PublicKey::read(one).and_then(|by| theirs::profile(a.home, by)).and_then(|p| called(&p.name));
         Ok(match signed {
             Some(name) => name,
             None => heard(&shelf, one)?.unwrap_or_default(),
@@ -76,9 +74,9 @@ fn publisher(a: &Asked) -> R<Answer> {
     others.push(me.clone());
     let mut alike = vec![];
     for other in others.iter().filter(|other| !other.is_empty() && *other != key) {
-        let called = named(other)?;
-        if !name.is_empty() && plain(&called) == plain(&name) {
-            alike.push(json!({ "key": other, "short": short(other), "name": called, "yours": *other == me }));
+        let theirs = named(other)?;
+        if !name.is_empty() && looks(&theirs) == looks(&name) {
+            alike.push(json!({ "key": other, "short": short(other), "name": theirs, "yours": *other == me }));
         }
     }
     let here = shelf.published_by(key)?;
@@ -96,7 +94,7 @@ fn publisher(a: &Asked) -> R<Answer> {
         let title = item.series.as_deref().or(item.title.as_deref()).unwrap_or("A chapter");
         *more.entry(clean(title)).or_default() += 1;
     }
-    let link = known::askable(a.home, None)?.into_iter().find(|to| to.by == by && to.plain).map(|to| to.link());
+    let link = known::published(a.home, by)?;
     let (about, links) = told.as_ref().map_or_else(Default::default, |p| shown(p.about.as_deref(), &p.links));
     let mut text = format!("{} ({})", if name.is_empty() { "No name" } else { &name }, short(key));
     for said in [&about, &links.join("\n")].into_iter().filter(|said| !said.is_empty()) {

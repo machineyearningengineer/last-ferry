@@ -37,6 +37,9 @@ pub(super) fn told(seen: &Review, state: &State) -> String {
     if let Some(why) = d["why"].as_str() {
         return text + "\n" + why;
     }
+    if let Some(details) = d["details"].as_str() {
+        text += &format!("\n{details}\n");
+    }
     text + &format!(
         "\nAnybody with the folder or its link can read all of this, copy it and pass it on. It’s signed, so you can’t take it back from people who have it.\nTo publish it, add --check {}",
         d["check"].as_str().unwrap_or_default()

@@ -19,8 +19,13 @@ use ferry_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
+mod camera;
 mod folder;
 pub(crate) mod profile;
 #[cfg(test)]
@@ -36,7 +41,11 @@ pub(crate) const PUBLISH: Action = Action {
         may("title", Kind::Text, "What to call it"),
         may("lang", Kind::Text, "Its language, such as `en`"),
         may("people", Kind::Text, "Who made it, with a comma between them"),
-        may("leave", Kind::Text, "Chapters to leave out: their `release`, with a space between them"),
+        may(
+            "leave",
+            Kind::Text,
+            "Chapters to leave out: their `same`, with a space between them. The ones you left out last time, unless you say otherwise",
+        ),
         may("check", Kind::Text, "What this said when you looked. It publishes exactly that"),
     ],
     does: Does::Keys,
@@ -58,6 +67,8 @@ struct State {
     to: String,
     /// What each series here was called there, by its folder.
     titles: BTreeMap<String, String>,
+    /// What you left out, by its pages. Signing a chapter again gives it a new release, and its pages stay the same.
+    left: BTreeSet<Print>,
     all: Vec<Out>,
 }
 /// One chapter that's been published.
@@ -171,7 +182,11 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
         None => None,
     };
     let given = a.text("people").map(people);
-    let leave: Vec<Print> = a.text("leave").unwrap_or_default().split_whitespace().filter_map(Print::read).collect();
+    let leave = match a.text("leave") {
+        Some(all) => all.split_whitespace().map(Print::read).collect::<Option<BTreeSet<_>>>(),
+        None => Some(state.left.clone()),
+    };
+    let leave = leave.ok_or("`leave` takes the `same` of each chapter, from what this says when you look")?;
 
     let mut rows = vec![];
     for work in shelf.all_in(&series)? {
@@ -199,7 +214,7 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
                 Some(old) if old.item.release == new.item.release => "published",
                 Some(old) if old.line == new.line && old.number > new.number => "published",
                 Some(_) => "changed",
-                None if leave.contains(&new.item.release) => "left",
+                None if leave.contains(&new.same) => "left",
                 None => "new",
             },
         };
@@ -227,10 +242,13 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
             json!({
                 "title": row.work.title, "pages": row.work.pages, "state": row.state,
                 "release": row.work.release.map(|p| p.to_string()), "why": row.why,
+                "same": row.out.as_ref().map(|(new, _)| new.same.to_string()),
             })
         })
         .collect();
-    let ready = rows.iter().filter(|row| matches!(row.state, "new" | "changed")).count();
+    let chosen = rows.iter().filter(|row| matches!(row.state, "new" | "changed")).filter_map(|row| row.out.as_ref());
+    let ready = chosen.clone().count();
+    let details = camera::Details::of(shelf, chosen.map(|(_, release)| release));
     let mut why = None;
     if rows.iter().all(|row| row.out.is_none()) {
         why = Some(rows.iter().find_map(|row| row.why.clone()).unwrap_or("There’s nothing in it".into()));
@@ -243,9 +261,15 @@ fn review(a: &Asked, shelf: &Shelf, state: &State, by: PublicKey) -> R<Review> {
         "title": title, "lang": langs, "people": people, "blurb": blurb,
         "tags": said(|a| a.tags.clone().unwrap_or_default()), "makers": said(|a| a.maker.iter().cloned().collect()),
         "chapters": chapters, "ready": ready, "reworded": reworded, "first": !state.titles.contains_key(&key), "why": why,
-        "link": state.link(by),
+        "details": details.says(), "link": state.link(by),
     });
     Ok(Review { series, title, rows, data })
+}
+/// What you saw and said yes to, as it is once it's signed again. A chapter that arrived since then waits for the next look.
+fn agreed(saw: &[Row], now: Vec<Row>) -> Vec<(Out, Release)> {
+    let yes = saw.iter().filter(|row| row.state != "left").filter_map(|row| Some(row.out.as_ref()?.0.same));
+    let yes: BTreeSet<Print> = yes.collect();
+    now.into_iter().filter_map(|row| row.out).filter(|(new, _)| yes.contains(&new.same)).collect()
 }
 /// The words that stand for everything in a review. If anything in it changed since, they're different.
 fn code(data: &Value) -> R<String> {
@@ -276,16 +300,20 @@ fn publish(a: &Asked) -> R<Answer> {
     if to.is_empty() {
         return Err("Say which folder to publish to, with `--to`".into());
     }
+    // The folder comes first, so one that can't be used changes nothing.
+    let mut dir = folder::find(a, &shelf, Path::new(to), Path::new(&last), &key, &name)?;
     // What you said goes into what's signed, so the chapters are signed again and looked at again.
     let lang = a.text("lang").and_then(tongue);
     shelf.say_of(&seen.series, lang, a.text("people").map(people))?;
     sign::refresh(&shelf, a.home)?;
-    let left: Vec<Option<Print>> = seen.rows.iter().filter(|r| r.state == "left").map(|r| r.work.same()).collect();
-    seen = review(a, &shelf, &state, by)?;
-    let new = seen.rows.into_iter().filter(|row| row.state != "refused" && !left.contains(&row.work.same()));
-    let new: Vec<(Out, Release)> = new.filter_map(|row| row.out).collect();
-
-    let mut dir = folder::find(a, &shelf, Path::new(to), Path::new(&last), &key, &name)?;
+    let new = agreed(&seen.rows, review(a, &shelf, &state, by)?.rows);
+    for (row, same) in seen.rows.iter().filter_map(|row| Some((row, row.out.as_ref()?.0.same))) {
+        if row.state == "left" {
+            state.left.insert(same)
+        } else {
+            state.left.remove(&same)
+        };
+    }
     let (added, total) = dir.add(a, &shelf, &mut state, &key, &name, new)?;
     state.titles.insert(format!("{} {}", shelf.folder(), hex(&seen.series.place)), seen.title.clone());
     state.to = dir.at.display().to_string();

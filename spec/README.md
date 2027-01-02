@@ -30,7 +30,7 @@ A **notice** is the only file that ever changes. It’s under 8 KB and says “m
 
 A publisher sharing multiple folders gives each one a random, persistent `shelf` identifier in its signed notice. Compare sequence numbers within the same key and shelf. A replaced signing key stays replaced across every shelf. Older notices without an identifier share one history per key. A folder name, address or invitation does not identify a version history.
 
-<a id="a-publishers-profile"></a>**A publisher’s profile** is two optional fields in the signed shelf: `about`, one line, and `links`, a list of web addresses. They’re only the word of whoever signed them, as `name` is. Two publishers can use one name, so show the key when they do. Show the first 300 characters of `about` and the first five HTTPS links in full, and never open one by yourself.
+<a id="a-publishers-profile"></a>**A publisher’s profile** is two optional fields in the signed shelf: `about`, one line, and `links`, a list of web addresses. They’re only the word of whoever signed them, as `name` is. Two publishers can use one name, or two that look alike, so always show the start of the key beside it. Show the first 300 characters of `about` and the first five HTTPS links in full, and never open one by yourself.
 
 A **list** says which prints belong together. A **shelf** lists releases, and a **release** lists files. Ours are mostly pictures, so we call them pages everywhere else.
 
