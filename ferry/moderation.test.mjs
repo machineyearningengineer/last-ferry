@@ -102,6 +102,13 @@ decide("owner", "unban", reply.by)
 check("lifting the ban restores the previous vote", votes() === 1)
 check("unbanning lets the writer post again", visible(post("reader", "Back again").id))
 
+// A Ferry from before these can't read a group with one of them in it any more.
+{ const last = decide("owner", "ban", reply.by).latest, whole = files()
+  const all = [["undo", "moderate", group, talk, "undo", last], ["trust", "moderate", group, talk, "trust", reply.by], ["a reason for a person", "moderate", group, talk, "unban", reply.by, "--why", "Sorry"],
+    ["a reason for a comment", "moderate", group, talk, "hide", next.id, ...on, "--why", "Rude"], ["a slower pace", "rules", group, talk, "--preset", "lively", "--slow"], ["a reason for the rules", "rules", group, talk, "--preset", "lively", "--why", "Calm"]]
+  for (const [what, ...args] of all) { const r = invoke("owner", ...args); check(`${what} is refused in a folder, and says why`, r.status === 2 && /older Ferrys/.test(r.stderr + r.stdout)) }
+  check("and nothing was written", files() === whole); decide("owner", "unban", reply.by) }
+
 policy("normal", "--pause")
 check("the pause blocks a newcomer and permits the owner", rules().pause === true &&
   refused("new", "comment", group, talk, release, "new", "During a pause") && post("owner", "Still here").id)
@@ -147,3 +154,7 @@ const afterRules = JSON.parse(afterJunk.stdout)
 check("a malformed decision cannot displace the agreed chain", afterRules.latest === clean.latest && afterRules.ignored === 1)
 check("at capacity and after restart, a writer can retract and a moderator can hide",
   !visible(atCapacity.id) && !visible(forReview.id) && state(forReview.id) === "hidden")
+const before_these = ["v", "kind", "by", "to", "number", "previous", "action", "target", "author", "preset", "blocked", "pause", "off"]
+const decided = readdirSync(talk).filter(name => name.endsWith(".decision")).map(name => JSON.parse(JSON.parse(readFileSync(join(talk, name))).body))
+check("every decision in the folder is one an older Ferry knows", decided.length > 10 && decided.every(d => Object.keys(d).every(key => before_these.includes(key)) &&
+  ["rules", "grant", "revoke", "ban", "unban", "approve", "hide"].includes(d.action)))

@@ -18,6 +18,10 @@ const FLAGS: [[char; 6]; 3] = [
 pub(crate) fn words(said: &str) -> String {
     seen(said, false)
 }
+/// Somebody else's words in one line.
+pub(crate) fn straight(said: &str) -> String {
+    words(said).chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
 /// A name, as it's shown. Two that look the same because of something hidden come out the same.
 pub(crate) fn name(said: &str) -> String {
     let said: String = seen(said, true).nfc().collect();

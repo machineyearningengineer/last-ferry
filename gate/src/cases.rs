@@ -204,6 +204,7 @@ fn other_lists(by: &str, print: &str, sign: &dyn Fn(&Value) -> Any<String>) -> A
             "comment",
             json!("short"),
         ),
+        ("note", json!({"to":by,"number":4,"action":"report","of":"ef".repeat(32),"say":"Spam"}), "of", json!("short")),
         ("rate", json!({"to":by,"number":3,"about":"release","of":print,"answer":"good"}), "answer", json!(1)),
         (
             "build",

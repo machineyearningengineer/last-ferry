@@ -4,7 +4,7 @@ extern crate alloc;
 mod format;
 mod policy;
 use ferry_core::{Fault, Print, Sure};
-pub use format::{Comment, Decision, Response};
+pub use format::{Comment, Decision, Note, Response};
 pub use policy::{Policy, Visibility};
 
 fn plain(s: &str, limit: usize) -> bool {
@@ -53,5 +53,15 @@ impl Response {
                 "retract" => self.by == post.by,
                 _ => false,
             }
+    }
+}
+impl Note {
+    fn valid(&self) -> bool {
+        let most = match self.action.as_str() {
+            "report" => 200,
+            "appeal" => 500,
+            _ => return false,
+        };
+        self.number > 0 && plain(&self.say, most)
     }
 }

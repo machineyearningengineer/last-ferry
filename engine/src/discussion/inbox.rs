@@ -3,6 +3,7 @@ use super::{
     Action, Answer, Asked, BTreeMap, BTreeSet, Comment, DIR, Does, Folder, GROUP, History, Kind, Print, R, Thread,
     Visibility, disk, fs, govern, json, may, tidy,
 };
+use crate::shelf::Work;
 use ferry_core::SecretKey;
 use std::{
     fmt::Write,
@@ -47,9 +48,7 @@ fn replies(a: &Asked) -> R<Answer> {
             let shelf = a.shelf()?;
             for (release, files) in folder.files(None)? {
                 let t = Thread::load(&folder, release, files)?;
-                let through = shelf
-                    .work_of(&release)?
-                    .map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+                let through = shelf.work_of(&release)?.map_or(0, |w| w.through());
                 for (id, p) in &t.posts {
                     let Some(parent) = p.reply.and_then(|id| t.posts.get(&id).filter(|_| !t.removed.contains(&id)))
                     else {
@@ -95,7 +94,8 @@ fn replies(a: &Asked) -> R<Answer> {
     }
 }
 
-fn location(text: &mut String, post: &Comment) -> R<()> {
+/// Where in the chapter it was said.
+pub(crate) fn location(text: &mut String, post: &Comment) -> R<()> {
     if let Some(page) = post.page {
         writeln!(text, "Page {page}")?;
     }
@@ -143,7 +143,7 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         let t = Thread::load(&folder, release, paths)?;
         ignored += t.ignored;
         let work = shelf.work_of(&release)?;
-        let through = work.as_ref().map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+        let through = work.as_ref().map_or(0, Work::through);
         let about = work.map(|w| json!({"series":w.series.unwrap_or(w.title),"label":w.label}));
         let mut totals = BTreeMap::new();
         for (id, voter) in &t.votes {

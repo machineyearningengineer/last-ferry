@@ -4,12 +4,12 @@ use crate::action::{Action, Answer};
 
 const HINT: &[u8] = b"{\"series\":\"Night Garden\",\"label\":\"2\"}\n";
 
-fn run(home: &Path, action: &Action, told: Value) -> R<Answer> {
+pub(super) fn run(home: &Path, action: &Action, told: Value) -> R<Answer> {
     let told = told.as_object().cloned().unwrap_or_default();
     action.run(&Asked { folder: home, home, told: &told, say: &|_| {} })
 }
 /// The same community in somebody else's Ferry.
-fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
+pub(super) fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
     let row = json!({ "community": here.to_string(), "name": name, "mine": false, "members": 3 });
     change(home, |all| {
         all.push(row);
@@ -17,9 +17,9 @@ fn joins(home: &Path, here: PublicKey, name: &str) -> R<Folder> {
     })?;
     Folder::managed(home, here)
 }
-fn decides(host: &Folder, member: &Folder) -> R<()> {
+pub(super) fn decides(host: &Folder, member: &Folder) -> R<()> {
     let known = member.decisions()?.len();
-    let new = host.decisions()?.into_iter().skip(known).map(|(_, at)| Ok(std::fs::read(at)?)).collect::<R<Vec<_>>>()?;
+    let new = host.decisions()?.into_iter().skip(known).map(|(_, at)| Folder::wrapped(&at)).collect::<R<Vec<_>>>()?;
     member.follow(&new, std::time::Instant::now() + std::time::Duration::from_secs(60))
 }
 fn lets_back(home: &Path, here: PublicKey, who: PublicKey) -> R<()> {
@@ -36,7 +36,7 @@ fn nothing_a_host_lists_twice_is_heard_twice() -> R<()> {
     let here = home.community("One")?;
     let (talk, ben, eve) =
         (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]), SecretKey::from_bytes([[8; 32]; 2]));
-    talk.ban(eve.public())?;
+    talk.ban(eve.public(), None)?;
     let mut kept = talk.kept()?;
     let size = || -> R<u64> { Ok(std::fs::metadata(dir(&home.0, here).join("talk/kept.txt"))?.len()) };
     for (who, new) in [(&ben, true), (&eve, false)] {
@@ -61,6 +61,11 @@ fn one_community_that_cannot_be_read_never_stops_the_others() -> R<()> {
         std::fs::remove_dir_all(&talk)?;
         std::fs::write(&talk, b"")?;
     }
+    // What somebody sent the host is in a file of its own.
+    let gone = other.community("Gone")?;
+    joins(&home.0, gone, "Gone")?;
+    set(&home.0, gone, |row| row["removed"] = json!({ "decision": Print::of(b"ban") }))?;
+    std::fs::write(dir(&home.0, gone).join("notes.json"), b"{")?;
     let states = |all: &Value| -> Vec<(Option<String>, String)> {
         let all = all.as_array().into_iter().flatten();
         all.map(|row| (row["community"].as_str().map(str::to_owned), word(row, "state").to_owned())).collect()
@@ -68,10 +73,20 @@ fn one_community_that_cannot_be_read_never_stops_the_others() -> R<()> {
     let is = |key: PublicKey, state: &str| (Some(key.to_string()), state.to_owned());
     let all = run(&home.0, &COMMUNITIES, json!({}))?;
     let rows = &all.data["communities"];
-    assert_eq!(states(rows), [is(mine, "unreadable"), is(bad, "unreadable"), is(good, "never")], "{}", all.text);
+    assert_eq!(
+        states(rows),
+        [is(mine, "unreadable"), is(bad, "unreadable"), is(good, "never"), is(gone, "unreadable")],
+        "{}",
+        all.text
+    );
     assert!(rows[1]["waiting"] == 0 && rows[1]["refused"] == 0 && rows[1]["members"] == 3, "the shape is the same");
     let synced = run(&home.0, &SYNC, json!({}))?;
-    assert_eq!(states(&synced.data["synced"]), [is(bad, "unreadable"), is(good, "away")], "{}", synced.text);
+    assert_eq!(
+        states(&synced.data["synced"]),
+        [is(bad, "unreadable"), is(good, "away"), is(gone, "unreadable")],
+        "{}",
+        synced.text
+    );
     Ok(())
 }
 #[test]
@@ -99,7 +114,7 @@ fn whoever_is_let_back_in_has_everything_at_once_however_much_it_is() -> R<()> {
         }
     }
     assert_eq!(talk.waiting()?, (6, 0));
-    keeps.ban(me.public())?;
+    keeps.ban(me.public(), None)?;
     decides(&keeps, &talk)?;
     assert!(talk.kept()?.all().count() == 0 && talk.messages()?.is_empty() && talk.waiting()? == (0, 0));
     lets_back(&host.0, here, me.public())?;
@@ -118,6 +133,7 @@ fn whoever_is_let_back_in_has_everything_at_once_however_much_it_is() -> R<()> {
             let (words, raw) = managed::open(&sent).ok_or("it has words")?;
             assert!(Message::read(raw, here).is_some_and(|sent| sent.id == m.id));
             assert!(m.answers.is_some() || words == hint);
+            assert!(m.answers.is_some() || Folder::words(path).is_some(), "its words are found too");
         }
     }
     assert_eq!(aside(), 0, "it ends");
@@ -136,7 +152,7 @@ fn a_banned_member_hears_their_own_words_and_not_how_many_are_here() -> R<()> {
     let row = members::one(&home.0, way(1).key())?.ok_or("Ben is here")?;
     let hears = || host::about(&home.0, here, Print::of(b"line"), &row, Some(ben), &mut host::Seat::default());
     assert_eq!(hears()?["members"], 1);
-    Folder::managed(&home.0, here)?.ban(ben)?;
+    Folder::managed(&home.0, here)?.ban(ben, None)?;
     let said = hears()?;
     assert!(said.get("members").is_none() && said["decisions"].as_array().is_some_and(|all| all.len() == 2), "{said}");
     Ok(())
