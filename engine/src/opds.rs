@@ -6,7 +6,7 @@ use crate::{
     answers::{hex, now, unhex},
     apps::App,
     chapter::shown,
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     history::day,
     share::Site,
     shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
@@ -34,6 +34,9 @@ type Said = (Body, String, Option<String>);
 pub(crate) fn serve(site: &Site, s: &mut impl Wire, who: IpAddr, asked: &Asked, app: &App) -> io::Result<()> {
     let said = said(site, who, asked, app).inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten();
     let Some((body, kind, name)) = said else { return s.write_all(Refusal::NotHere.reply().as_bytes()) };
+    if matches!(body, Body::Busy) {
+        return s.write_all(Refusal::Busy.reply().as_bytes());
+    }
     let name = name.map(|name| format!("content-disposition: attachment; {}\r\n", named(&name))).unwrap_or_default();
     let head = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n{name}cache-control: no-store\r\n\
@@ -63,8 +66,7 @@ fn said(site: &Site, who: IpAddr, asked: &Asked, app: &App) -> R<Option<Said>> {
     let all = app.private;
     let picture = |print: Option<Print>| {
         let Some(print) = print else { return Ok(None) };
-        // An app with your password is you, so it never waits for room as a guest would.
-        let found = answer(site, who, Thing::File(print), "", true, asked.only_head)?;
+        let found = answer(site, Reader::App(who), Thing::File(print), "", asked.only_head)?;
         Ok(found.map(|(body, kind)| (body, kind.to_string(), None)))
     };
     let feed = |feed: Option<Feed>| Ok(feed.map(|feed| (Body::Bytes(feed.out.into_bytes()), feed.kind, None)));

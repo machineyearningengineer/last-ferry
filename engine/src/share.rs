@@ -2,7 +2,7 @@
 use crate::{
     R, apps, community, devices,
     door::{Door, Seat},
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
     hear::{given, listen},
@@ -225,7 +225,10 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                 _ if let Some(scope) = way.as_ref().and_then(|w| w.scope) => {
                     crate::given::limited(site, who, thing, scope, asked.only_head)
                 }
-                _ => answer(site, who, thing, &asked.after, asked.sees_all(caller), asked.only_head),
+                _ => {
+                    let reader = if asked.sees_all(caller) { Reader::You } else { Reader::Guest(who) };
+                    answer(site, reader, thing, &asked.after, asked.only_head)
+                }
             };
             Some((thing, found.inspect_err(|e| eprintln!("ferry: {e}")).ok()??))
         });

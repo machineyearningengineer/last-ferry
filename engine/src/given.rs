@@ -51,19 +51,45 @@ impl Body {
     }
 }
 /// Pages up to this never wait. Somebody on a slow line can keep what they're being sent here for minutes, and ordinary
-/// pages mustn't be held up by that.
-const LARGE: u64 = 16 << 20;
+/// pages mustn't be held up by that. All 256 lines at once come to 1 GB of these.
+const LARGE: u64 = 4 << 20;
 /// Two guests who take their time leave room for the biggest page there is.
 static GUESTS: Guests = Guests::new(4 * PAGE, PAGE, Duration::from_secs(4));
+/// The same for apps with your password. It's read by anybody who watches your network, so it can't be worth all the memory
+/// there is. Guests have no way into this one, so they never hold up your own app.
+static APPS: Guests = Guests::new(4 * PAGE, PAGE, Duration::from_secs(4));
+
+/// Who something is for. It decides what they may know of, and whether enormous pages are shared out to them.
+#[derive(Clone, Copy)]
+pub(crate) enum Reader {
+    /// You, or a device of yours.
+    You,
+    /// An app with your password, at this address. What's private is up to the password, and decided before this.
+    App(IpAddr),
+    /// Anybody else. They only get what isn't private, and can't tell that there's more.
+    Guest(IpAddr),
+}
+impl Reader {
+    fn all(self) -> bool {
+        !matches!(self, Reader::Guest(_))
+    }
+    fn shares(self) -> Option<(&'static Guests, IpAddr)> {
+        match self {
+            Reader::You => None,
+            Reader::App(at) => Some((&APPS, at)),
+            Reader::Guest(at) => Some((&GUESTS, at)),
+        }
+    }
+}
 /// The scan already unpacked this page and measured it. A provisional stamp only checks
 /// the file length, so keep trying to unpack it even for HEAD in that case.
 ///
-/// A `guest` shares what's set aside for enormous ones, and you don't wait for them.
+/// `shares` is whose room an enormous one takes. You don't wait for any.
 fn squeezed(
     entry: Entry,
     from: &impl Source,
     stamp: Stamp,
-    guest: Option<(&'static Guests, IpAddr)>,
+    shares: Option<(&'static Guests, IpAddr)>,
     only_head: bool,
 ) -> Option<Body> {
     if entry.size > PAGE || entry.packed > PAGE || entry.start.checked_add(entry.packed)? > from.size() {
@@ -72,7 +98,7 @@ fn squeezed(
     if only_head && stamp.changed != -1 {
         return Some(Body::Head(entry.size));
     }
-    let Some((all, who)) = guest.filter(|_| holds(&entry) > LARGE) else {
+    let Some((all, who)) = shares.filter(|_| entry.size.max(entry.packed) > LARGE) else {
         return Some(Body::Bytes(entry.bytes(from).ok()?));
     };
     let Some(mut lent) = all.lend(who, holds(&entry)) else { return Some(Body::Busy) };
@@ -86,16 +112,14 @@ fn squeezed(
 fn kind(picture: Option<Picture>) -> &'static str {
     picture.map_or("application/octet-stream", Picture::mime)
 }
-/// `all` is for you and your own devices. Anybody else only gets what isn't private, and can't tell that there's more.
-/// `who` is the address they're at.
 pub(crate) fn answer(
     site: &Site,
-    who: IpAddr,
+    reader: Reader,
     thing: Thing,
     after: &str,
-    all: bool,
     only_head: bool,
 ) -> R<Option<(Body, &'static str)>> {
+    let all = reader.all();
     let text = |s: &str, kind| Ok(Some((Body::Bytes(s.as_bytes().to_vec()), kind)));
     if let Thing::File(print) | Thing::Have(print) = thing
         && !all
@@ -165,7 +189,6 @@ pub(crate) fn answer(
             })?
             .map(|have| (Body::Bytes(have.bits().to_vec()), "application/octet-stream"))),
         Thing::File(print) => {
-            let guest = (!all).then_some((&GUESTS, who));
             for p in site.with(|s| s.places(&print))? {
                 // If the file changed since we read it, those bytes may be something else now. Try the next place.
                 let Ok(f) = File::open(&p.path) else { continue };
@@ -179,7 +202,7 @@ pub(crate) fn answer(
                 }
                 let entry =
                     Entry { name: x.name, start: x.start, packed: x.packed, size: x.bytes, squeezed: true, crc: 0 };
-                if let Some(body) = squeezed(entry, &Bytes(&f, now.size as u64), p.stamp, guest, only_head) {
+                if let Some(body) = squeezed(entry, &Bytes(&f, now.size as u64), p.stamp, reader.shares(), only_head) {
                     return Ok(Some((body, kind(x.kind.picture()))));
                 }
             }
@@ -215,14 +238,14 @@ pub(crate) fn limited(
         Thing::Newest(key) if key == site.key.public() => offered("newest"),
         Thing::File(print) | Thing::Have(print) => {
             if site.with(|s| s.selected(scope, print))? {
-                answer(site, who, thing, "", false, only_head)
+                answer(site, Reader::Guest(who), thing, "", only_head)
             } else if matches!(thing, Thing::File(_)) {
                 offered(&print.to_string())
             } else {
                 Ok(None)
             }
         }
-        Thing::Who => answer(site, who, thing, "", false, only_head),
+        Thing::Who => answer(site, Reader::Guest(who), thing, "", only_head),
         _ => Ok(None),
     }
 }
