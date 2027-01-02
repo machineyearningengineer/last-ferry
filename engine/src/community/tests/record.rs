@@ -207,6 +207,84 @@ fn what_ended_already_cannot_be_appealed() -> R<()> {
     Ok(())
 }
 #[test]
+fn an_appeal_is_only_offered_while_somebody_can_answer_it() -> R<()> {
+    let (home, other) = (Home::new("offered")?, Home::new("offered-two")?);
+    let here = home.community("One")?;
+    let (talk, member) = (Folder::managed(&home.0, here)?, joins(&other.0, here, "One")?);
+    let me = member.key()?;
+    let (said, raw) = says(here, &me, b"one", 1)?;
+    for talk in [&talk, &member] {
+        talk.store(&said, &raw)?;
+    }
+    let of = |v: &Value| v.as_str().and_then(Print::read).ok_or("it has an id");
+    let hide = json!({ "group": here.to_string(), "action": "hide", "target": said.id.to_string(), "release": said.release.to_string() });
+    let hide = of(&told(&home.0, &MODERATE, hide)?["latest"])?;
+    decides(&talk, &member)?;
+    let can = |id: Print| -> R<bool> {
+        let all = log(&other.0, here)?;
+        let row = all.iter().find(|d| d["id"] == json!(id)).ok_or("it's in the record")?;
+        let can = row["can_appeal"] == true;
+        // What isn't offered would be refused too.
+        let asked = json!({ "community": here.to_string(), "decision": id.to_string(), "say": "Please" });
+        assert!(can || told(&other.0, &APPEAL, asked).is_err());
+        Ok(can)
+    };
+    assert!(can(hide)?);
+    // It ended for everybody.
+    set(&other.0, here, |row| row["state"] = json!("ended"))?;
+    assert!(!can(hide)?, "nobody's there to answer");
+    // They were taken out, and everybody else goes on. The record may not have the removal yet.
+    let gone = Print::of(b"ban");
+    set(&other.0, here, |row| row["removed"] = json!({ "decision": gone, "why": "Spam", "when": 1 }))?;
+    assert!(!can(hide)? && can(gone)?, "only the removal itself");
+    // Or it has it, and the link they had still works.
+    let ban = of(&moderate(&home.0, here, "ban", me.public().to_string(), None)?["latest"])?;
+    decides(&talk, &member)?;
+    set(&other.0, here, |row| (row["state"], row["removed"]) = (json!("ok"), json!({ "decision": ban })))?;
+    assert!(!can(hide)? && can(ban)?);
+    // They're back in.
+    set(&other.0, here, |row| row["removed"] = Value::Null)?;
+    assert!(can(hide)?);
+    Ok(())
+}
+#[test]
+fn what_you_reported_says_which_comment_and_spoils_nothing() -> R<()> {
+    let (home, other) = (Home::new("which")?, Home::new("which-two")?);
+    let here = home.community("One")?;
+    let (talk, member) = (Folder::managed(&home.0, here)?, joins(&other.0, here, "One")?);
+    let ben = SecretKey::from_bytes([[7; 32]; 2]);
+    let mut ids = vec![];
+    for (number, page) in [(1, None), (2, Some(3)), (3, None)] {
+        let (by, about, name, say) = (ben.public(), Print::of(b"one"), "Ben wins".into(), "They win".into());
+        let said = Comment { by, to: here, number, about, name, say, page, place: None, reply: None, pass: None };
+        let raw = list::seal(&said, &ben)?;
+        let m = Message::read(&raw, here).ok_or("it's a good message")?;
+        for talk in [&talk, &member] {
+            talk.store(&m, &raw)?;
+        }
+        ids.push(m.id);
+        told(
+            &other.0,
+            &REPORT,
+            json!({ "community": here.to_string(), "comment": m.id.to_string(), "say": "Unkind" }),
+        )?;
+    }
+    let hide = json!({ "group": here.to_string(), "action": "hide", "target": ids[2].to_string(), "release": Print::of(b"one") });
+    told(&home.0, &MODERATE, hide)?;
+    decides(&talk, &member)?;
+    for reveal in [false, true] {
+        let all = told(&other.0, &REPORTS, json!({ "community": here.to_string(), "reveal": reveal }))?;
+        let row = |n: usize| all["mine"].as_array().into_iter().flatten().find(|r| r["of"] == json!(ids[n]));
+        let (open, far, hidden) = (row(0).ok_or("one")?, row(1).ok_or("two")?, row(2).ok_or("three")?);
+        assert!(open["about"] == "They win" && open["called"] == "Ben wins" && open["covered"] == false, "{open}");
+        assert!(far["covered"] == !reveal && far["page"] == 3, "{far}");
+        assert_eq!((far["about"].is_string(), far["called"].is_string()), (reveal, reveal), "{far}");
+        // Asking for what's covered never shows what the host hid.
+        assert!(hidden["state"] == "hidden" && hidden["about"].is_null() && hidden["called"].is_null(), "{hidden}");
+    }
+    Ok(())
+}
+#[test]
 fn what_the_host_left_alone_is_remembered_longest() -> R<()> {
     let home = Home::new("longest")?;
     let here = home.community("One")?;

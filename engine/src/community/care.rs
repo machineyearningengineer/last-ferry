@@ -139,11 +139,12 @@ fn reports(a: &Asked) -> R<Answer> {
     let talk = Folder::managed(a.home, community)?;
     let all = notes::rows(a.home, community)?;
     let record = talk.record()?;
-    if row["mine"] == true { received(a, &talk, &all, &record) } else { sent(&talk, &all, &record) }
+    if row["mine"] == true { received(a, &talk, &all, &record) } else { sent(a, &talk, &all, &record) }
 }
 type Record = (Vec<(Print, Decision)>, Policy);
-fn sent(talk: &Folder, all: &[Value], (decided, policy): &Record) -> R<Answer> {
+fn sent(a: &Asked, talk: &Folder, all: &[Value], (decided, policy): &Record) -> R<Answer> {
     let kept = talk.kept_by(policy.clone())?;
+    let (here, mut seen) = (kept.open(), Seen::new(a));
     let (mut out, mut text) = (vec![], vec![]);
     for row in all {
         let Some(of) = notes::print(row, "of") else { continue };
@@ -157,10 +158,16 @@ fn sent(talk: &Folder, all: &[Value], (decided, policy): &Record) -> R<Answer> {
             hidden.then_some("hidden")
         };
         let (state, no) = state(row, over);
+        // Which comment it was. What's hidden or taken back since isn't here to read any more.
+        let found = kept.at(of).filter(|_| row["action"] == "report" && here.contains_key(&of));
+        let about = found.and_then(|(_, path)| Folder::words(path));
+        let covered = about.as_ref().map(|about| seen.covers(about)).transpose()?.unwrap_or(false);
+        let open = about.as_ref().filter(|_| !covered);
         text.push(format!("{} · {state}\n{}", word(row, "action"), word(row, "say")));
         out.push(json!({
             "id": row["id"], "action": row["action"], "of": of, "say": row["say"], "when": row["when"],
-            "state": state, "refused": no,
+            "state": state, "refused": no, "covered": covered, "page": about.as_ref().and_then(|about| about.page),
+            "about": open.map(|about| tidy::words(&about.say)), "called": open.and_then(|about| super::called(&about.name)),
         }));
     }
     if out.is_empty() {
