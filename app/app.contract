@@ -2347,6 +2347,7 @@ component App:
     elif showing == "apps" && app_password != "":
       passwordDone()
     elif showing == "communities" && club_step == "join" && club_invite != none:
+      club_turn = club_turn + 1
       club_looked = none
     elif showing == "communities" && club_step != "" && !(staged && all_clubs.isEmpty()):
       clubStep("")

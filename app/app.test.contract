@@ -7018,7 +7018,7 @@ test "what’s said about a chapter is in the order it came, and you add to it a
   tap "club-whole"
   expect text "club-where" == "About the whole chapter. Everybody sees it, however far they’ve read."
   tap "said-reply-a"
-  expect text "club-replying" == "Replying to Jay"
+  expect text "club-replying" == "Replying to Jay about page 3. People see it once they’ve read that far."
   type "club-say" "Hello"
   fail call "sayClub" as unavailable times 1
   tap "club-send"

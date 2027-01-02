@@ -426,7 +426,7 @@ component Talk:
           match answering:
             some(m):
               row(width="100%", gap=12, align-items="center"):
-                text(`Replying to ${m.name}`, class=Small, color=look.sub, flex=1, min-width=0, line-clamp=1, testId="club-replying")
+                text(match m.page { case some(n) => `Replying to ${m.name} about page ${n}. People see it once they’ve read that far.`, case none => `Replying to ${m.name}. Everybody sees it, however far they’ve read.` }, class=Small, color=look.sub, flex=1, min-width=0, testId="club-replying")
                 Quiet(says="Cancel", press=answer(m.id), id="club-unreply")
             none:
               row(width="100%", gap=12, align-items="center"):
