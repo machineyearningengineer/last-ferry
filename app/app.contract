@@ -31,6 +31,7 @@ use Readout from "./screens/zoom.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
 use Saving, recovery_title from "./screens/recovery.contract"
+use OtherApps from "./screens/apps.contract"
 use AddButton, AddMenu, First, Ways from "./screens/first.contract"
 use Bin from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
@@ -75,6 +76,7 @@ routes nav:
   removed "/removed" modal detents="fit-content,large"
   elsewhere "/elsewhere" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
+  apps "/apps" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="fit-content,large"
@@ -106,7 +108,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -255,6 +257,7 @@ component App:
   members "./screens/devices.contract"
   members "./screens/everywhere.contract"
   members "./screens/recovery.contract"
+  members "./screens/apps.contract"
   members "./screens/keys.contract"
   members "./screens/two.contract"
   members "./screens/panes.contract"
@@ -2313,7 +2316,7 @@ component App:
       copy_screen = ""
       trying_copy = false
   // How far into what it shows you are. A step that asks something of its own has one back.
-  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (saving != "" ? saving : code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : ""
+  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (saving != "" ? saving : code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : ""
   derive deep = staged || inner_step != ""
   derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && saving != "" ? recovery_title(saving) : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
@@ -2354,6 +2357,8 @@ component App:
       recoveryBack()
     elif (showing == "devices" || showing == "seen") && code != "":
       hideCode()
+    elif showing == "apps" && app_password != "":
+      passwordDone()
     elif showing == "devices" && adding:
       adding = false
     else:
@@ -2795,6 +2800,8 @@ component App:
                     Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
                 elif showing == "seen":
                   Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate, all=invited_now, name=guest_name, typed=typeGuest, invite=inviteGuest, end=endGuest, code=(code_for == "invite" ? code : ""), making=(code_for == "invite" && pending(code_made)), code_wrong=code_wrong, copied=code_copied, copy=copyCode, done=codeDone)
+                elif showing == "apps":
+                  OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, lost=failed(other_apps), code=(match failure(other_apps) { case some(f) => f.code, case none => "" }), tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone, retry=retryApps)
                 elif showing == "copy":
                   column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
                     if !portable_name && !shelf_copy:
@@ -2909,6 +2916,7 @@ component App:
               MenuTear()
               MenuRow(id="devices-open", says="Your devices", icon="icon.devices", picked="", off=false, run=toDevices)
               MenuRow(id="seen-open", says="Invite someone", icon="icon.people", picked="", off=false, run=toSeen)
+              MenuRow(id="apps-open", says="Read in another app", icon="icon.devices", picked="", off=false, run=toApps)
               MenuTear()
               MenuRow(id="dress-open", says="Theme and layout", icon="icon.paint", picked="", off=false, run=toDress)
               MenuRow(id="settings-open", says="Reading settings", icon="icon.auto", picked="", off=false, run=toSettings)

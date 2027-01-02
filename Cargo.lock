@@ -488,6 +488,7 @@ dependencies = [
  "ferry-typed",
  "getrandom 0.4.4",
  "lepton_jpeg",
+ "md-5",
  "minicbor",
  "miniz_oxide",
  "proptest",
@@ -829,6 +830,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e73f7d752fe2ef0a41f132b83d0be154c6ae0ed84967b4df80a16901866be075"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest",
 ]
 
 [[package]]

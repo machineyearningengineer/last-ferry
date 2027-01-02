@@ -1,0 +1,114 @@
+use said from "./shapes.contract"
+use Switch from "../look/choice.contract"
+use Field, Go, Plain, Problem, Quiet from "../look/parts.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+type OtherApp = { name: string, private: bool }
+type Password = { name: string, address: string, user: string, password: string }
+
+members App:
+  // Apps you don't get from us, and the one password each has for your shelf. It's shown once, here, and then it's gone.
+  resource other_apps = passwords(visit + changes) as shape OtherApp[] else empty() when showing == "apps"
+  state app_name = ""
+  state app_private = false
+  state app_wrong = ""
+  mutation app_made as shape Password then appMade
+    on failed(e):
+      app_wrong = said(e.message)
+  mutation app_ended as shape bool then appEnded
+    on failed(e):
+      app_wrong = said(e.message)
+  derive app_password = match app_made { case some(m) => m.password, case none => "" }
+  action toApps:
+    app_made = none
+    app_name = ""
+    app_private = false
+    app_wrong = ""
+    openSheet("apps", path("apps"), "")
+  action retryApps:
+    refresh other_apps
+  action typeApp(value: string):
+    app_name = value
+    app_wrong = ""
+  action showAppPrivate(on: bool):
+    app_private = on
+  action makePassword:
+    if !pending(app_made) && app_name.trim() != "":
+      app_wrong = ""
+      send app_made = newPassword(app_name.trim(), app_private)
+  action appMade:
+    changes = changes + 1
+  action passwordDone:
+    app_made = none
+    app_name = ""
+    app_private = false
+  action endApp(name: string):
+    if !pending(app_ended):
+      app_wrong = ""
+      send app_ended = endPassword(name)
+  action appEnded:
+    changes = changes + 1
+
+// One thing to type into the other app. Big enough to read from across a table.
+component ToType:
+  props:
+    says: string
+    is: string
+    id: string
+  inject:
+    look: Look
+  view:
+    column(gap=2, width="100%"):
+      text(says, class=Small, color=look.sub)
+      text(is, class=Strong, color=look.ink, overflow-wrap="anywhere", testId=id)
+
+component OtherApps:
+  props:
+    all: OtherApp[]
+    made: Password?
+    name: string
+    private: bool
+    making: bool
+    wrong: string
+    // The list couldn't be read. That isn't the same as an empty one.
+    lost: bool
+    code: string
+    tall: number
+    edge: number
+    typed: action
+    see: action
+    make: action
+    end: action
+    done: action
+    retry: action
+  inject:
+    look: Look
+  view:
+    scroll(id="apps-list", width="100%", max-height=tall, testId="apps"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        match made:
+          some(m):
+            text(`In ${m.name}, add an OPDS catalog and type these in.`, color=look.sub)
+            ToType(says="Address", is=m.address, id="app-address")
+            ToType(says="Username", is=m.user, id="app-user")
+            ToType(says="Password", is=m.password, id="app-password")
+            text("You won’t see this password again. It works while Ferry is open here and you’re on the same network.", class=Small, color=look.sub)
+            Plain(says="Done", press=done, id="app-done")
+          none:
+            text("Read your shelf in KOReader, or another app that opens OPDS catalogs.", color=look.sub)
+            if lost:
+              Problem(message="Ferry couldn’t load these passwords.", code=code, retry=true, press=retry)
+            else:
+              for a in all key=a.name:
+                row(width="100%", gap=12, align-items="center"):
+                  column(flex=1, min-width=0, gap=2):
+                    text(a.name, class=Strong, color=look.ink, line-clamp=1)
+                    if a.private:
+                      text("Sees private series", class=Small, color=look.sub)
+                  Quiet(says="End", press=end(a.name), id=`end-app-${a.name}`)
+            Field(value=name, typed=typed, send=make, hint="Which app or device?", says="Name of the app or device", id="app-name")
+            Switch(says="Show it private series", more="", on=private, flip=see, id="app-private")
+            if wrong != "":
+              text(wrong, class=Small, color=look.alarm, role="alert", testId="app-wrong")
+            Go(says=(making ? "Making a password…" : "Make a password"), press=make, off=(making || name.trim() == ""), id="app-go")
+            text("These apps can’t use Ferry’s private line. Anyone who can watch your network could see the password and what you read, so only use it at home.", class=Small, color=look.sub, testId="app-plain")
