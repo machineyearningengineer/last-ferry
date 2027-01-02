@@ -1318,20 +1318,25 @@ type Heard = { comment: string; release: string; name: string | null; called: st
 export async function careFor(community: string, mine: boolean, whole: boolean, open: string, _visit: number): Promise<Care> {
   const asked = open.split(" ").filter(Boolean);
   const read = (reveal: object) => Promise.all([act("community-reports", { community, ...reveal }), whole ? act("community-log", { community, ...reveal }) : { log: [], pace: "" }]);
-  const [told, record] = await read({});
+  let [told, record] = await read({});
+  // Only the record knows whether what an appeal is about is still covered.
+  if (!whole && mine && told.appeals?.length) record = await act("community-log", { community });
   let log = decided(record.log);
-  let reports: Reported[] = (told.reports ?? []).map((r: Heard) => ({
+  const heard = (all: Heard[] = []): Reported[] => all.map(r => ({
     id: r.comment, release: r.release, name: r.name ?? r.called ?? "", say: r.say ?? "", covered: r.covered ?? false, page: r.page ?? null,
     tellers: r.reports.slice(0, 500).map(t => ({ id: t.id, name: t.name ?? "", say: t.say, dismissed: t.dismissed })),
   }));
+  let reports = heard(told.reports);
   if (mine && [...log, ...reports].some(one => one.covered && asked.includes(one.id))) {
     const [all, every] = await read({ reveal: true });
     log = shown(log, words(decided(every.log), asked));
-    reports = shown(reports, words((all.reports ?? []).map((r: Heard) => ({ id: r.comment, say: r.say ?? "" })), asked));
+    // The name somebody chose is covered as well, so the whole report is taken.
+    const bare = new Map(heard(all.reports).map(r => [r.id, r]));
+    reports = reports.map(r => asked.includes(r.id) ? bare.get(r.id) ?? r : r);
   }
   const pleas = (told.appeals ?? []).slice(0, 500).map((p: Record<string, string | null>) => {
     const was = log.find(d => d.id === p.decision);
-    return { id: p.id, decision: p.decision, action: p.action, name: p.name ?? "", why: p.why ?? "", about: was?.say ?? "", covered: was?.covered ?? false, page: was?.page ?? null, say: p.say };
+    return { id: p.id, decision: p.decision, action: p.action, name: p.name ?? "", why: p.why ?? "", about: was?.say ?? "", covered: was?.covered ?? p.action === "hide", page: was?.page ?? null, say: p.say };
   });
   const sent = (told.mine ?? []).slice(-5000).reverse().map((s: Sent & { refused: string | null }) => ({ id: s.id, action: s.action, of: s.of, say: s.say, state: s.state, refused: s.refused ? `${s.refused}.` : "" }));
   return { key: community, pace: record.pace, more: told.more ?? 0, reports, pleas, log: log.slice(0, 4096), sent: mine ? [] : sent };
