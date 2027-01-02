@@ -180,10 +180,11 @@ fn is_ours(shelf: &Shelf, at: &str) -> R<bool> {
     Ok(false)
 }
 /// Does what your other devices said. If one of them hid something, the shelf is signed again now, because until then the
-/// people you invited are told there isn't one.
+/// people you invited are told there isn't one. If one of them brought something back, whoever said so asks for it next.
 fn settle(shelf: &Shelf, home: &Path) -> R<()> {
-    gone::settle(shelf)?;
-    if shelf.own("signer")?.is_some() && shelf.own("newest")?.is_none() { sign::refresh(shelf, home) } else { Ok(()) }
+    let back = gone::settle(shelf)?;
+    let signs = shelf.own("signer")?.is_some() && (back || shelf.own("newest")?.is_none());
+    if signs { sign::refresh(shelf, home) } else { Ok(()) }
 }
 /// Whoever isn't paired again stops hearing, and nobody goes looking for them.
 fn part(shelf: &Shelf, home: &Path) -> R<()> {

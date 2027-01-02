@@ -5,7 +5,7 @@
 //! is part of a name. A filter that says something it can't is left out and named, because somebody may still be typing it.
 mod offers;
 
-use super::{Rating, Shelf, Stage};
+use super::{Rating, Sees, Shelf, Stage};
 use crate::{
     R,
     about::Kind,
@@ -183,7 +183,7 @@ enum Test {
 pub(super) struct Tests(Vec<Test>, i64);
 
 impl Shelf {
-    pub(super) fn tests(&self, asks: &Asks) -> R<Tests> {
+    pub(super) fn tests(&self, asks: &Asks, sees: Sees) -> R<Tests> {
         let mut all = vec![];
         for one in &asks.all {
             let mut these = HashSet::new();
@@ -194,7 +194,7 @@ impl Shelf {
                         let sql = "select part from name where kind = ? and folded = ? and yours >= 0";
                         these.extend(self.db.all(sql, params![Kind::Tag as i64, folded], |r| r.get::<_, i64>(0))?);
                     }
-                    Key::By => these.extend(self.named(&folded, &[Kind::Person])?),
+                    Key::By => these.extend(self.named(&folded, &[Kind::Person], sees)?),
                     Key::Pile => {
                         let piles = self
                             .piles()?
@@ -226,7 +226,7 @@ impl Shelf {
         let words = fold(&asks.words);
         if !words.is_empty() {
             let kinds = [Kind::Series, Kind::Work, Kind::Also, Kind::Person, Kind::Tag];
-            all.push(Test::In(self.named(&words, &kinds)?.into_iter().collect(), false));
+            all.push(Test::In(self.named(&words, &kinds, sees)?.into_iter().collect(), false));
         }
         Ok(Tests(all, i64::try_from(crate::answers::now())?.saturating_mul(1000)))
     }

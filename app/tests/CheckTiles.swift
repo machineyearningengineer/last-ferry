@@ -6,6 +6,7 @@ import ImageIO
   static func main() {
     checkCaching()
     checkRaster()
+    checkEnormous()
     let pixels = CGSize(width: 1000, height: 100000)
     let frame = CGRect(x: 0, y: 0, width: 375, height: 37500)
     for top in stride(from: 0, through: 37500, by: 512) {
@@ -42,6 +43,51 @@ import ImageIO
     }
     precondition(memcmp(original.data!, drawn.data!, width * height * 4) == 0)
     print("Visible tile bounds and all reassembled pixels passed")
+  }
+
+  /// The most memory this took while it ran, past what there was before.
+  static func peak(_ run: () -> Void) -> Int {
+    @Sendable func now() -> Int {
+      var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+      let got = withUnsafeMutablePointer(to: &info) { at in
+        at.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+      }
+      precondition(got == KERN_SUCCESS)
+      return Int(info.phys_footprint)
+    }
+    final class Most: @unchecked Sendable { let lock = NSLock(); var most = 0, over = false }
+    let before = now(), seen = Most(), looked = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+      while !seen.lock.withLock({ seen.most = max(seen.most, now()); return seen.over }) { usleep(500) }
+      looked.signal()
+    }
+    run()
+    seen.lock.withLock { seen.over = true }
+    looked.wait()
+    return seen.most - before
+  }
+
+  /// A strip this big is unpacked whole for each tile, so its tiles go one at a time. Anything past what the engine allows
+  /// isn't opened.
+  static func checkEnormous() {
+    func strip(_ wide: Int, _ tall: Int) -> Data {
+      encoded(CGContext(data: nil, width: wide, height: tall, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!)
+    }
+    let page = autoreleasepool { StripPicture(strip(2000, 20_000))! }
+    @Sendable func tile(_ n: Int) {
+      let layer = StripLayer(page)
+      layer.bounds = CGRect(x: 0, y: 0, width: 400, height: 4000)
+      let paper = CGContext(data: nil, width: 400, height: 512, bitsPerComponent: 8, bytesPerRow: 1600,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+      paper.translateBy(x: 0, y: CGFloat(-n * 512))
+      layer.draw(in: paper)
+    }
+    tile(0)
+    let one = peak { tile(1) }, four = peak { DispatchQueue.concurrentPerform(iterations: 4) { tile($0 + 1) } }
+    precondition(one > 50 << 20 && four < one * 3 / 2, "One tile took \(one >> 20) MB and four took \(four >> 20) MB")
+    precondition(autoreleasepool { StripPicture(strip(2000, 50_001)) } == nil)
+    print("An enormous strip is drawn a tile at a time")
   }
 
   static func checkRaster() {
