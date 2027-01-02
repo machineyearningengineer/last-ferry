@@ -4,7 +4,6 @@
 //!
 //! A helper from one version listens to an app from another, so these letters never change what they mean.
 use crate::R;
-use rustix::net::sockopt::set_socket_nosigpipe;
 use std::{
     fs::File,
     io::{self, Read, Write, stdin},
@@ -68,15 +67,16 @@ fn tell(to: BorrowedFd<'_>, word: Word) -> io::Result<()> {
     if !to.metadata()?.file_type().is_socket() {
         return Ok(());
     }
-    // Writing to a helper that has gone would otherwise end the app.
-    set_socket_nosigpipe(&to, true)?;
+    // Writing to a helper that has gone would otherwise end the app. Only Apple's systems have this, and only a Mac app
+    // replaces itself, but all of this is checked on Linux too.
+    #[cfg(target_vendor = "apple")]
+    rustix::net::sockopt::set_socket_nosigpipe(&to, true)?;
     to.write_all(&[word as u8])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rustix::net::sockopt::socket_nosigpipe;
 
     #[test]
     fn a_helper_hears_an_app_that_has_already_gone_and_an_app_outlives_its_helper() {
@@ -95,7 +95,8 @@ mod tests {
         let (from, to) = UnixStream::pair().unwrap();
         tell(to.as_fd(), Word::Begun).unwrap();
         // Tests ignore the signal, and a Mac app doesn't.
-        assert!(socket_nosigpipe(&to).unwrap());
+        #[cfg(target_vendor = "apple")]
+        assert!(rustix::net::sockopt::socket_nosigpipe(&to).unwrap());
         drop(from);
         assert!(tell(to.as_fd(), Word::Ready).is_err());
         // What a person's terminal or the Finder gives an app isn't a helper, and nothing is written to it.
