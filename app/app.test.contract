@@ -20,6 +20,9 @@ answer call "devices" with {"all":[],"news":0}
 answer call "showCode" with {"link":"ferry://192.168.1.4:7077/?pair=ab#key","code":"M3 3.5h7","typed":null}
 answer call "invited" with []
 answer call "uninvite" with true
+answer call "passwords" with []
+answer call "newPassword" with {"name":"Kobo","address":"http://192.168.1.4:7077/opds","user":"ferry","password":"abcdefgh23456789"}
+answer call "endPassword" with true
 answer call "join" with {"with":"Desk","heard":3,"others":[]}
 answer call "hold" with true
 answer call "bare" with true
@@ -1966,6 +1969,46 @@ test "a code that couldn't be made says why":
   clock data
   expect tree has "code-wrong"
   expect tree has "pair-code"
+
+test "another app gets a password once, and can be stopped":
+  size 466x678
+  clock data
+  tap "other"
+  tap "apps-open"
+  clock settle
+  clock data
+  expect disabled "app-go"
+  expect tree has "app-plain"
+  type "app-name" "Kobo"
+  answer call "passwords" with [{"name":"Kobo","private":false}]
+  tap "app-go"
+  clock data
+  expect text "app-address" == "http://192.168.1.4:7077/opds"
+  expect text "app-password" == "abcdefgh23456789"
+  tap "app-done"
+  clock data
+  expect tree missing "app-password"
+  expect tree has "end-app-Kobo"
+  answer call "passwords" with []
+  tap "end-app-Kobo"
+  clock data
+  clock data
+  expect tree missing "end-app-Kobo"
+
+test "passwords that can't be read aren't the same as none":
+  size 466x678
+  clock data
+  tap "other"
+  fail call "passwords" as unavailable times 1
+  tap "apps-open"
+  clock settle
+  clock data
+  expect tree has "load-error"
+  answer call "passwords" with [{"name":"Kobo","private":false}]
+  tap "load-retry"
+  clock data
+  expect tree missing "load-error"
+  expect tree has "end-app-Kobo"
 
 test "somebody is invited by name, and can be stopped":
   size 466x678
