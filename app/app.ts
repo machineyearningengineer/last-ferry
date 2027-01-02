@@ -1,5 +1,5 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, steer, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, publishPlace, save, steer, uncarry, unveil } from "local/ferry";
 
 // What each key from A to Z types here.
 export async function typedHere(): Promise<string> {
@@ -567,6 +567,107 @@ export async function chooseNotebook(): Promise<boolean> {
 export async function stopNotebook(): Promise<boolean> {
   if ((await notebookPlace({ how: "stop" })) === "/") throw new Error("Ferry couldn’t stop writing there.");
   return true;
+}
+// Publishing a comic of your own. `told` names the fields you changed, and only those are passed on.
+type Row = { id: string; title: string; more: string; state: string };
+const lastPart = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "";
+const spoken = (text: string) => {
+  const said = text.trim().toLowerCase();
+  return [...TONGUES].find(([, name]) => name.toLowerCase() === said)?.[0] ?? said;
+};
+const fields = (told: string[], title: string, lang: string, people: string) => ({
+  ...(told.includes("title") ? { title } : {}), ...(told.includes("lang") ? { lang: spoken(lang) } : {}), ...(told.includes("people") ? { people } : {}),
+});
+// Ferry remembers what you leave out as soon as it's told, so this only says what you've just changed.
+const left = (leave: string[], chose: boolean) => (chose ? { leave: leave.join(" ") } : {});
+export async function publishing(series: string, told: string[], title: string, lang: string, people: string, leave: string[], chose: boolean, _visit: number) {
+  const place = await publishPlace({ how: "where" });
+  // What goes along depends on what's in the folder already, so it's looked at too.
+  const look = (more: object) => act("publish", { series, ...(place && place !== "/" ? { to: place } : {}), ...left(leave, chose), ...more });
+  let wrong = "", it;
+  try {
+    it = await look(fields(told, title, lang, people));
+  } catch (e) {
+    // What you typed can't be used, so it says why and shows the comic as it was.
+    if (!told.length) throw e;
+    wrong = e instanceof Error ? e.message : "That can’t be used.";
+    it = await look({});
+  }
+  type Chapter = { title: string; pages: number; state: string; same: string | null; line: string | null; out: boolean; why: string | null };
+  const all: Chapter[] = it.chapters, whys = new Map<string, Chapter[]>();
+  for (const c of all) if (c.state === "refused") whys.set(c.why ?? "", [...(whys.get(c.why ?? "") ?? []), c]);
+  // Two files with the same pages are one chapter to publish, and one row.
+  const once = new Map(all.filter((c) => ["new", "changed", "left"].includes(c.state)).reverse().map((c) => [c.same, c]));
+  const stays = { changed: "Changed since you published it", left: "Changed, and the one you published stays" } as { [state: string]: string };
+  // It's known by both, because signing it again changes one and editing it changes the other.
+  const rows: Row[] = [...once.values()].reverse().map((c) => ({
+    id: `${c.line} ${c.same}`, title: c.title, state: c.state,
+    more: (c.out && stays[c.state]) || (c.pages === 1 ? "1 page" : `${c.pages} pages`),
+  }));
+  const goes = (some: { title: string; chapters: string[] }[]) => some.map(({ title, chapters }) => ({ title, says: chapters.join(", ") }));
+  // You only say yes to what you've seen.
+  const over = [rows, it.also, it.stay].some((some) => some.length > 5000) ? "There are too many chapters to show here. Publish this one with ferry publish on a computer" : "";
+  return {
+    title: it.title, lang: it.lang.map(tongue).join(", "), people: it.people.join(", "), name: it.name ?? "", short: it.short,
+    rows: rows.slice(0, 5000), had: all.filter((c) => c.state === "published").length,
+    left: rows.filter((r) => r.state === "left").map((r) => r.id), details: it.details ?? "",
+    // Its language and who made it are fields of their own already.
+    said: it.said.filter((one: { field: string }) => !["lang", "people"].includes(one.field)).map(({ what, said }: { what: string; said: string[] }) => ({ what, said: said.join(what === "Summary" || what === "What was fixed" ? " " : ", ") })),
+    also: goes(it.also.slice(0, 5000)), stay: goes(it.stay.slice(0, 5000)), about: [it.about, ...it.links].filter(Boolean).join(", "),
+    refused: [...whys].slice(0, 20).map(([why, them]) => ({ why, says: them.length === 1 ? them[0].title : `${them.length} chapters` })),
+    ready: it.ready, reworded: it.reworded, first: it.first, why: it.why ?? "", wrong: wrong || over, unfit: it.unfit ?? "", check: wrong || over || it.unfit ? "" : it.check,
+    folder: place === "/" ? "" : lastPart(place), lost: place === "/",
+  };
+}
+export async function publishNow(series: string, told: string[], title: string, lang: string, people: string, leave: string[], chose: boolean, check: string) {
+  const to = await publishPlace({ how: "where" });
+  if (!to || to === "/") throw new Error("Ferry can’t open that folder now. Choose it again.");
+  const done = await act("publish", { series, to, check, ...left(leave, chose), ...fields(told, title, lang, people) });
+  return { title: done.title, added: done.added, folder: lastPart(done.to), path: done.to, alone: done.alone ?? "" };
+}
+export async function choosePublishPlace(): Promise<boolean> {
+  if ((await publishPlace({ how: "choose" })) === "/") throw new Error("That folder can’t be used.");
+  return true;
+}
+// Your name as a publisher, and what you say beside it.
+const asMe = (it: { [key: string]: any }) => ({
+  name: it.name ?? "", short: it.short, about: it.about, links: it.links.join(" "), at: it.at, link: it.link ?? "", kept: it.kept, spare: it.spare,
+  folder: it.to ? lastPart(it.to) : "", signed: it.signed, why: it.why ?? "", alone: it.alone ?? "", tried: it.tried ?? "",
+});
+export async function publisherMe(_visit: number) {
+  return asMe(await act("profile", {}));
+}
+export async function saveMe(name: string, about: string, links: string) {
+  // What's in the folder is signed again, and a phone has to open it first.
+  await publishPlace({ how: "where" });
+  return asMe(await act("profile", { name, about, links }));
+}
+// Where you put the folder. It's kept even if it can't be read there yet.
+export async function placeAt(at: string) {
+  return asMe(await act("profile", { at, try: true }));
+}
+// The spare code goes to a file you choose. It stays here until that file is saved, so changing your mind loses nothing.
+export async function spareAway(): Promise<boolean> {
+  const file = await draft({ name: "Ferry spare code.txt" });
+  await act("spare", { to: file });
+  await act("restore", { from: file });
+  if (!(await save({ file }))) return false;
+  const last = await draft({ name: "Ferry spare code, saved.txt" });
+  await act("spare", { to: last });
+  // Asking for a draft again deletes the one before it.
+  await draft({ name: "Ferry spare code, saved.txt" });
+  return true;
+}
+// Who published something: "series ID", "release ID" or "key KEY".
+type Signer = { key: string; short: string; name: string };
+type Maker = Signer & { yours: boolean; about: string; links: string[]; alike: (Signer & { yours: boolean })[]; also: Signer[]; here: { id: string; title: string; chapters: number; cover: string | null }[]; more: { title: string; chapters: number }[]; link: string };
+export async function publisherOf(which: string, _visit: number): Promise<Maker> {
+  const [kind, id] = [which.slice(0, which.indexOf(" ")), which.slice(which.indexOf(" ") + 1)];
+  const nobody: Maker = { key: "", short: "", name: "", yours: false, about: "", links: [], alike: [], also: [], here: [], more: [], link: "" };
+  if (!id || id.startsWith("online")) return nobody;
+  const it = await act("publisher", { [kind]: id });
+  if (!it.key) return nobody;
+  return { ...it, alike: it.alike.slice(0, 20), also: it.also.slice(0, 20), here: it.here.slice(0, 300), link: it.link ?? "" };
 }
 export async function marks(_visit: number, before: string): Promise<{ items: { title: string; label: string; series: string | null; release: string | null; page: number; print: string }[]; next: string }> {
   const { marks, next } = await act("marks", before ? { most: 200, before } : { most: 200 });

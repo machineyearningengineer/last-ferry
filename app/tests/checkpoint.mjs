@@ -11,7 +11,7 @@ const empty = { caption: "", release: "", page: 0, available: false, revision: 0
 const calls = []
 let saved, rejected, outbound = 0, writes = 0
 function unexpected() { outbound++; throw Error("Unexpected bridge call") }
-export { unexpected as pointed, unexpected as steer, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers, unexpected as notebookPlace,
+export { unexpected as pointed, unexpected as steer, unexpected as bare, unexpected as carried, unexpected as discussion, unexpected as draft, unexpected as fill, unexpected as folder, unexpected as hug, unexpected as letters, unexpected as lingers, unexpected as notebookPlace, unexpected as publishPlace,
   unexpected as open, unexpected as save, unexpected as streamPage, unexpected as uncarry, unexpected as unveil }
 export function ask({ name, told }) {
   const request = JSON.parse(told)

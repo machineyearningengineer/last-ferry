@@ -1,0 +1,120 @@
+// Who published a comic, for whoever reads it, and what else of theirs there is. A name isn't proof, so the key is always beside it.
+use many from "./shapes.contract"
+use Picture, Plain, Quiet from "../look/parts.contract"
+use Look, Name, Small, Strong, Touch from "../look/style.contract"
+
+type Alike = { key: string, short: string, name: string, yours: bool }
+type Another = { key: string, short: string, name: string }
+type TheirSeries = { id: string, title: string, chapters: number, cover: string? }
+type TheirMore = { title: string, chapters: number }
+type Maker = { key: string, short: string, name: string, yours: bool, about: string, links: string[5], alike: Alike[20], also: Another[20], here: TheirSeries[300], more: TheirMore[200], link: string }
+
+members App:
+  // Who signed the series you're in, and whoever you opened.
+  resource made_by = publisherOf(`series ${inside}`, visit + changes) as shape Maker? else empty() when inside != ""
+  state maker_of = ""
+  derive maker_key = maker_of != "" ? maker_of : first(params(nav, "maker")) ?? ""
+  resource maker = publisherOf(maker_key, visit + changes) as shape Maker? else empty() when maker_key != ""
+  state maker_copied = ""
+  action toMaker(key: string):
+    maker_copied = ""
+    maker_of = ""
+    openSheet("publisher", path("publisher", `key ${key}`), "")
+  action otherMaker(key: string):
+    maker_copied = ""
+    maker_of = `key ${key}`
+  action copyTheirs(text: string):
+    copyText(text)
+    maker_copied = text
+  action makerSeries(id: string, title: string):
+    maker_of = ""
+    nav = push(below, path("series", id, title))
+  action makerShelf(theirs: string):
+    toCopy()
+    link = theirs
+
+fn called_by(name: string, short: string) -> string = name == "" ? `Key ${short}` : name
+
+// On the page of a series that somebody else published.
+component MadeBy:
+  props:
+    it: Maker?
+    open: action
+  inject:
+    look: Look
+  view:
+    match it:
+      some(m):
+        if m.key != "" && !m.yours:
+          row(width="100%", padding="12px 0 0"):
+            button(press=open(m.key), appearance="none", class=Touch, display="flex", align-items="center", testId="made-by"):
+              text(`Published by ${called_by(m.name, m.short)}${m.name == "" ? "" : `, key ${m.short}`}`, class=Strong, color=look.ink, text-align="left", text-decoration="underline")
+      none:
+        column(width=0)
+
+component Publisher:
+  props:
+    it: Maker?
+    at: string
+    lost: bool
+    copied: string
+    copy: action
+    other: action
+    open: action
+    get: action
+    edge: number
+    tall: number
+  inject:
+    look: Look
+  view:
+    scroll(id="publisher-body", width="100%", max-height=tall, testId="publisher"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        match it:
+          none:
+            text(lost ? "Ferry couldn’t look them up. Try again later." : "Looking them up…", color=look.sub, role="status")
+          some(m):
+            column(gap=4, width="100%"):
+              text(m.name == "" ? "No name yet" : m.name, class=Name, color=look.ink, line-clamp=3, testId="publisher-name")
+              text(`${m.yours ? "You, key" : "Key"} ${m.short}`, class=Small, color=look.sub, user-select="text", testId="publisher-key")
+              if m.about != "":
+                text(m.about, color=look.ink, padding="4px 0 0", testId="publisher-about")
+            if !m.alike.isEmpty():
+              column(gap=4, width="100%", role="group", aria-label="Others with this name"):
+                text(m.alike.length == 1 ? "Somebody else has this name" : "Others have this name", class=Strong, color=look.ink, testId="publisher-alike")
+                text("A name isn’t proof. Check the key with them.", class=Small, color=look.sub)
+                for o in m.alike key=o.key:
+                  Quiet(says=`${o.yours ? "You, key" : `${o.name}, key`} ${o.short}`, press=other(o.key), id=`alike-${o.key}`)
+            if !m.links.isEmpty():
+              column(width="100%"):
+                for l in m.links key=l:
+                  row(width="100%", gap=12, align-items="center"):
+                    text(l, class=Small, color=look.ink, flex=1, min-width=0, user-select="text", testId="publisher-link")
+                    Quiet(says=(copied == l ? "Copied" : "Copy"), press=copy(l), id=`copy-${l}`)
+            if !m.here.isEmpty():
+              column(width="100%", gap=4):
+                text("On your shelf", class=Strong, color=look.ink)
+                for s in m.here key=s.id:
+                  button(press=open(s.id, s.title), appearance="none", class=Touch, width="100%", testId=`theirs-${s.id}`):
+                    row(gap=12, width="100%", align-items="center", padding="4px 0"):
+                      column(width=40, flex-shrink=0):
+                        Picture(src=(s.cover == none ? "" : `${at}/f/${s.cover ?? ""}`), wide=40, tall=58, whole=false, corner="4px", behind=look.rule, says="", color=look.sub, edged=true)
+                      column(flex=1, min-width=0, align-items="flex-start"):
+                        text(s.title, class=Strong, color=look.ink, text-align="left", line-clamp=2)
+                        text(many(s.chapters, "chapter"), class=Small, color=look.sub)
+            if !m.more.isEmpty():
+              column(width="100%", gap=8):
+                text("Not on your shelf yet", class=Strong, color=look.ink)
+                for s in m.more key=s.title:
+                  row(width="100%", gap=12):
+                    text(s.title, class=Small, color=look.ink, flex=1, min-width=0, line-clamp=2, testId="publisher-more")
+                    text(many(s.chapters, "chapter"), class=Small, color=look.sub, flex-shrink=0)
+            if !m.yours:
+              if m.link != "":
+                Plain(says="Copy their shelf", press=get(m.link), id="publisher-get")
+              else:
+                text("Ask them for their link to get more.", class=Small, color=look.sub, testId="publisher-ask")
+            if !m.also.isEmpty():
+              column(gap=4, width="100%"):
+                text("Others signed some of these chapters", class=Strong, color=look.ink)
+                for o in m.also key=o.key:
+                  Quiet(says=(o.name == "" ? `Key ${o.short}` : `${o.name}, key ${o.short}`), press=other(o.key), id=`also-${o.key}`)

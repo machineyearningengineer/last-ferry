@@ -31,7 +31,7 @@ Each step ends with something you can see working. We don’t start the next one
 | Step | What you get | Finished when |
 |---|---|---|
 | **1. Two homes, one shelf** | A `ferry` command that opens, checks and shares a folder of comics. A page for reading them in a browser | Two people in two homes share a shelf. One switches off, and the other still opens everything |
-| **2. For everyone** | Publish from a browser. iPhone and Android apps. Languages, comments, requests, sync, Komga and KOReader | Someone who has never seen a command line publishes a chapter, and a stranger reads it on a phone |
+| **2. For everyone** | Publish from a browser. Publishing from the Mac and iPhone app is done. iPhone and Android apps. Languages, comments, requests, sync, Komga and KOReader | Someone who has never seen a command line publishes a chapter, and a stranger reads it on a phone |
 | **3. Hard to kill** | Phones that hand chapters over with no internet. Pages split so any 4 of 12 pieces rebuild them | We switch off four of six companies during a live test, and every page still opens |
 | **4. Not ours any more** | A final format, with tests anyone can run | Somebody else’s ferry joins using only our documents |
 
@@ -45,8 +45,8 @@ Each step ends with something you can see working. We don’t start the next one
 | 4 | **Repair.** `ferry repair` mends a damaged file from this disk, or from people whose shelf listed it | Done. While you’re sharing, it reads the whole shelf about once a month and mends what went bad |
 | 5 | **Many sources at once.** Different pages from everybody who listed them | Done |
 | 6 | **[Private lines between ferries](../spec/README.md#private-lines).** Post-quantum, with nothing weaker to fall back to | Done. A browser can’t open one, so from another computer it can only read a public shelf, over plain HTTP |
-| 7 | **A daily limit on sharing** | Done in the program. The phone app sends nothing to other people, so it has nothing to limit |
-| 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The phone app doesn’t need it until it can publish |
+| 7 | **A daily limit on sharing** | Done in the program. The phone app publishes to a folder and sends nothing to other people, so it has nothing to limit |
+| 8 | **[Replacing a lost or stolen key](../spec/README.md#replacing-a-key).** `ferry spare` and `ferry restore` | Done in the program. The Mac and phone apps save the code. Using it still takes `ferry restore` on a computer |
 | 9 | **[What you’ve read, on all your devices](../spec/README.md#your-own-devices).** `ferry pair`, `ferry join` and `ferry sync` | Done in the program and the phone app, with [the same library on each](../spec/README.md#the-same-library). A phone joins by scanning a code, and `ferry remove` makes room, or takes something off all of them with 30 days to undo it. Devices that are never on together can share a folder. Next: a phone’s own files on the others |
 | 10 | **Two real homes.** One switches off, and the other still opens everything | Two computers in one home do this, once one has [invited the other](../spec/README.md#who-may-come-in). A home behind a router can’t be reached yet, and that finishes step 1 |
 

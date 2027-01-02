@@ -1,0 +1,405 @@
+// Publishing a comic of your own: what goes, under what name, and to which folder. Ferry makes the folder and never sends it.
+use many, said from "./shapes.contract"
+use Field, Go, NameField, Plain, Quiet from "../look/parts.contract"
+use Switch from "../look/choice.contract"
+use Into from "../look/menu.contract"
+use Look, Small, Strong from "../look/style.contract"
+
+type PubRow = { id: string, title: string, more: string, state: string }
+type PubSaid = { what: string, said: string }
+type PubGoes = { title: string, says: string }
+type PubNo = { why: string, says: string }
+type Publishing = { title: string, lang: string, people: string, name: string, short: string, rows: PubRow[5000], had: number, left: string[], details: string, said: PubSaid[30], also: PubGoes[5000], stay: PubGoes[5000], about: string, refused: PubNo[20], ready: number, reworded: bool, first: bool, why: string, wrong: string, unfit: string, check: string, folder: string, lost: bool }
+type PubDone = { title: string, added: number, folder: string, path: string, alone: string }
+type Me = { name: string, short: string, about: string, links: string, at: string, link: string, kept: string, spare: bool, folder: string, signed: bool, why: string, alone: string, tried: string }
+
+members App:
+  derive pub_book = first(params(nav, "book")) ?? ""
+  // The fields you changed. The rest are only shown.
+  state pub_told: string[4] = []
+  state pub_title = ""
+  state pub_lang = ""
+  state pub_people = ""
+  // The chapters you left out, once you've changed any here. Ferry remembers them at once, so a new look starts from what it knows.
+  state pub_leave: string[] = []
+  state pub_chose = false
+  state pub_turn = 0
+  state pub_open = false
+  state pub_wrong = ""
+  state pub_copied = false
+  // It looks again once you've stopped typing.
+  state pub_typed = 0
+  state pub_asked = 0
+  state pub_says: string[4] = []
+  state pub_say_title = ""
+  state pub_say_lang = ""
+  state pub_say_people = ""
+  task pub_look when pub_typed != pub_asked key=pub_typed:
+    after(400, pubLook)
+  action pubLook:
+    pub_asked = pub_typed
+    pub_says = pub_told
+    pub_say_title = pub_title
+    pub_say_lang = pub_lang
+    pub_say_people = pub_people
+  resource pub = publishing(pub_book, pub_says, pub_say_title, pub_say_lang, pub_say_people, pub_leave, pub_chose, visit + pub_turn) as shape Publishing? else empty() when pub_book != ""
+  resource me = publisherMe(visit + pub_turn) as shape Me? else empty() when pub_book != ""
+  action toPublish:
+    pub_told = []
+    pub_says = []
+    pub_asked = pub_typed
+    pub_title = ""
+    pub_lang = ""
+    pub_people = ""
+    pub_leave = []
+    pub_chose = false
+    pub_open = false
+    pub_wrong = ""
+    pub_copied = false
+    pub_at = ""
+    pub_at_wrong = ""
+    pub_there = false
+    pub_moved = false
+    pub_done = none
+    pub_turn = pub_turn + 1
+    openSheet("publish", path("publish", inside), "")
+  action pubTold(what: string):
+    pub_wrong = ""
+    pub_told = pub_told.filter(t => t != what).concat([what])
+    pub_typed = pub_typed + 1
+  action pubTitle(value: string):
+    pub_title = value
+    pubTold("title")
+  action pubLang(value: string):
+    pub_lang = value
+    pubTold("lang")
+  action pubPeople(value: string):
+    pub_people = value
+    pubTold("people")
+  action pubMore:
+    pub_open = !pub_open
+  action pubLeave(id: string, on: bool):
+    pub_wrong = ""
+    // What Ferry just said counts, unless it's still looking at the last one you changed.
+    let now = pub_chose && pending(pub) ? pub_leave : match pub { case some(p) => p.left, case none => [] }
+    pub_leave = on ? now.filter(l => l != id) : now.filter(l => l != id).concat([id])
+    pub_chose = true
+  action pubAgain:
+    pub_wrong = ""
+    pub_turn = pub_turn + 1
+  mutation pub_place as shape bool then pubAgain
+    on failed(e):
+      pub_wrong = said(e.message)
+  action pubFolder:
+    if !pending(pub_place):
+      pub_wrong = ""
+      send pub_place = choosePublishPlace()
+  mutation pub_done as shape PubDone then pubIsOut
+    on failed(e):
+      pub_wrong = said(e.message)
+      pub_leave = []
+      pub_chose = false
+      pub_turn = pub_turn + 1
+  action pubNow(check: string):
+    if !pending(pub_done) && !pending(pub) && pub_typed == pub_asked:
+      pub_wrong = ""
+      send pub_done = publishNow(pub_book, pub_told, pub_title, pub_lang, pub_people, pub_leave, pub_chose, check)
+  action pubIsOut:
+    haptic("success")
+    pub_leave = []
+    pub_chose = false
+    pub_turn = pub_turn + 1
+    changes = changes + 1
+  // Where the folder went on the web.
+  state pub_at = ""
+  state pub_moved = false
+  state pub_at_wrong = ""
+  // Ferry has just read it at that address.
+  state pub_there = false
+  action pubTypeAt(value: string):
+    pub_at = value
+    pub_at_wrong = ""
+  action pubMoved:
+    pub_moved = !pub_moved
+  mutation pub_placed as shape Me then pubPlaced
+    on failed(e):
+      pub_at_wrong = said(e.message)
+  action pubCheckAt(was: string):
+    if !pending(pub_placed):
+      pub_at_wrong = ""
+      send pub_placed = placeAt(pub_at.trim() == "" ? was : pub_at.trim())
+  action pubPlaced:
+    let odd = match pub_placed { case some(p) => p.tried == "" ? "" : said(p.tried), case none => "" }
+    pub_at_wrong = odd
+    pub_there = odd == ""
+    pub_moved = odd != ""
+    pub_copied = false
+    pub_turn = pub_turn + 1
+  action pubCopy(text: string):
+    copyText(text)
+    pub_copied = true
+  // Your name and profile, a stage further in.
+  state me_told: string[4] = []
+  state me_name = ""
+  state me_about = ""
+  state me_links = ""
+  state me_wrong = ""
+  state me_spare = ""
+  action toMe:
+    me_told = []
+    me_name = ""
+    me_about = ""
+    me_links = ""
+    me_wrong = ""
+    me_spare = ""
+    openSheet("me", path("publish", pub_book), "")
+  action meTold(what: string):
+    me_wrong = ""
+    me_told = me_told.filter(t => t != what).concat([what])
+  action typeMeName(value: string):
+    me_name = value
+    meTold("name")
+  action typeMeAbout(value: string):
+    me_about = value
+    meTold("about")
+  action typeMeLinks(value: string):
+    me_links = value
+    meTold("links")
+  mutation me_saved as shape Me then meSaved
+    on failed(e):
+      me_wrong = said(e.message)
+  action saveProfile(name: string, about: string, links: string):
+    if name.trim() != "" && !pending(me_saved):
+      me_wrong = ""
+      send me_saved = saveMe(name, about, links)
+  action meSaved:
+    pub_turn = pub_turn + 1
+    changes = changes + 1
+    let old = match me_saved { case some(m) => m.why, case none => "" }
+    let unlocked = match me_saved { case some(m) => m.alone, case none => "" }
+    if old == "" && unlocked == "":
+      stepBack()
+    elif old == "":
+      me_wrong = `Your profile is saved. ${said(unlocked)}`
+    else:
+      me_wrong = `Your profile is saved. What you published still has the old one. ${said(old)}`
+  mutation me_spared as shape bool then meSpared
+    on failed(e):
+      me_spare = said(e.message)
+  action saveSpare:
+    if !pending(me_spared):
+      me_spare = ""
+      send me_spared = spareAway()
+  action meSpared:
+    me_spare = me_spared == some(true) ? "Saved. Keep it somewhere that isn’t this device." : ""
+    pub_turn = pub_turn + 1
+
+// A field that's filled in already, so what it's for is said above it.
+component Above:
+  slot
+  props:
+    says: string
+  inject:
+    look: Look
+  view:
+    column(gap=4, width="100%"):
+      text(says, class=Small, color=look.sub, aria-hidden=true)
+      children
+
+// Something that goes public with the chapters, in full.
+component Goes:
+  props:
+    what: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    column(gap=2, width="100%"):
+      text(what, class=Strong, color=look.ink)
+      text(says, class=Small, color=look.sub, testId=id)
+
+component Publish:
+  props:
+    it: Publishing?
+    me: Me?
+    lost: string
+    asking: bool
+    busy: bool
+    wrong: string
+    leave: string[]
+    chose: bool
+    open: bool
+    told: string[]
+    typed_title: string
+    typed_lang: string
+    typed_people: string
+    title: action
+    lang: action
+    people: action
+    more: action
+    flip: action
+    profile: action
+    folder: action
+    send_it: action
+    again: action
+    edge: number
+    tall: number
+  inject:
+    look: Look
+  view:
+    scroll(id="publish-body", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="publish"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        match it:
+          none:
+            if lost != "":
+              text(lost, color=look.alarm, role="alert", testId="publish-lost")
+              Plain(says="Try again", press=again, id="publish-again")
+            else:
+              text("Looking at its chapters…", color=look.sub, role="status")
+          some(p):
+            if p.why != "":
+              text("You can’t publish this", class=Strong, color=look.ink)
+              text(said(p.why), color=look.ink, testId="publish-why")
+            else:
+              if p.first || open:
+                Above(says="Title"):
+                  NameField(value=(told.includes("title") ? typed_title : p.title), named=title, hint="Title", says="Title", id="publish-title")
+                Above(says="Made by"):
+                  NameField(value=(told.includes("people") ? typed_people : p.people), named=people, hint="Names, with a comma between them", says="Made by", id="publish-people")
+                Above(says="Language"):
+                  NameField(value=(told.includes("lang") ? typed_lang : p.lang), named=lang, hint="English", says="Language", id="publish-lang")
+              else:
+                column(gap=2, width="100%"):
+                  text(p.title, class=Strong, color=look.ink, line-clamp=3, testId="publish-called")
+                  text([p.people, p.lang].filter(t => t != "").join(", "), class=Small, color=look.sub, line-clamp=2)
+                Quiet(says="Change what it says", press=more, id="publish-more")
+              if p.wrong != "":
+                text(said(p.wrong), color=look.alarm, role="alert", testId="publish-field-wrong")
+              column(width="100%", gap=4):
+                for r in p.rows key=r.id:
+                  Switch(says=r.title, more=r.more, on=(!(chose && asking ? leave : p.left).includes(r.id)), flip=flip(r.id), id=`publish-${r.id}`)
+                if p.had > 0:
+                  text(`${many(p.had, "chapter")} already published`, class=Small, color=look.sub, testId="publish-had")
+              for r in p.refused key=r.why:
+                column(gap=2, width="100%"):
+                  text(`Not ${r.says}`, class=Strong, color=look.ink, line-clamp=2)
+                  text(said(r.why), class=Small, color=look.sub, testId="publish-refused")
+              for one in p.also key=one.title:
+                Goes(what=`Also goes in this folder, from ${one.title}`, says=one.says, id="publish-also")
+              for one in p.stay key=one.title:
+                Goes(what=`Private now, so it stays out of this folder: ${one.title}`, says=one.says, id="publish-stay")
+              for one in p.said key=one.what:
+                Goes(what=one.what, says=one.said, id="publish-said")
+              if p.about != "":
+                Goes(what="About you", says=p.about, id="publish-about")
+              column(width="100%"):
+                Into(id="publish-me", says=(p.name == "" ? "Choose the name you publish under" : `Published by ${p.name}`), press=profile)
+                Into(id="publish-folder", says=(p.lost ? "Ferry can’t open your folder now. Choose it again" : p.folder == "" ? "Choose an empty folder to publish to" : `To the folder “${p.folder}”`), press=folder)
+              if p.unfit != "":
+                text(said(p.unfit), color=look.alarm, role="alert", testId="publish-unfit")
+              text("Anybody with the folder or its link can read all of this, copy it and pass it on. It’s signed, so you can’t take it back from people who have it.", class=Small, color=look.sub, testId="publish-public")
+              if p.details != "":
+                text(p.details, color=look.ink, testId="publish-details")
+              if wrong != "":
+                text(wrong, color=look.alarm, role="alert", testId="publish-wrong")
+              Go(says=(busy ? "Publishing…" : p.ready > 0 ? `Publish ${many(p.ready, "chapter")}` : p.reworded ? "Publish the changes" : "Nothing new to publish"), press=send_it(p.check), off=(busy || asking || p.check == "" || p.name == "" || p.folder == "" || (p.ready == 0 && !p.reworded)), id="publish-go")
+
+// It's in the folder. What's left is to put that somewhere, and to send the link.
+component Published:
+  props:
+    it: PubDone
+    me: Me?
+    at: string
+    there: bool
+    moved: bool
+    wrong: string
+    checking: bool
+    copied: bool
+    mac: bool
+    typed: action
+    check: action
+    move: action
+    copy: action
+    edge: number
+    tall: number
+  inject:
+    look: Look
+  view:
+    scroll(id="published-body", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="published"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        column(gap=2, width="100%"):
+          text(it.added == 0 ? `${it.title} is up to date` : `${many(it.added, "chapter")} of ${it.title}`, class=Strong, color=look.ink, line-clamp=3, testId="published-what")
+          text(`In the folder “${it.folder}”`, class=Small, color=look.sub, testId="published-folder")
+          if mac:
+            text(it.path, class=Small, color=look.sub, user-select="text")
+        if it.alone != "":
+          text(it.alone, color=look.ink, testId="published-alone")
+        match me:
+          none:
+            column(width=0)
+          some(m):
+            if m.link != "" && !moved:
+              text(there ? "Ferry can read it there. Send this link." : "Put everything in that folder on your web host. Then send this link.", color=look.ink, testId="published-next")
+              text(m.link, class=Small, color=look.ink, user-select="text", testId="published-link")
+              Go(says=(copied ? "Copied" : "Copy link"), press=copy(m.link), off=false, id="published-copy")
+              text("They need Ferry and the whole link. In Ferry, they choose Open a link and paste it.", class=Small, color=look.sub, testId="published-needs")
+              Quiet(says="It’s at another address", press=move, id="published-moved")
+            else:
+              text("Put everything in that folder on any web host. Then say its address here, and Ferry makes the link to send.", color=look.ink)
+              Field(value=(at == "" ? m.at : at), typed=typed, send=check(m.at), hint="https://example.org/comics/", says="Its address on the web", id="published-at")
+              if wrong != "":
+                text(wrong, color=look.alarm, role="alert", testId="published-wrong")
+              Go(says=(checking ? "Checking…" : "Check and make the link"), press=check(m.at), off=(checking || (at.trim() == "" && m.at == "")), id="published-check")
+              if m.link != "":
+                Quiet(says="Show the link anyway", press=move, id="published-anyway")
+
+component MyProfile:
+  props:
+    it: Me?
+    told: string[]
+    name: string
+    about: string
+    links: string
+    wrong: string
+    busy: bool
+    spare: string
+    mac: bool
+    typed_name: action
+    typed_about: action
+    typed_links: action
+    save: action
+    save_spare: action
+    edge: number
+    tall: number
+  inject:
+    look: Look
+  view:
+    scroll(id="me-body", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="me"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        match it:
+          none:
+            text("Looking for your key…", color=look.sub, role="status")
+          some(m):
+            Above(says="Name"):
+              Field(value=(told.includes("name") ? name : m.name), typed=typed_name, send=save((told.includes("name") ? name : m.name), (told.includes("about") ? about : m.about), (told.includes("links") ? links : m.links)), hint="The name people see", says="Name", id="me-name")
+            Above(says="A line about you"):
+              Field(value=(told.includes("about") ? about : m.about), typed=typed_about, send=save((told.includes("name") ? name : m.name), (told.includes("about") ? about : m.about), (told.includes("links") ? links : m.links)), hint="Optional", says="A line about you", id="me-about")
+            Above(says="Links, with a space between them"):
+              Field(value=(told.includes("links") ? links : m.links), typed=typed_links, send=save((told.includes("name") ? name : m.name), (told.includes("about") ? about : m.about), (told.includes("links") ? links : m.links)), hint="https://", says="Links", id="me-links")
+            text("Friends you share your shelf with see this name too. The rest only goes with what you publish.", class=Small, color=look.sub)
+            if wrong != "":
+              text(wrong, color=look.alarm, role="alert", testId="me-wrong")
+            Go(says=(busy ? "Saving…" : "Save"), press=save((told.includes("name") ? name : m.name), (told.includes("about") ? about : m.about), (told.includes("links") ? links : m.links)), off=(busy || told.isEmpty() || (told.includes("name") ? name : m.name).trim() == ""), id="me-save")
+            column(gap=4, width="100%", padding="8px 0 0"):
+              text(`Your key starts ${m.short}`, class=Strong, color=look.ink, user-select="text", testId="me-key")
+              text("Two people can use one name. Only the key tells them apart.", class=Small, color=look.sub)
+              text(mac ? `It’s kept on this Mac, in ${m.kept}` : "It’s kept on this phone, with Ferry. Deleting Ferry deletes it.", class=Small, color=look.sub, user-select="text", testId="me-kept")
+            if m.spare:
+              text("Your spare code gets your name back if you lose the key. Anybody who has it can publish as you.", class=Small, color=look.sub)
+              Plain(says="Save the spare code", press=save_spare, id="me-spare")
+            else:
+              text("Your spare code isn’t on this device. If you saved it, it gets your name back.", class=Small, color=look.sub, testId="me-spare-gone")
+            if spare != "":
+              text(spare, color=look.ink, role="status", testId="me-spare-says")
+            text("To use a spare code, run ferry restore on a computer.", class=Small, color=look.sub)

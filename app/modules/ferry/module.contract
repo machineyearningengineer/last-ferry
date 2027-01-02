@@ -49,6 +49,8 @@ module:
   // chose, "where" or "stop". Says where it is: nothing if there isn't one, or
   // "/" if it can't be used now.
   async notebookPlace(how: string) -> string
+  // The same, for the folder your own comics are published to.
+  async publishPlace(how: string) -> string
   // While you read on a Mac, the window's own buttons go away with the rest of the controls. A phone has none.
   async bare(yes: bool) -> bool
   // Just the page, on a Mac: the window becomes this wide for its height once any book has opened, and your desktop goes quiet
