@@ -5,8 +5,8 @@ import { registerHooks } from "node:module"
 const calls = []
 let delay, notes = [], refuse = false
 const asked = [], sought = []
-const draw = (title, same, state) => ({ title, same, state, release: `r${title}`, pages: 9, why: null })
-const review = { title: "Low Tide", lang: [], people: [], name: "Ann Lee", short: "abcd", ready: 1, reworded: false, first: true, why: null, check: "c1", details: "1 page holds details",
+const draw = (title, same, state) => ({ title, same, line: same && `l${title}`, out: state === "left", state, release: `r${title}`, pages: 9, why: null })
+const review = { title: "Low Tide", lang: [], people: [], name: "Ann Lee", short: "abcd", ready: 1, reworded: false, first: true, why: null, check: "c1", details: "1 page holds details", about: "", links: [], said: [{ field: "lang", what: "Language", said: ["en"] }, { field: "tags", what: "Tags", said: ["sea", "boats"] }], also: [{ title: "Night Boat", chapters: ["1", "2"], releases: [] }], stay: [],
   chapters: [draw("1", "s1", "new"), draw("2", "s2", "left"), draw("2 again", "s2", "left"), draw("3", "s3", "published")] }
 const chapter = (maker, lang) => ({ maker, lang, others: [] })
 const a = chapter("Ann", "en"), b = chapter("Bo", "fr")
@@ -141,15 +141,27 @@ async function check() {
   notes = []
   console.log("ok   your notes are found by word and by series")
 
-  // What you left out reaches Ferry by its pages, both when it looks and when it publishes.
+  // What you left out reaches Ferry by its line and its pages, both when it looks and when it publishes.
   const seen = await publishing("s", [], "", "", "", [], false, 0)
-  assert.deepEqual([seen.rows.map(r => r.id), new Set(seen.left), seen.details], [["s1", "s2"], new Set(["s2"]), "1 page holds details"])
-  await publishing("s", [], "", "", "", ["s1", "s2"], true, 0)
+  assert.deepEqual([seen.rows.map(r => r.id), seen.left, seen.details], [["l1 s1", "l2 s2"], ["l2 s2"], "1 page holds details"])
+  assert.deepEqual([seen.rows[1].more, seen.said, seen.also], ["Changed, and the one you published stays", [{ what: "Tags", said: "sea, boats" }], [{ title: "Night Boat", says: "1, 2" }]])
+  await publishing("s", [], "", "", "", ["l1 s1", "l2 s2"], true, 0)
   await publishing("s", [], "", "", "", [], true, 0)
-  await publishNow("s", [], "", "", "", ["s1", "s2"], true, "c1")
+  await publishNow("s", [], "", "", "", ["l1 s1", "l2 s2"], true, "c1")
   await publishNow("s", [], "", "", "", [], false, "c1")
-  assert.deepEqual(asked.splice(0).map(([, told]) => told), [{ series: "s" }, { series: "s", leave: "s1 s2" }, { series: "s", leave: "" },
-    { series: "s", to: "/web", check: "c1", leave: "s1 s2" }, { series: "s", to: "/web", check: "c1" }])
+  const to = "/web"
+  assert.deepEqual(asked.splice(0).map(([, told]) => told), [{ series: "s", to }, { series: "s", to, leave: "l1 s1 l2 s2" }, { series: "s", to, leave: "" },
+    { series: "s", to, check: "c1", leave: "l1 s1 l2 s2" }, { series: "s", to, check: "c1" }])
+  // Nothing can be published that there was no room to show, or to a folder that can't be used.
+  const was = review.chapters
+  review.chapters = Array.from({ length: 5001 }, (_, n) => draw(`${n}`, `p${n}`, "new"))
+  const many = await publishing("s", [], "", "", "", [], false, 0)
+  assert.deepEqual([many.check, many.wrong !== ""], ["", true])
+  review.chapters = was
+  review.unfit = "Not there"
+  assert.equal((await publishing("s", [], "", "", "", [], false, 0)).check, "")
+  delete review.unfit
+  asked.splice(0)
   console.log("ok   what you left out stays out of what's published")
 
   // A page has one note of its own, however often you write before Ferry says what it's called.

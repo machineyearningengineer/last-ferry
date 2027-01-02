@@ -578,11 +578,12 @@ const spoken = (text: string) => {
 const fields = (told: string[], title: string, lang: string, people: string) => ({
   ...(told.includes("title") ? { title } : {}), ...(told.includes("lang") ? { lang: spoken(lang) } : {}), ...(told.includes("people") ? { people } : {}),
 });
-// Until you turn a chapter on or off yourself, Ferry leaves out the ones you left out last time.
+// Ferry remembers what you leave out as soon as it's told, so this only says what you've just changed.
 const left = (leave: string[], chose: boolean) => (chose ? { leave: leave.join(" ") } : {});
 export async function publishing(series: string, told: string[], title: string, lang: string, people: string, leave: string[], chose: boolean, _visit: number) {
   const place = await publishPlace({ how: "where" });
-  const look = (more: object) => act("publish", { series, ...left(leave, chose), ...more });
+  // What goes along depends on what's in the folder already, so it's looked at too.
+  const look = (more: object) => act("publish", { series, ...(place && place !== "/" ? { to: place } : {}), ...left(leave, chose), ...more });
   let wrong = "", it;
   try {
     it = await look(fields(told, title, lang, people));
@@ -592,21 +593,29 @@ export async function publishing(series: string, told: string[], title: string, 
     wrong = e instanceof Error ? e.message : "That can’t be used.";
     it = await look({});
   }
-  type Chapter = { title: string; pages: number; state: string; same: string | null; why: string | null };
+  type Chapter = { title: string; pages: number; state: string; same: string | null; line: string | null; out: boolean; why: string | null };
   const all: Chapter[] = it.chapters, whys = new Map<string, Chapter[]>();
   for (const c of all) if (c.state === "refused") whys.set(c.why ?? "", [...(whys.get(c.why ?? "") ?? []), c]);
   // Two files with the same pages are one chapter to publish, and one row.
   const once = new Map(all.filter((c) => ["new", "changed", "left"].includes(c.state)).reverse().map((c) => [c.same, c]));
+  const stays = { changed: "Changed since you published it", left: "Changed, and the one you published stays" } as { [state: string]: string };
+  // It's known by both, because signing it again changes one and editing it changes the other.
   const rows: Row[] = [...once.values()].reverse().map((c) => ({
-    id: c.same ?? "", title: c.title, state: c.state,
-    more: c.state === "changed" ? "Changed since you published it" : c.pages === 1 ? "1 page" : `${c.pages} pages`,
+    id: `${c.line} ${c.same}`, title: c.title, state: c.state,
+    more: (c.out && stays[c.state]) || (c.pages === 1 ? "1 page" : `${c.pages} pages`),
   }));
+  const goes = (some: { title: string; chapters: string[] }[]) => some.map(({ title, chapters }) => ({ title, says: chapters.join(", ") }));
+  // You only say yes to what you've seen.
+  const over = rows.length > 5000 ? "There are too many chapters to show here. Publish this one with ferry publish on a computer" : "";
   return {
     title: it.title, lang: it.lang.map(tongue).join(", "), people: it.people.join(", "), name: it.name ?? "", short: it.short,
-    rows: rows.slice(0, 300), more: Math.max(0, rows.length - 300), had: all.filter((c) => c.state === "published").length,
-    left: all.filter((c) => c.state === "left").map((c) => c.same ?? ""), details: it.details ?? "",
+    rows: rows.slice(0, 5000), had: all.filter((c) => c.state === "published").length,
+    left: rows.filter((r) => r.state === "left").map((r) => r.id), details: it.details ?? "",
+    // Its language and who made it are fields of their own already.
+    said: it.said.filter((one: { field: string }) => !["lang", "people"].includes(one.field)).map(({ what, said }: { what: string; said: string[] }) => ({ what, said: said.join(what === "Summary" || what === "What was fixed" ? " " : ", ") })),
+    also: goes(it.also), stay: goes(it.stay), about: [it.about, ...it.links].filter(Boolean).join(", "),
     refused: [...whys].slice(0, 20).map(([why, them]) => ({ why, says: them.length === 1 ? them[0].title : `${them.length} chapters` })),
-    ready: it.ready, reworded: it.reworded, first: it.first, why: it.why ?? "", wrong, check: wrong ? "" : it.check,
+    ready: it.ready, reworded: it.reworded, first: it.first, why: it.why ?? "", wrong: wrong || over, unfit: it.unfit ?? "", check: wrong || over || it.unfit ? "" : it.check,
     folder: place === "/" ? "" : lastPart(place), lost: place === "/",
   };
 }
@@ -614,7 +623,7 @@ export async function publishNow(series: string, told: string[], title: string, 
   const to = await publishPlace({ how: "where" });
   if (!to || to === "/") throw new Error("Ferry can’t open that folder now. Choose it again.");
   const done = await act("publish", { series, to, check, ...left(leave, chose), ...fields(told, title, lang, people) });
-  return { title: done.title, added: done.added, folder: lastPart(done.to), path: done.to };
+  return { title: done.title, added: done.added, folder: lastPart(done.to), path: done.to, alone: done.alone ?? "" };
 }
 export async function choosePublishPlace(): Promise<boolean> {
   if ((await publishPlace({ how: "choose" })) === "/") throw new Error("That folder can’t be used.");
@@ -623,7 +632,7 @@ export async function choosePublishPlace(): Promise<boolean> {
 // Your name as a publisher, and what you say beside it.
 const asMe = (it: { [key: string]: any }) => ({
   name: it.name ?? "", short: it.short, about: it.about, links: it.links.join(" "), at: it.at, link: it.link ?? "", kept: it.kept, spare: it.spare,
-  folder: it.to ? lastPart(it.to) : "", signed: it.signed, why: it.why ?? "", tried: it.tried ?? "",
+  folder: it.to ? lastPart(it.to) : "", signed: it.signed, why: it.why ?? "", alone: it.alone ?? "", tried: it.tried ?? "",
 });
 export async function publisherMe(_visit: number) {
   return asMe(await act("profile", {}));

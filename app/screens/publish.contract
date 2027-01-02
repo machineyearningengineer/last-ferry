@@ -6,10 +6,12 @@ use Into from "../look/menu.contract"
 use Look, Small, Strong from "../look/style.contract"
 
 type PubRow = { id: string, title: string, more: string, state: string }
+type PubSaid = { what: string, said: string }
+type PubGoes = { title: string, says: string }
 type PubNo = { why: string, says: string }
-type Publishing = { title: string, lang: string, people: string, name: string, short: string, rows: PubRow[300], more: number, had: number, left: string[], details: string, refused: PubNo[20], ready: number, reworded: bool, first: bool, why: string, wrong: string, check: string, folder: string, lost: bool }
-type PubDone = { title: string, added: number, folder: string, path: string }
-type Me = { name: string, short: string, about: string, links: string, at: string, link: string, kept: string, spare: bool, folder: string, signed: bool, why: string, tried: string }
+type Publishing = { title: string, lang: string, people: string, name: string, short: string, rows: PubRow[5000], had: number, left: string[], details: string, said: PubSaid[30], also: PubGoes[5000], stay: PubGoes[5000], about: string, refused: PubNo[20], ready: number, reworded: bool, first: bool, why: string, wrong: string, unfit: string, check: string, folder: string, lost: bool }
+type PubDone = { title: string, added: number, folder: string, path: string, alone: string }
+type Me = { name: string, short: string, about: string, links: string, at: string, link: string, kept: string, spare: bool, folder: string, signed: bool, why: string, alone: string, tried: string }
 
 members App:
   derive pub_book = first(params(nav, "book")) ?? ""
@@ -18,7 +20,7 @@ members App:
   state pub_title = ""
   state pub_lang = ""
   state pub_people = ""
-  // The chapters you left out, once you've changed any. Until then they're the ones from last time.
+  // The chapters you left out, once you've changed any here. Ferry remembers them at once, so a new look starts from what it knows.
   state pub_leave: string[] = []
   state pub_chose = false
   state pub_turn = 0
@@ -78,7 +80,8 @@ members App:
     pub_open = !pub_open
   action pubLeave(id: string, on: bool):
     pub_wrong = ""
-    let now = pub_chose ? pub_leave : match pub { case some(p) => p.left, case none => [] }
+    // What Ferry just said counts, unless it's still looking at the last one you changed.
+    let now = pub_chose && pending(pub) ? pub_leave : match pub { case some(p) => p.left, case none => [] }
     pub_leave = on ? now.filter(l => l != id) : now.filter(l => l != id).concat([id])
     pub_chose = true
   action pubAgain:
@@ -94,6 +97,8 @@ members App:
   mutation pub_done as shape PubDone then pubIsOut
     on failed(e):
       pub_wrong = said(e.message)
+      pub_leave = []
+      pub_chose = false
       pub_turn = pub_turn + 1
   action pubNow(check: string):
     if !pending(pub_done) && !pending(pub) && pub_typed == pub_asked:
@@ -101,6 +106,8 @@ members App:
       send pub_done = publishNow(pub_book, pub_told, pub_title, pub_lang, pub_people, pub_leave, pub_chose, check)
   action pubIsOut:
     haptic("success")
+    pub_leave = []
+    pub_chose = false
     pub_turn = pub_turn + 1
     changes = changes + 1
   // Where the folder went on the web.
@@ -169,8 +176,11 @@ members App:
     pub_turn = pub_turn + 1
     changes = changes + 1
     let old = match me_saved { case some(m) => m.why, case none => "" }
-    if old == "":
+    let unlocked = match me_saved { case some(m) => m.alone, case none => "" }
+    if old == "" && unlocked == "":
       stepBack()
+    elif old == "":
+      me_wrong = `Your profile is saved. ${said(unlocked)}`
     else:
       me_wrong = `Your profile is saved. What you published still has the old one. ${said(old)}`
   mutation me_spared as shape bool then meSpared
@@ -195,6 +205,19 @@ component Above:
     column(gap=4, width="100%"):
       text(says, class=Small, color=look.sub, aria-hidden=true)
       children
+
+// Something that goes public with the chapters, in full.
+component Goes:
+  props:
+    what: string
+    says: string
+    id: string
+  inject:
+    look: Look
+  view:
+    column(gap=2, width="100%"):
+      text(what, class=Strong, color=look.ink)
+      text(says, class=Small, color=look.sub, testId=id)
 
 component Publish:
   props:
@@ -255,24 +278,27 @@ component Publish:
                 text(said(p.wrong), color=look.alarm, role="alert", testId="publish-field-wrong")
               column(width="100%", gap=4):
                 for r in p.rows key=r.id:
-                  if r.state == "changed":
-                    column(gap=2, width="100%", min-height=56, justify-content="center"):
-                      text(r.title, class=Strong, color=look.ink, line-clamp=2)
-                      text(r.more, class=Small, color=look.sub)
-                  else:
-                    Switch(says=r.title, more=r.more, on=(!(chose ? leave : p.left).includes(r.id)), flip=flip(r.id), id=`publish-${r.id}`)
-                if p.more > 0:
-                  text(`And ${many(p.more, "more chapter")}`, class=Small, color=look.sub)
+                  Switch(says=r.title, more=r.more, on=(!(chose && asking ? leave : p.left).includes(r.id)), flip=flip(r.id), id=`publish-${r.id}`)
                 if p.had > 0:
                   text(`${many(p.had, "chapter")} already published`, class=Small, color=look.sub, testId="publish-had")
               for r in p.refused key=r.why:
                 column(gap=2, width="100%"):
                   text(`Not ${r.says}`, class=Strong, color=look.ink, line-clamp=2)
                   text(said(r.why), class=Small, color=look.sub, testId="publish-refused")
+              for one in p.also key=one.title:
+                Goes(what=`Also goes in this folder, from ${one.title}`, says=one.says, id="publish-also")
+              for one in p.stay key=one.title:
+                Goes(what=`Private now, so it stays out of this folder: ${one.title}`, says=one.says, id="publish-stay")
+              for one in p.said key=one.what:
+                Goes(what=one.what, says=one.said, id="publish-said")
+              if p.about != "":
+                Goes(what="About you", says=p.about, id="publish-about")
               column(width="100%"):
                 Into(id="publish-me", says=(p.name == "" ? "Choose the name you publish under" : `Published by ${p.name}`), press=profile)
                 Into(id="publish-folder", says=(p.lost ? "Ferry can’t open your folder now. Choose it again" : p.folder == "" ? "Choose an empty folder to publish to" : `To the folder “${p.folder}”`), press=folder)
-              text("Anybody with the folder or its link can read all of this, copy it and pass it on. That includes its covers, summary and tags. It’s signed, so you can’t take it back from people who have it.", class=Small, color=look.sub, testId="publish-public")
+              if p.unfit != "":
+                text(said(p.unfit), color=look.alarm, role="alert", testId="publish-unfit")
+              text("Anybody with the folder or its link can read all of this, copy it and pass it on. It’s signed, so you can’t take it back from people who have it.", class=Small, color=look.sub, testId="publish-public")
               if p.details != "":
                 text(p.details, color=look.ink, testId="publish-details")
               if wrong != "":
@@ -307,6 +333,8 @@ component Published:
           text(`In the folder “${it.folder}”`, class=Small, color=look.sub, testId="published-folder")
           if mac:
             text(it.path, class=Small, color=look.sub, user-select="text")
+        if it.alone != "":
+          text(it.alone, color=look.ink, testId="published-alone")
         match me:
           none:
             column(width=0)

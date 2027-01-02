@@ -79,10 +79,23 @@ try:
     ann.chapter("Low Tide", 6); ann.chapter("Low Tide", 7, (len(taken) - 4).to_bytes(4, "big") + taken + zlib.crc32(taken).to_bytes(4, "big"))
     ann.seen("13-photos", tide, "3 pages hold details a camera or an app added", "Publish 2 chapters")
     photos = ann.cli("publish", ann.id("Low Tide"))["chapters"][-1]
-    ann.seen("14-left-out", tide + f"press:publish-{photos['same']};wait:1500;" + go, "1 chapter of Low Tide")
+    ann.seen("14-left-out", tide + f"press:publish-{photos['line']} {photos['same']};wait:1500;" + go, "1 chapter of Low Tide")
     ann.seen("15-still-out", tide, "Nothing new to publish")
     check("it's still left out", [c["state"] for c in ann.cli("publish", ann.id("Low Tide"))["chapters"]] == ["published"] * 6 + ["left"])
     check("its photos never reached the folder", not any(b"eXIf" in f.read_bytes() for f in folder.rglob("*") if f.is_file()))
+    # One that's changed has a switch too. Off, it stays off after a publish that failed and once the sheet was closed, and the one published before stays.
+    six = next(c for c in ann.cli("publish", ann.id("Low Tide"))["chapters"] if c["title"] == "Chapter 6")
+    page = Path(ann.home, "Comics/Low Tide/Chapter 6/1.png"); page.write_bytes(look.picture("redrawn", 120, 176)); ann.cli("look")
+    now = lambda: next(c for c in ann.cli("publish", ann.id("Low Tide"))["chapters"] if c["title"] == "Chapter 6")
+    off = f"press:publish-{now()['line']} {now()['same']};wait:1500;"; shut = "press:close;wait:800;" + sheet
+    ann.seen("16-changed", tide, "Changed since you published it", "Publish 1 chapter")
+    ann.seen("17-closed-and-opened", tide + off + shut, "Changed, and the one you published stays", "Nothing new to publish")
+    ann.chapter("Low Tide", 8); f = folder / "f"; f.chmod(0o500)
+    try: ann.seen("18-failed", tide + "press:publish-go;wait:4000;" + shut, "Changed, and the one you published stays", "Publish 1 chapter")
+    finally: f.chmod(0o700)
+    check("nothing went while the folder couldn't be written to", now()["state"] == "left" and ann.cli("publish", ann.id("Low Tide"))["ready"] == 1)
+    ann.seen("19-after-it-failed", tide + go, "1 chapter of Low Tide")
+    check("the changed page never reached the folder", not any(f.read_bytes() == page.read_bytes() for f in folder.rglob("*") if f.is_file()) and now()["state"] == "left" and six["state"] == "published")
     # Somebody else, with only the link.
     ben.seen("20-pasted", paste(link))
     check("the other shelf has all of it", any(s["title"] == "Low Tide" for s in ben.cli("series")["series"]))
