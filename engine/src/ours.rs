@@ -28,7 +28,7 @@ pub(crate) const MOST: u64 = 16 << 20;
 const PIECES: usize = 256;
 const FILE: &str = "ours";
 
-struct Long(usize);
+pub(crate) struct Long(pub(crate) usize);
 impl KeyType for Long {
     fn len(&self) -> usize {
         self.0
@@ -137,7 +137,7 @@ pub(crate) fn way(home: &Path) -> R<Option<Way>> {
 }
 
 impl Ours {
-    fn from(secret: &[u8]) -> R<Ours> {
+    pub(crate) fn from(secret: &[u8]) -> R<Ours> {
         if secret.len() != 32 {
             return Err("What your devices share is damaged. Pair this one again".into());
         }
@@ -334,7 +334,7 @@ mod folder;
 #[cfg(test)]
 mod measure;
 mod push;
-pub(crate) use folder::Folder;
+pub(crate) use folder::{Folder, Left};
 use push::PushFormat;
 
 #[cfg(test)]

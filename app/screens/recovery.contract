@@ -1,0 +1,314 @@
+// A code on paper that gets everything back after losing a device. It's shown once, and it's only ever in memory here.
+use many, said from "./shapes.contract"
+use Field, Go, Plain, Quiet from "../look/parts.contract"
+use Look, Small, Strong, Title from "../look/style.contract"
+
+// `state` is "none", "works", "old" or "late". `waiting` is a code you were shown and haven’t typed back. `asks` is that a new code needs the old one, or that you say it's lost. `near` is a folder that may be only on this phone.
+// `older` is that a code from before may still work.
+type Recovery = { state: string, why: string, days: number, waiting: bool, pending: bool, asks: bool, folder: string, near: bool, older: bool, paired: bool, invited: bool, hosts: bool }
+// `key` is that your name got a new key, and `paired` that the stolen device could have been one with a name of its own.
+type Typed = { works: bool, why: string, stolen: bool, key: bool, left: bool, pending: bool, older: bool, paired: bool }
+// `others` are the devices this one would leave, and `replaces` that it would lose the name it has, if nothing happened yet. `shut`
+// is that only the name came back, because its devices were shut out.
+type Returned = { back: bool, here: bool, left: bool, others: string[20], replaces: bool, shut: bool }
+
+members App:
+  // Where you are in it: "home", "make", "show", "check", "done", "back" or "returned". Nothing, when you aren't.
+  state saving = ""
+  state theft = false
+  state lost_code = false
+  state recovery_typed = ""
+  state recovery_wrong = ""
+  // The code is hidden once you've been somewhere else, because whoever picks the device up next may not be you.
+  state shown_at = 0
+  derive code_out = shown_at == wakes
+  // Asked for with your devices, so it's known before you get here. A Mac's sheet that grows while it's still shrinking stays small.
+  resource recovery = recoveryNow(visit) as shape Recovery else empty() when showing == "devices"
+  mutation recovery_code as shape string[4] then recoveryMade
+    on failed(e):
+      recovery_wrong = said(e.message)
+  mutation recovery_checked as shape Typed then codeChecked
+    on failed(e):
+      recovery_wrong = said(e.message)
+  mutation recovered as shape Returned then cameBack
+    on failed(e):
+      recovery_wrong = said(e.message)
+  mutation recovery_folder as shape string refreshes recovery
+    on failed(e):
+      recovery_wrong = said(e.message)
+  mutation gone_on as shape bool then wentOn
+    on failed(e):
+      recovery_wrong = said(e.message)
+  derive recovery_busy = pending(recovery_code) || pending(recovery_checked) || pending(recovered) || pending(recovery_folder) || pending(gone_on)
+  action recoveryStep(step: string):
+    recovery_wrong = ""
+    recovery_typed = ""
+    lost_code = false
+    saving = step
+  // A key can leave or step back, and there's a limit to how much one key may do. So these only say where you are, and what you
+  // saw and typed is forgotten straight after.
+  action openRecovery:
+    saving = "home"
+  action closeRecovery:
+    saving = ""
+  action recoveryBack:
+    saving = ["home", "done", "returned"].includes(saving) ? "" : saving == "check" && recovery_code != none ? "show" : "home"
+  task recovery_left when saving != "" && showing != "devices":
+    after(1, closeRecovery)
+  task recovery_gone when ["", "home", "show"].includes(saving) key=saving:
+    after(1, forgetRecovery)
+  action forgetRecovery:
+    recovery_wrong = ""
+    recovery_typed = ""
+    lost_code = false
+    if saving != "show":
+      theft = false
+      recovery_code = none
+      recovery_checked = none
+      recovered = none
+  action newCode(stolen: bool):
+    recovery_code = none
+    recoveryStep("make")
+    theft = stolen
+  action typeRecovery(value: string):
+    recovery_typed = value
+    recovery_wrong = ""
+    recovered = none
+  action loseCode:
+    lost_code = !lost_code
+    recovery_typed = ""
+    recovery_wrong = ""
+  action chooseRecoveryFolder:
+    if !recovery_busy:
+      recovery_wrong = ""
+      recovered = none
+      send recovery_folder = carry()
+  action makeRecovery:
+    if !recovery_busy:
+      recovery_wrong = ""
+      send recovery_code = makeCode(theft, recovery_typed.trim(), lost_code)
+  action recoveryMade:
+    refresh recovery
+    if saving == "make":
+      recoveryStep("show")
+      shown_at = wakes
+    else:
+      recovery_code = none
+  action showAgain:
+    shown_at = wakes
+  action writtenDown:
+    recoveryStep("check")
+  action checkRecovery:
+    if !recovery_busy && recovery_typed.trim() != "":
+      recovery_wrong = ""
+      send recovery_checked = checkCode(recovery_typed.trim())
+  action codeChecked:
+    refresh recovery
+    recovery_code = none
+    changes = changes + 1
+    if saving == "check":
+      recoveryStep("done")
+  action getBack:
+    if !recovery_busy && recovery_typed.trim() != "":
+      recovery_wrong = ""
+      send recovered = getEverythingBack(recovery_typed.trim(), code_asks)
+  derive leaving_for_code = match recovered { case some(r) => r.back ? "" : r.others.join(", "), case none => "" }
+  derive replaces_name = match recovered { case some(r) => !r.back && r.replaces, case none => false }
+  // Nothing happened yet, and it only does once you've seen what you'd lose.
+  derive code_asks = match recovered { case some(r) => !r.back, case none => false }
+  // Without what never arrived. The first press only says what that means.
+  action goOnWithout:
+    if !lost_code:
+      lost_code = true
+    elif !recovery_busy:
+      recovery_wrong = ""
+      send gone_on = withoutReading()
+  action wentOn:
+    lost_code = false
+    refresh recovery
+    changes = changes + 1
+  action cameBack:
+    if !code_asks:
+      refresh recovery
+      changes = changes + 1
+      if saving == "back":
+        recoveryStep("returned")
+
+fn recovery_title(step: string) -> string = step == "back" || step == "returned" ? "Get everything back" : "Recovery code"
+fn made_on(days: number) -> string = days == 0 ? "Made today" : days == 1 ? "Made yesterday" : `Made ${many(days, "day")} ago`
+
+data old_code: string = "An older one may still work, because Ferry can’t reach its copy now. It tries again by itself."
+
+// Only whoever has that device's own code can take its name away from it.
+component OwnName:
+  props:
+    press: action
+  inject:
+    look: Look
+  view:
+    column(gap=8, width="100%"):
+      text("The stolen device can still share under its own name. If it had its own recovery code, get everything back with that, then shut it out again.", color=look.ink, testId="recovery-own-name")
+      Plain(says="I have its code", press=press, id="recovery-its-code")
+
+component Saving:
+  props:
+    edge: number
+    tall: number
+  inject:
+    look: Look
+    mac: bool
+    saving: string
+    theft: bool
+    lost_code: bool
+    code_out: bool
+    recovery: Recovery
+    recovery_asking: bool
+    recovery_lines: string[4]
+    recovery_checked: Typed?
+    recovered: Returned?
+    recovery_typed: string
+    recovery_wrong: string
+    recovery_busy: bool
+    leaving_for_code: string
+    replaces_name: bool
+    code_asks: bool
+    goOnWithout: action
+    recoveryStep: action
+    closeRecovery: action
+    newCode: action
+    typeRecovery: action
+    loseCode: action
+    chooseRecoveryFolder: action
+    makeRecovery: action
+    showAgain: action
+    writtenDown: action
+    checkRecovery: action
+    getBack: action
+  derive device = mac ? "Mac" : "phone"
+  derive needs_old = recovery.asks && !lost_code
+  action goCheck:
+    recoveryStep("check")
+  action goBack:
+    recoveryStep("back")
+  action goNew:
+    newCode(false)
+  action goStolen:
+    newCode(true)
+  view:
+    scroll(id="recovery", width="100%", max-height=tall, keyboardDismissMode="interactive", testId="recovery"):
+      column(gap=16, padding=`4px ${edge}px 32px 20px`):
+        if saving == "home":
+          if recovery.state == "":
+            text(recovery_asking ? "Looking…" : "Ferry couldn’t look for your code. Close this and try again.", class=Small, color=look.sub, testId="recovery-state")
+          elif recovery.state == "late":
+            text("What you’ve read isn’t here yet. It comes by itself once it’s in the folder.", color=look.ink, testId="recovery-state")
+            text(said(recovery.why), class=Small, color=look.sub, testId="recovery-why")
+            if lost_code:
+              text("You’d start again with what’s on your other devices. What’s in the folder is set aside, not deleted.", color=look.ink, role="alert", testId="recovery-without-says")
+            Quiet(says=(recovery_busy ? "Going on…" : lost_code ? "Yes, go on without it" : "It’s never going to arrive"), press=goOnWithout, id="recovery-without")
+          else:
+            if recovery.state == "none":
+              text(`If you lose this ${device}, a code on paper gets back what you’ve read and your name.`, color=look.ink, testId="recovery-state")
+              Go(says="Make a code", press=goNew, off=false, id="recovery-make")
+            else:
+              column(gap=2, width="100%"):
+                text((recovery.state == "works" ? "You have a recovery code" : "You need a new code"), class=Strong, color=look.ink, testId="recovery-state")
+                text((recovery.state == "works" ? `${made_on(recovery.days)}. Its copy is in the folder.` : said(recovery.why)), class=Small, color=look.sub, testId="recovery-why")
+              if recovery.state == "works":
+                Go(says="Check what you wrote", press=goCheck, off=false, id="recovery-check")
+                Plain(says="Make a new code", press=goNew, id="recovery-make")
+              else:
+                Go(says="Make a new code", press=goNew, off=false, id="recovery-make")
+            if recovery.older:
+              text(old_code, class=Small, color=look.sub, testId="recovery-older")
+            if recovery.waiting:
+              Plain(says="Type in the code you wrote", press=goCheck, id="recovery-waiting")
+            if recovery.pending:
+              text("Your last code isn’t finished, because its folder can’t be reached. Ferry tries again by itself.", class=Small, color=look.sub, testId="recovery-pending")
+            Plain(says="Get everything back", press=goBack, id="recovery-back")
+            Quiet(says="A device was stolen", press=goStolen, id="recovery-stolen")
+        elif saving == "make":
+          if theft:
+            text("This shuts out the device you don’t have. Then you pair the others again.", color=look.ink, testId="recovery-theft")
+            if recovery.paired:
+              text("It can still share under its own name. If it had its own recovery code, you can stop that afterwards.", class=Small, color=look.sub, testId="recovery-own-later")
+          if recovery.folder == "":
+            text("A locked copy goes in a folder. Choose one that’s still there without this device, like one in iCloud Drive.", color=look.ink)
+            Go(says="Choose a folder", press=chooseRecoveryFolder, off=recovery_busy, id="recovery-folder")
+          else:
+            text(`A locked copy goes in “${recovery.folder}”. Only the code opens it.`, color=look.ink, testId="recovery-place")
+            if recovery.near:
+              text(`That folder may be only on this ${device}. If it is, you lose the copy with the ${device}.`, color=look.ink, testId="recovery-near")
+              Plain(says="Choose another folder", press=chooseRecoveryFolder, id="recovery-folder")
+            if needs_old:
+              Field(value=recovery_typed, typed=typeRecovery, send=makeRecovery, hint="Your code now", says="Your code now", id="recovery-old")
+            if recovery.asks:
+              if lost_code:
+                text("Without it, you can’t replace your name’s key if it’s ever stolen. Everything else works.", class=Small, color=look.sub, testId="recovery-lost-says")
+              Quiet(says=(lost_code ? "I have it after all" : "I’ve lost it"), press=loseCode, id="recovery-lost")
+            Go(says=(recovery_busy ? "Making a code…" : "Make a code"), press=makeRecovery, off=(recovery_busy || needs_old && recovery_typed.trim() == ""), id="recovery-go")
+        elif saving == "show":
+          if code_out:
+            text("Write this down, and keep it away from your devices.", color=look.ink)
+            column(width="100%", gap=8, align-items="center", padding=16, box-sizing="border-box", border-radius=look.card_corner, background-color=look.panel, border-width=2, border-style="solid", border-color=look.rule, testId="recovery-code"):
+              for line in recovery_lines key=line:
+                text(line, class=Title, font-family="ui-monospace", color=look.ink)
+            text("Ferry won’t show it again. Whoever has it and the folder can be you.", class=Small, color=look.sub)
+            Go(says="I’ve written it down", press=writtenDown, off=false, id="recovery-written")
+          else:
+            text("The code is hidden, because you left Ferry.", color=look.ink, testId="recovery-hidden")
+            Go(says="Show it", press=showAgain, off=false, id="recovery-show")
+        elif saving == "check":
+          text("Type it from the paper.", color=look.ink)
+          Field(value=recovery_typed, typed=typeRecovery, send=checkRecovery, hint="32 letters and numbers", says="Recovery code", id="recovery-typed")
+          Go(says=(recovery_busy ? "Checking…" : "Check"), press=checkRecovery, off=(recovery_busy || recovery_typed.trim() == ""), id="recovery-go")
+        elif saving == "done":
+          match recovery_checked:
+            some(c):
+              column(gap=2, width="100%"):
+                text((c.works ? "Your code works" : "You need a new code"), class=Strong, color=look.ink, role="status", testId="recovery-done")
+                text((!c.works ? said(c.why) : c.older ? old_code : "The one before it doesn’t."), class=Small, color=look.sub, testId="recovery-only")
+              if c.pending:
+                text("Its folder can’t be reached now. Ferry finishes this by itself once it can.", color=look.ink, testId="recovery-pending")
+              if c.stolen:
+                text("The stolen device hears nothing new from this one. Now pair each device you still have again.", color=look.ink, testId="recovery-next")
+                text("If it was signed in to your cloud drive, change that password too. If another app on it reads your shelf, end its password under “Read in another app”.", color=look.ink)
+                if recovery.invited:
+                  text("Invitations still work. If one was on that device, end it under “Invite someone”.", color=look.ink, testId="recovery-invited")
+                if recovery.hosts:
+                  text("If it’s in a community you started, remove it there too.", color=look.ink, testId="recovery-hosts")
+                if !c.key:
+                  text("Your name’s key wasn’t replaced, because its spare isn’t here. If that device had the key, it can still share under your name.", color=look.ink, testId="recovery-key")
+                elif c.left:
+                  text("It may still be able to share under your name.", color=look.ink, testId="recovery-left")
+                if c.paired:
+                  OwnName(press=goBack)
+            none:
+              text("Your code works", class=Strong, color=look.ink)
+          Go(says="Done", press=closeRecovery, off=false, id="recovery-close")
+        elif saving == "back":
+          text("Choose the folder your devices shared, then type your code.", color=look.ink)
+          Plain(says=(recovery.folder == "" ? "Choose the folder" : `“${recovery.folder}”`), press=chooseRecoveryFolder, id="recovery-folder")
+          Field(value=recovery_typed, typed=typeRecovery, send=getBack, hint="32 letters and numbers", says="Recovery code", id="recovery-typed")
+          if leaving_for_code != "":
+            text(`This ${device} already shares with ${leaving_for_code}. Getting everything back leaves them.`, color=look.ink, role="alert", testId="recovery-leaving")
+          if replaces_name:
+            text(`This ${device} has a name of its own, and would lose it. Two devices can’t share one name, so only go on if the one that had it is gone.`, color=look.ink, role="alert", testId="recovery-replaces")
+          Go(says=(recovery_busy ? "Getting it back…" : leaving_for_code != "" ? "Leave them and go on" : code_asks ? "Use that name here" : "Get everything back"), press=getBack, off=(recovery_busy || recovery.folder == "" || recovery_typed.trim() == ""), id="recovery-go")
+        elif saving == "returned":
+          match recovered:
+            some(r):
+              text((r.here && !r.shut ? "You’re back" : "Your name is back"), class=Strong, color=look.ink, role="status", testId="recovery-returned")
+              if r.shut:
+                text("Only your name came back, because a device was shut out. If that device had this name, press “It was stolen”. Then pair this one with your others.", color=look.ink, testId="recovery-shut")
+              else:
+                text((r.here ? "What you’ve read is here again." : "What you’ve read hasn’t reached this folder yet. It comes by itself once it’s there."), color=look.ink, testId="recovery-heard")
+                text("Your comics come back from your other devices, or from wherever you kept the files. Anyone you invited needs a new invitation.", class=Small, color=look.sub)
+              if r.left:
+                text("The device you lost may still be able to share under your name.", color=look.ink, testId="recovery-left")
+            none:
+              text("You’re back", class=Strong, color=look.ink)
+          Go(says="Done", press=closeRecovery, off=false, id="recovery-close")
+          Plain(says="It was stolen", press=goStolen, id="recovery-stolen")
+        if recovery_wrong != "":
+          text(recovery_wrong, color=look.alarm, role="alert", testId="recovery-wrong")

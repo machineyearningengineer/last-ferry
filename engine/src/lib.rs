@@ -62,6 +62,7 @@ mod pile;
 mod portable;
 pub mod private;
 mod reading;
+mod recover;
 mod repair;
 mod room;
 mod rounds;

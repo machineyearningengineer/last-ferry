@@ -130,7 +130,7 @@ The idea of naming the next key in advance is from [KERI](https://arxiv.org/abs/
 
 **What this can’t do:** a release signed with a replaced key still opens, because the pages in your library didn’t change when the key did. So a thief can still make a release that looks like yours. It can’t get onto your shelf.
 
-How a program makes its keys is its own business. Ours makes all of them from 32 random bytes, and gives those to you as a spare code to keep somewhere else.
+How a program makes its keys is its own business. Ours makes all of them from 32 random bytes, and gives those to you as a spare code to keep somewhere else. [A recovery code](#a-recovery-code) can keep it for you.
 
 ## Stopping and carrying on
 
@@ -413,6 +413,25 @@ Nobody pushes. **The device that wants a chapter asks for it,** so a phone that�
 - **What comes by itself waits while the network costs something,** if the system says so. What you open doesn’t wait. That holds at both ends. A device that asks one of its own for a page nobody opened says `ferry-idle: 1`. If sending costs something there, the answer is 503 with `ferry-later: 1`, and it asks again later. Without the header it’s sent, so an older Ferry still gets everything. Nobody gets more by saying it.
 - **A computer whose address changed is looked for.** A phone isn’t. It calls the others when it’s opened. Only if both addresses are private and its port is one of the four usual ones: first at the other three, then at the same port on the last network number, 1 to 254. Nothing is announced. Whoever picks up has to prove the key that device always had before anything is said. After a miss it waits ten minutes, then twice as long each time, up to an hour.
 - **Which devices have a chapter is asked with `GET /verified/RELEASE`,** the same as for making room. The last yes is kept with its time, to show while that device is away. Nothing is ever deleted because of it.
+
+### A recovery code
+
+It gets you back after losing every device you had. Nobody else has to understand it, so this says how ours does it.
+
+**It takes two things: the code, and a folder your devices leave notes in.** The code is 16 random bytes, then the first 4 of the SHA-256 of `ferry recovery 1` and those bytes. All 20 are written as 32 letters, like a spare code, in fours. From the 16, with HKDF-SHA512 (salt `ferry recovery 1`), come the name of a file (info `id`, 16 bytes) and an AES-256-GCM-SIV key (info `seal`). The file is `recovery/` and that name in hex.
+
+**The file holds what your devices share, your key, and your spare code if it was on that device.** Then the spare code is taken off the device. What you’ve read isn’t in it, because the notes beside it have that.
+
+- **A code counts once it’s typed back.** Until then the one before it works. After that, the older file only says `replaced`, and that’s done before anything else. If its folder can’t be reached, Ferry says the older code may still work, and tries again on each sync.
+- **A wrong code changes nothing.** Everything is opened and checked before anything is written. A file with an older key than this device has for the same name is refused.
+- **If the notes haven’t arrived yet, wait, and write nothing in the folder.** A cloud drive could take an empty notice for a newer one. They’ve arrived once the notice opens and is signed by what your devices share. One that’s cut short, empty or somebody else’s hasn’t. If it never arrives, you can say so, and then what’s there is renamed, not deleted.
+- **A device that’s already somebody asks first.** It is if it has a code of its own, has invited somebody, has a public shelf, or is paired with the devices the code is for. Two devices that use one key look like one to everybody else.
+- **A stolen device is shut out with a new code.** There’s a new secret for your devices and the next key for your name. The notes under the old secret are taken out of the folder, and whatever was put in their place doesn’t stop the rest. A password you typed into another app on it works until you end that one. Every device you still have is paired again.
+- **Each device has a name of its own, and only its own code can take that name back.** Shutting out a Mac from a phone replaces the phone’s key and what they share. The Mac can still share under the Mac’s name. So once it’s shut out, get that name back with the Mac’s code, on a device you have, and shut it out again.
+- **The folder remembers that a secret was given up.** An empty copy is left under a name only that secret gives (the same HKDF with the secret, info `shut`). A code from before then brings back only its name, also on a new device that never heard of the theft.
+- **Invitations still work, and so does a place in a community.** End an invitation that was on that device. Whoever keeps the community removes the device there, because it joined with a key of its own. A community the stolen device keeps stays with it.
+
+**What this can’t do.** Whoever can still write in the folder can take that word away again, so change the cloud drive’s password too. Whoever kept an old copy of the folder, and has the old code, can still open that old copy. A device that had the spare code itself, before any code was made, may still have it, and then only a new name helps. Comics, invitations, passwords for other apps, your communities, the shelves you follow and your settings aren’t in it.
 
 ## Between ferries
 

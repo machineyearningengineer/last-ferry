@@ -9,7 +9,7 @@ use crate::{
     devices::{join, pair, sync},
     entry, gone, hide, history, invite, keep, liking, limit, pack, people, pile,
     reading::{MARK, MARKS, NOTE as JOT, NOTES, about, pages, read, reading, shift, stay, turn},
-    room, servers, sites, spare, view,
+    recover, room, servers, sites, spare, view,
 };
 const HANDS: Need = may("hands", Kind::Number, "How many files to read at once");
 pub(crate) const PLACE: Need = may("place", Kind::Text, "A place from a chapter or a star, instead of a page");
@@ -252,6 +252,7 @@ pub const ALL: &[Action] = &[
     },
     spare::SPARE,
     spare::RESTORE,
+    recover::RECOVERY,
     Action {
         name: "repair",
         says: "Mend files that went bad, with good pages from this disk or from people whose shelf listed them",

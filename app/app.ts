@@ -764,7 +764,7 @@ export async function devices(_visit: number): Promise<{ all: Device[]; news: nu
   const notes = await carried();
   const { devices: all, news, bring, rest, short } = await act("sync", notes ? { shelves: true, folder: notes } : { shelves: true });
   // A folder is known by where it is, and shown by its name.
-  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: d.id.split("/").filter(Boolean).at(-1), folder: true } : { ...d, folder: false })), news, bring, rest, short };
+  return { all: all.map((d: Device) => (d.id.startsWith("/") ? { ...d, name: called(d.id), folder: true } : { ...d, folder: false })), news, bring, rest, short };
 }
 // Which of them has a chapter. `known` is what they said before, and nobody is asked.
 type Holder = { id: string; name: string; has: string; ago: number; asked: boolean };
@@ -794,6 +794,42 @@ export async function stopCarrying(): Promise<boolean> {
   if (!(await uncarry())) throw new Error("Ferry couldn’t stop using the folder. Try again.");
   await act("sync", { folder: "" });
   return true;
+}
+// The code that gets everything back after losing a device. It's never kept, here or in the engine.
+// Where the Files app keeps what's only on a phone: its own storage, and the folders other apps show in it. Some of those apps
+// do carry a folder elsewhere, and the path doesn't say which.
+const OWN = "File Provider Storage";
+const near = (at: string) => at.split("/").includes(OWN) || at.includes("/Containers/Data/Application/");
+const called = (at: string | null) => {
+  const name = at?.split("/").filter(Boolean).at(-1) ?? "";
+  // Nobody has seen the name it has on disk.
+  return name === OWN ? "Files" : name;
+};
+export async function recoveryNow(_visit: number) {
+  const notes = await carried();
+  const { state, why, days, waiting, pending, asks, at, older, others, invited, hosts } = await act("recovery", {});
+  return { state, why: why ? why[0].toUpperCase() + why.slice(1) : "", days: days ?? 0, waiting, pending, asks, folder: called(notes || at), near: near(notes || at || ""), older: older.length > 0, paired: others.length > 0, invited, hosts };
+}
+// In fours, two to a line, the way you'd write it.
+export async function makeCode(stolen: boolean, old: string, lost: boolean): Promise<string[]> {
+  const notes = await carried();
+  if (notes) await act("sync", { folder: notes });
+  const { code } = await act("recovery", { make: true, stolen, lost, ...(old ? { code: old } : {}) });
+  const groups: string[] = code.split("-");
+  return groups.flatMap((g, i) => (i % 2 ? [] : [[g, groups[i + 1]].join(" ")]));
+}
+export async function checkCode(code: string) {
+  const { state, why, stolen, key, left, pending, older, others } = await act("recovery", { code });
+  return { works: state === "works", why: why ?? "", stolen: stolen ?? false, key: key ?? false, left: left ?? false, pending, older: older.length > 0, paired: others.length > 0 };
+}
+export async function getEverythingBack(code: string, again: boolean) {
+  const at = (await carried()) || (await act("recovery", {})).at;
+  const { back, why, left, others, replaces, shut } = await act("recovery", { back: true, at, code, again });
+  return { back, here: back && !why, left: left ?? false, others, replaces, shut: shut ?? false };
+}
+// Goes on without what you'd read, when it never arrives.
+export async function withoutReading(): Promise<boolean> {
+  return (await act("recovery", { lost: true })).back;
 }
 // A link and its drawing, for one more device of yours or for somebody you invite.
 export async function showCode(kind: string, name: string): Promise<{ link: string; code: string; typed: string | null }> {

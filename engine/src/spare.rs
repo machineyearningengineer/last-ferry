@@ -3,7 +3,7 @@
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
-    apps, disk, invite, ours,
+    apps, disk, invite, ours, recover,
 };
 use ferry_core::{
     Print, SecretKey,
@@ -40,20 +40,17 @@ const SAYS: &str = "This is the spare code for your Ferry name. Keep it somewher
 /// Letters that can't be mistaken for each other when somebody copies them by hand.
 const ABC: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/// The code, in groups of four: the spare, which key you're on, and two bytes that catch a slip of the pen.
-fn write(spare: &Spare, lock: u8) -> String {
-    let raw = [&spare[..], &[lock]].concat();
-    let raw = [&raw[..], &Print::of(&raw).as_bytes()[..2]].concat();
-    let five = raw.chunks(5).flat_map(|five| {
+/// Bytes in groups of four letters. Every five bytes are eight letters.
+pub(crate) fn letters(raw: &[u8]) -> String {
+    let eight = raw.chunks(5).flat_map(|five| {
         let bits = five.iter().fold(0u64, |all, b| all << 8 | u64::from(*b));
         (0..8).rev().map(move |n| char::from(ABC[(bits >> (n * 5) & 31) as usize]))
     });
-    let all: Vec<char> = five.collect();
+    let all: Vec<char> = eight.collect();
     all.chunks(4).map(|four| four.iter().collect::<String>()).collect::<Vec<_>>().join("-")
 }
-/// Reads it back, however it was typed.
-fn read(text: &str) -> Option<(Spare, u8)> {
-    let mut raw = vec![];
+/// Reads them back, however they were typed.
+pub(crate) fn unletters(text: &str) -> Option<Vec<u8>> {
     let value = |c: char| {
         let c = match c.to_ascii_uppercase() {
             'O' => '0',
@@ -63,14 +60,26 @@ fn read(text: &str) -> Option<(Spare, u8)> {
         ABC.iter().position(|a| char::from(*a) == c)
     };
     let all = text.chars().filter(|c| *c != '-' && !c.is_whitespace()).map(value).collect::<Option<Vec<_>>>()?;
-    for eight in all.chunks(8) {
-        let bits = eight.iter().fold(0u64, |all, n| all << 5 | *n as u64);
-        raw.extend(&bits.to_be_bytes()[3..]);
-    }
-    let (said, check) = raw.split_at_checked(33)?;
+    let (eights, rest) = all.as_chunks::<8>();
+    let five = |eight: &[usize; 8]| eight.iter().fold(0u64, |all, n| all << 5 | *n as u64).to_be_bytes();
+    rest.is_empty().then(|| eights.iter().flat_map(|eight| five(eight).into_iter().skip(3)).collect())
+}
+/// The code: the spare, which key you're on, and two bytes that catch a slip of the pen.
+fn write(spare: &Spare, lock: u8) -> String {
+    let raw = [&spare[..], &[lock]].concat();
+    letters(&[&raw[..], &Print::of(&raw).as_bytes()[..2]].concat())
+}
+pub(crate) fn read(text: &str) -> Option<(Spare, u8)> {
+    let raw = unletters(text).filter(|raw| raw.len() == 35)?;
+    let (said, check) = raw.split_at(33);
     let (spare, lock) = said.split_at(32);
-    (all.len() == 56 && Print::of(said).as_bytes().starts_with(check))
-        .then(|| Some((spare.try_into().ok()?, lock[0])))?
+    Print::of(said).as_bytes().starts_with(check).then(|| Some((spare.try_into().ok()?, lock[0])))?
+}
+/// The spare code that's still on this computer, if it's for this key.
+pub(crate) fn here(home: &Path, key: &[u8]) -> Option<Spare> {
+    let lock = SecretKey::read(key)?.lock();
+    let kept: Spare = fs::read(home.join("spare")).ok()?.try_into().ok()?;
+    (SecretKey::cut(&kept, lock)? == key).then_some(kept)
 }
 
 /// Count replacements, not restores. Only replacing a stolen key uses another one.
@@ -99,7 +108,14 @@ fn spare(a: &Asked) -> R<Answer> {
     let (here, to) = (a.home.join("spare"), Path::new(a.text("to").unwrap_or("")));
     let key = disk::key(a.home)?;
     let kept = match fs::read(&here) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("Your spare code isn't here".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(if recover::has_spare(a.home) {
+                "Your spare code isn't on this device. It's in the copy your recovery code opens, so that code does all it did"
+            } else {
+                "Your spare code isn't here"
+            }
+            .into());
+        }
         other => other?,
     };
     let kept: Spare = kept.try_into().map_err(|_| "The spare code is damaged")?;
@@ -132,6 +148,13 @@ fn still(home: &Path, what: &str, why: &dyn std::fmt::Display) -> String {
 fn restore(a: &Asked) -> R<Answer> {
     let from = Path::new(a.text("from").unwrap_or(""));
     let text = fs::read_to_string(from).map_err(|e| format!("Couldn't read {}: {e}", from.display()))?;
+    if text.lines().any(recover::likely) {
+        return Err(
+            "That's a recovery code. Use `ferry recovery --back --at DIR --code FOLDER`, where DIR is the folder your \
+                    devices leave notes in"
+                .into(),
+        );
+    }
     let mut codes = text.lines().enumerate().filter_map(|(i, line)| read(line).map(|code| (i, code)));
     let (line, (spare, was)) = codes.next().ok_or("There's no spare code in that file, or a letter in it is wrong")?;
     let stolen = a.yes("stolen");

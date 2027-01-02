@@ -233,7 +233,7 @@ final class FerryModule: ExactModule {
   private nonisolated static let notes = KeptFolder(Device.home.deletingLastPathComponent().appending(path: "ferry-notebook"))
   private nonisolated static func carry() -> String {
     guard let folder = kept.open() else { return "" }
-    for place in ["by", "f"] {
+    for place in ["by", "f", "recovery"] {
       let inside = try? FileManager.default.contentsOfDirectory(at: folder.appending(path: place), includingPropertiesForKeys: nil)
       for file in inside ?? [] { NSFileCoordinator().coordinate(readingItemAt: file, error: nil) { _ in } }
     }

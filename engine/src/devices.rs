@@ -9,6 +9,7 @@ use crate::{
     invite::SCHEME,
     known,
     ours::{self, Closed, Device, Folder, Ours},
+    recover,
     shelf::Shelf,
     sign, typed,
     way::Way,
@@ -44,6 +45,7 @@ pub(crate) fn keep_up(shelf: &Shelf, home: &Path, door: impl Fn() -> Option<Stri
 pub(crate) fn once(shelf: &Shelf, home: &Path, door: Option<String>) -> R<()> {
     shelf.set("door", door.as_deref().unwrap_or_default())?;
     gone::settle(shelf)?;
+    recover::resume(shelf, home);
     let Some(ours) = ours::ours(home)? else { return Ok(()) };
     let copier = Copier { shelf, home, keep: KEEP, say: &|_| {} };
     round(shelf, home, &ours, Some(&copier), false).map(drop)
@@ -80,9 +82,8 @@ pub(crate) fn answer(
     })
 }
 
-/// Tells your other devices what this one is called, and where it is if they can reach it. Only when that changed, or every
-/// start would look like news.
-fn here(shelf: &Shelf, home: &Path) -> R<String> {
+/// Tells your other devices what this one is called, and where it is if they can reach it. Only when that changed.
+pub(crate) fn here(shelf: &Shelf, home: &Path) -> R<String> {
     let me = whoami::device(home)?;
     if shelf.own("me")?.as_ref() != Some(&me) {
         shelf.set("me", &me)?;
@@ -193,13 +194,13 @@ fn is_ours(shelf: &Shelf, at: &str) -> R<bool> {
 }
 /// Does what your other devices said. If one of them hid something, the shelf is signed again now, because until then the
 /// people you invited are told there isn't one. If one of them brought something back, whoever said so asks for it next.
-fn settle(shelf: &Shelf, home: &Path) -> R<()> {
+pub(crate) fn settle(shelf: &Shelf, home: &Path) -> R<()> {
     let back = gone::settle(shelf)?;
     let signs = shelf.own("signer")?.is_some() && (back || shelf.own("newest")?.is_none());
     if signs { sign::refresh(shelf, home) } else { Ok(()) }
 }
 /// Whoever isn't paired again stops hearing, and nobody goes looking for them.
-fn part(shelf: &Shelf, home: &Path) -> R<()> {
+pub(crate) fn part(shelf: &Shelf, home: &Path) -> R<()> {
     for (key, _) in shelf.devices()? {
         shelf.say(key.as_bytes(), "ferry", "")?;
         shelf.say(key.as_bytes(), "name", "")?;
@@ -257,7 +258,7 @@ pub(crate) fn pair(a: &Asked) -> R<Answer> {
     let text = format!(
         "On your other device, within {MINUTES} minutes:\n  ferry join '{join}' FOLDER{short}\n\nIt works once."
     );
-    Ok(Answer::new(json!({ "link": join, "until": until, "typed": typed }), text))
+    Ok(recover::after(a, Answer::new(json!({ "link": join, "until": until, "typed": typed }), text)))
 }
 /// Which devices a pairing link is for. When they start again with a new secret, the links they made end too.
 fn group(home: &Path) -> R<String> {
@@ -302,15 +303,14 @@ pub(crate) fn join(a: &Asked) -> R<Answer> {
     settle(&shelf, a.home)?;
     let name = shelf.device_at(&door)?.unwrap_or_else(|| "your other device".into());
     let text = format!("Paired with {name}. {} came across", many(heard as u64, "thing"));
-    Ok(Answer::new(json!({ "with": name, "heard": heard, "others": [] }), text))
+    Ok(recover::after(a, Answer::new(json!({ "with": name, "heard": heard, "others": [] }), text)))
 }
 pub(crate) fn sync(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     everywhere::choose(&shelf, a)?;
+    recover::resume(&shelf, a.home);
     if let Some(folder) = a.text("folder") {
-        let at = if folder.is_empty() { String::new() } else { std::fs::canonicalize(folder)?.display().to_string() };
-        ours::secret(a.home, false)?;
-        shelf.set("notes", &at)?;
+        recover::follow(&shelf, a.home, folder)?;
     }
     let copier = Copier { shelf: &shelf, home: a.home, keep: KEEP, say: a.say };
     let shelves = a.yes("shelves").then_some(&copier);

@@ -110,6 +110,10 @@ pub(crate) fn asking(site: &Site, line: Option<Print>, asked: Option<&Request>, 
 pub(crate) fn any(shelf: &Shelf, home: &Path) -> R<bool> {
     Ok(!mine(shelf, home)?.is_empty())
 }
+/// Whether anybody has one to any shelf on this device.
+pub(crate) fn anybody(home: &Path) -> R<bool> {
+    Ok(!rows(home)?.is_empty())
+}
 pub(crate) fn is_public(shelf: &Shelf) -> R<bool> {
     Ok(shelf.own("public")?.is_some_and(|yes| yes == "1"))
 }
