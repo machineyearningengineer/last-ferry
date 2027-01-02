@@ -44,6 +44,7 @@ answer call "mark" with [5]
 answer call "starred" with []
 answer call "writtenIn" with {"release":"r2","raw":"[]","all":[]}
 answer call "jottings" with {"items":[],"next":""}
+answer call "unread" with {"count":0,"all":[]}
 answer call "notebook" with {"name":"","why":""}
 answer call "chooseNotebook" with true
 answer call "stopNotebook" with true
@@ -2692,6 +2693,44 @@ test "what you removed waits for you, and deleting it now asks first":
   clock data
   expect state sure == false
   expect tree has "none-removed"
+
+test "a comic that can't be read says why where you add more":
+  answer call "unread" with {"count":2,"all":[{"file":"Huge.cbz","name":"Huge.cbz","why":"It unpacks to far more than a comic holds","more":0},{"file":"Torn.cbz","name":"Torn.cbz","why":"Page 3.jpg: damaged","more":2}]}
+  size 466x678
+  clock data
+  tap "new"
+  clock data
+  clock settle
+  expect name "unread-open" == "Problems with 2 files"
+  tap "unread-open"
+  clock settle
+  clock data
+  expect tree has "unread"
+  expect text "unread-Huge.cbz" == "It unpacks to far more than a comic holds"
+  expect text "unread-Torn.cbz" == "Page 3.jpg: damaged, and 2 more"
+  expect tree missing "unread-more"
+
+test "a shelf with many bad files says how many, and that there are more":
+  answer call "unread" with {"count":300,"all":[{"file":"Huge.cbz","name":"Huge.cbz","why":"It unpacks to far more than a comic holds","more":0}]}
+  size 466x678
+  clock data
+  tap "new"
+  clock data
+  clock settle
+  expect name "unread-open" == "Problems with 300 files"
+  tap "unread-open"
+  clock settle
+  clock data
+  expect text "unread-more" == "And 299 more files"
+
+test "one file with something wrong is one problem":
+  answer call "unread" with {"count":1,"all":[{"file":"Huge.cbz","name":"Huge.cbz","why":"It unpacks to far more than a comic holds","more":0}]}
+  size 466x678
+  clock data
+  tap "new"
+  clock data
+  clock settle
+  expect name "unread-open" == "Problem with a file"
 
 test "you can keep a series private, and it says what went with it":
   size 466x678

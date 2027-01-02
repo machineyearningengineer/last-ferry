@@ -9,10 +9,13 @@ use rusqlite::params;
 use std::path::PathBuf;
 
 /// Who's asking. What they may not see is left out before anything is counted, so it never takes the place of what they may.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Sees {
+    #[default]
     You,
-    App { private: bool },
+    App {
+        private: bool,
+    },
 }
 impl Sees {
     /// Which series, in the words of the index.
@@ -81,7 +84,11 @@ impl Shelf {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{Temp, holds, stamp};
+    use super::super::{
+        Sift,
+        filter::Asks,
+        tests::{Temp, holds, stamp},
+    };
     use super::*;
     use std::path::Path;
 
@@ -119,6 +126,22 @@ mod tests {
         assert_eq!(found("harbour", Sees::You)?, 50);
         assert_eq!(shelf.reading_for(50, APP)?.len(), 12);
         assert_eq!(shelf.reading_for(50, Sees::App { private: true })?.len(), 50);
+        Ok(())
+    }
+    #[test]
+    fn nor_does_it_when_mihon_searches() -> R<()> {
+        let t = Temp::new();
+        let private = (0..1050).map(|n| (format!("Harbour {n:04}"), true));
+        let public = (0..12).map(|n| (format!("Harbour lights {n:02}"), false));
+        let shelf = shelf(&t, &private.chain(public).collect::<Vec<_>>())?;
+        let found = |words: &str, private| -> R<usize> {
+            let asks = Asks { words: words.into(), ..Asks::default() };
+            let said = crate::komga::list(&shelf, Sift { asks, ..Sift::default() }, 0, private)?;
+            Ok(said["content"].as_array().map_or(0, Vec::len))
+        };
+        assert_eq!(found("harbour", false)?, 12);
+        assert_eq!(found("arbour", false)?, 12, "from the middle of a name");
+        assert_eq!(found("harbour", true)?, 50);
         Ok(())
     }
     #[test]

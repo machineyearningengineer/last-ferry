@@ -16,6 +16,8 @@ use std::{
 
 /// How much to hold at once of whatever isn't a page.
 pub(super) const STEP: u64 = 1 << 20;
+/// How much of a file goes round all the hands at once. Eight pages of a comic fit, and enormous ones go one by one.
+const ROUND: u64 = 32 << 20;
 /// Bigger pictures than this are stored as they were, so a page can't ask for all the memory.
 const MEMORY: u64 = 128 << 20;
 
@@ -116,8 +118,15 @@ fn cuts(from: &Bytes) -> Vec<(u64, u64)> {
 
 /// Writes a file as pieces. `seen` gets the bytes as they were, in order.
 pub(super) fn shrink(from: &Bytes, out: &mut dyn Write, mut seen: impl FnMut(&[u8])) -> R<()> {
-    for some in cuts(from).chunks(hands()) {
-        let done = each(some, |&(start, long)| {
+    let (all, mut rest) = (cuts(from), 0);
+    while let Some(next) = all.get(rest..).filter(|next| !next.is_empty()) {
+        let (mut many, mut held) = (0, 0);
+        while many < hands() && next.get(many).is_some_and(|(_, long)| many == 0 || held + long <= ROUND) {
+            held += next.get(many).map_or(0, |(_, long)| *long);
+            many += 1;
+        }
+        rest += many;
+        let done = each(next.get(..many).unwrap_or_default(), |&(start, long)| {
             let was = from.read(start, long).ok_or("it's being changed")?;
             let small = if was.starts_with(&[0xff, 0xd8]) { smaller(&was) } else { None };
             Ok((was, small))
@@ -138,7 +147,7 @@ pub(super) fn shrink(from: &Bytes, out: &mut dyn Write, mut seen: impl FnMut(&[u
 pub(super) fn grow(file: &File, start: u64, size: u64, out: &mut dyn FnMut(&[u8]) -> R<()>) -> R<()> {
     let (mut at, end, wrong) = (start, start + size, "it's damaged inside the pack");
     while at < end {
-        let mut some = vec![];
+        let (mut some, mut held) = (vec![], 0);
         while at < end && some.len() < hands() {
             let sizes = zip::read(file, at, 8).ok_or(wrong)?;
             let (now, was) = sizes.split_at(4);
@@ -146,6 +155,10 @@ pub(super) fn grow(file: &File, start: u64, size: u64, out: &mut dyn FnMut(&[u8]
             let (now, was) = (u64::from(now), u64::from(was));
             if now == 0 || now > was || was > archive::PAGE || at + 8 + now > end {
                 return Err(wrong.into());
+            }
+            held += was;
+            if held > ROUND && !some.is_empty() {
+                break;
             }
             some.push((at + 8, now, was));
             at += 8 + now;
