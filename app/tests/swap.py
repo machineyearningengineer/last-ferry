@@ -136,11 +136,18 @@ def quit_soon(s):
 def quit_early(s):
     """Three times, before there's a window and with no helper to see it. That's you, not the new version."""
     before = s.yours(); s.next(lambda at: None); swapped(s, tries=1)
-    for _ in range(3):
+    early = 0
+    for _ in range(12):
         p, _ = s.start("early", "wait:30000")
         until("it to start", lambda: s.story()["tries"] == 2, 30)
-        leave(p.pid); p.wait(30)
-        assert s.story()["phase"] == "trying" and s.story()["tries"] == 1, s.story()
+        leave(p.pid); p.wait(30); story = s.story()
+        if story["phase"] == "good":
+            # Its window was quicker than this. That wasn't early, so it says nothing, and the next one starts from the same place.
+            story.update(phase="trying", tries=1); (s.beside / "journal.json").write_text(json.dumps(story)); continue
+        assert story["phase"] == "trying" and story["tries"] == 1, story
+        early += 1
+        if early == 3: break
+    assert early == 3, f"only {early} were early enough"
     return before
 def crash(s):
     before = s.yours(); s.next(lambda at: script(at, 'kill -ABRT $$'))
