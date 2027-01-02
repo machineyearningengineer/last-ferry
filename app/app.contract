@@ -21,7 +21,7 @@ use Deeper from "./screens/deeper.contract"
 use Bars, Reader, Waiting, asksFirst, bar_across, page_slots from "./screens/reader.contract"
 use Feedback, Privacy from "./screens/feedback.contract"
 use has_star from "./screens/keep.contract"
-use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
+use NotebookFolder, NotesList, NotesSeek, WritingDesk, no_notes from "./screens/notes.contract"
 use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
 use Hints from "./screens/hints.contract"
@@ -1659,6 +1659,7 @@ component App:
     blur("seek")
     blur("seek-here")
     blur("topics-search")
+    blur("notes-search")
   action search(value: string):
     closeMenu()
     manual_wrong = ""
@@ -2391,7 +2392,7 @@ component App:
           elif kind_of(pane_at) == "stars":
             PaneStars(at=at, turn=visit, open=paneMark)
           elif kind_of(pane_at) == "notes":
-            PaneNotes(at=at, turn=visit, tall=(window.height - bar_tall), open=paneMark)
+            PaneNotes(at=at, turn=visit, words=pane_words, typed=seekPane, tall=(window.height - bar_tall), open=paneMark)
           elif kind_of(pane_at) == "downloads":
             Arriving(traffic=traffic, sharing=(sharing_here && !failed(traffic)), changing=pending(sharing_changed), toggle=switchSharing, tall=(window.height - bar_tall), all=moving, at=at, edge=16, open=paneOpen, hush=hush, drop=drop)
           else:
@@ -2661,7 +2662,9 @@ component App:
                             text(m.series ?? m.title, class=Strong, line-clamp=1)
                             text([m.series == none ? "" : m.label, m.page > 0 ? `${m.series == none ? "Page" : "page"} ${m.page}` : m.series == none ? "All of it" : ""].filter(s => s != "").join(", "), class=Small, color=look.sub, line-clamp=1)
                 elif showing == "notes":
-                  NotebookFolder(it=book, wrong=book_wrong, edge=(20 + gutter), choose=chooseBook, stop=stopBook)
+                  NotesSeek(words=notes_words, any=(notes_sought || notes_before != "" || !noted_pages.items.isEmpty()), of=notes_of, edge=(20 + gutter), id="notes-search", typed=seekNotes, send=keysAway, all=notesOf("", ""))
+                  if notes_in == "" && notes_words == "":
+                    NotebookFolder(it=book, wrong=book_wrong, edge=(20 + gutter), choose=chooseBook, stop=stopBook)
                   if notes_before != "" || noted_pages.next != "":
                     row(padding=`0 ${20 + gutter}px 12px 20px`, gap=12):
                       if notes_before != "":
@@ -2670,8 +2673,8 @@ component App:
                         Plain(says="Older", press=olderNotes, id="notes-older")
                   if failed(noted_pages):
                     Problem(message="Ferry couldn’t load your notes.", code=(match failure(noted_pages) { case some(f) => f.code, case none => "" }), retry=true, press=retryNotes)
-                  elif noted_pages.items.isEmpty() && !pending(noted_pages):
-                    text("While you read, open the menu beside the page number and choose Write on page.", padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-notes")
+                  elif notes_before == "" && noted_pages.items.isEmpty() && !pending(noted_pages):
+                    text(no_notes(notes_words), padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-notes")
                   NotesList(all=noted_pages.items, at=at, edge=(20 + gutter), tall=tall, open=toMark)
                 elif showing == "arriving":
                   if failed(traffic):
@@ -2920,11 +2923,12 @@ component App:
               MenuRow(id="held-over", says="Open on the other side", icon="icon.swap", picked="", off=(held_id == ""), run=heldOver)
               MenuRow(id="held-pile", says="Add to a pile", icon="icon.pile", picked="", off=(held_id == ""), run=toPiles(held_id))
         elif menu == "whole":
-          Menu(says="More about this series", wide=menu_width, tall=(25 + 7 * row_tall(mac)), id="series-menu"):
+          Menu(says="More about this series", wide=menu_width, tall=(25 + 8 * row_tall(mac)), id="series-menu"):
             column(padding=8):
               MenuRow(id="series-pile", says="Add to a pile", icon="icon.pile", picked="", off=false, run=toPiles(inside))
               MenuRow(id="find-details", says="Find details", icon="icon.paper", picked="", off=false, run=looking(inside, story.title))
               MenuRow(id="series-linked", says="Linked title", icon="icon.link", picked="", off=false, run=toTie(`here ${inside}`, (story.title == "" ? called : story.title)))
+              MenuRow(id="series-notes", says="Your notes", icon="icon.marker", picked="", off=false, run=toSeriesNotes(inside, (story.title == "" ? called : story.title)))
               MenuRow(id="series-discuss", says="Discussions", icon="icon.talk", picked="", off=false, run=toTopics)
               MenuRow(id="keep-private", says=(story.private ? (traffic.audience == "public" ? "Include on public shelf" : "Include on shared shelf") : "Keep private"), icon="icon.lock", picked="", off=false, run=flipPrivate)
               MenuTear()

@@ -4,7 +4,7 @@ use Arriving, Book from "./shelf.contract"
 use ChapterRow, Others, ReadingProgress, begin from "./series.contract"
 use has_star from "./keep.contract"
 use Kept from "./filter.contract"
-use NotesList from "./notes.contract"
+use NotesList, NotesSeek, no_notes from "./notes.contract"
 use Person, View, Way from "./rail.contract"
 use About, Chapter, Heap, Mark, MarkPage, NotePage, Screen, Series, Shelf, across, art, beside_at, chapter_says, halves, kind_of, name_of, which_of, online, rowsOf, still, told_of, where, leads from "./shapes.contract"
 use Edge from "../look/edge.contract"
@@ -428,11 +428,15 @@ component PaneNotes:
   props:
     at: string
     turn: number
+    // What you're looking for in them.
+    words: string
+    typed: action
     tall: number
     open: action
   inject:
     look: Look
-  resource written = jottings(turn, after ?? "")
+  state sought = false
+  resource written = jottings(turn, after ?? "", words.trim(), "")
     pages after: string
     next (page, prev) => page.next == "" ? none : some(page.next)
     limit 16
@@ -441,12 +445,18 @@ component PaneNotes:
     refresh written
   action older:
     more written
+  action seek(value: string):
+    sought = true
+    typed(value)
+  action away:
+    blur("pane-notes-search")
   derive all = written.slice(0, 16).map(p => p.items).flat()
   view:
+    NotesSeek(words=words, any=(sought || words != "" || !all.isEmpty()), of="", edge=16, id="pane-notes-search", typed=seek, send=away, all=retry)
     if failed(written):
       Problem(message="Ferry couldn’t load your notes.", code=(match failure(written) { case some(f) => f.code, case none => "" }), retry=true, press=retry)
     elif all.isEmpty() && !pending(written):
-      text("While you read, open the menu beside the page number and choose Write on page.", padding="8px 16px", color=look.sub, testId="pane-no-notes")
+      text(no_notes(words), padding="8px 16px", color=look.sub, testId="pane-no-notes")
     NotesList(all=all, at=at, edge=16, tall=tall, open=open)
     if any_more(written.slice(0, 16)):
       row(padding="8px 16px 16px", width="100%", box-sizing="border-box"):
