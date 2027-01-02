@@ -6,6 +6,8 @@ answer call "reading" with [{"preview":null,"s":{"id":"1","title":"Blue Hour","h
 answer call "closet" with {"wearing":"Ferry","look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"],"covers":"medium","under":"everything","shelf":"grid","themes":[{"name":"Ferry","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f2f0e8, #0e1b1e)","light-dark(#0e1b1e, #e9eeed)","#ffc845","#a6b6b9","#0e1b1e","#0e1b1e","#eef2f2","light-dark(#fbfaf6, #17282c)","light-dark(#d3cfc1, #34494f)","light-dark(#525c5a, #a6b6b9)","16px","6px","99px","Ferry Words","light-dark(#0e1b1e, #ffc845)"]},{"name":"Paper","mine":false,"look":["light-dark(#b3341f, #ff9b87)","light-dark(#f4ecd8, #1f1914)","light-dark(#3a2a1a, #efe3cd)","#f2bd4a","#b1a696","#1f1914","light-dark(#3a2a1a, #1f1914)","#efe3cd","light-dark(#fbf7ef, #29231d)","light-dark(#d3c9b6, #443d35)","light-dark(#726453, #b1a696)","6px","2px","99px","ui-serif","light-dark(#3a2a1a, #f2bd4a)"]}]}
 answer call "pointedAt" with {"x":200,"y":300,"width":0,"height":0}
 answer call "steer" with true
+answer call "meter" with true
+answer call "timeSpent" with {"on": false, "begun": false, "left": "", "since": "", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
 answer call "everyStop" with false
 answer call "typedHere" with "abcdefghijklmnopqrstuvwxyz"
 answer call "unveil" with false
@@ -7200,3 +7202,128 @@ test "you can stop getting a version, and that isn't a mistake":
   expect tree missing "updates-stop"
   expect tree missing "updates-wrong"
   expect tree has "updates-take"
+
+test "nothing counts your reading until you ask, and the page says where it stays":
+  answer call "timeSpent" with {"on": false, "begun": false, "left": "", "since": "", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
+  size 466x678
+  clock data
+  tap "other"
+  tap "stats-open"
+  clock settle
+  clock data
+  expect tree has "stats-sheet"
+  expect tree has "stats-off"
+  expect tree missing "stats-over"
+  expect tree missing "stats-forget"
+  answer call "timeSpent" with {"on": true, "begun": true, "left": "", "since": "3 January 2026", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
+  answer call "countTime" with true
+  tap "stats-on"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "stats-off"
+  expect tree has "stats-none"
+  expect text "stats-since" == "Counting since 3 January 2026"
+  expect tree has "stats-pause"
+
+test "your reading stats say what was counted, and which days weren't":
+  answer call "timeSpent" with {"on": false, "begun": true, "left": "", "since": "3 January 2026", "missed": "2 days in this time weren’t counted", "total": "3 h 5 min", "also": "On 4 days, 3 chapters finished", "most": "Most between 21:00 and 22:00", "spoken": "09:00, 33%. 21:00, 67%", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": [{"id": "1", "title": "Blue Hour", "time": "3 h 5 min", "also": "3 chapters finished"}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "stats-open"
+  clock settle
+  clock data
+  expect text "stats-total" == "3 h 5 min"
+  expect text "stats-also" == "On 4 days, 3 chapters finished"
+  expect text "stats-most" == "Most between 21:00 and 22:00"
+  expect text "stats-missed" == "2 days in this time weren’t counted"
+  expect text "stats-since" == "Paused. Counted from 3 January 2026"
+  expect tree has "stats-on"
+  tap "stats-over-year"
+  clock data
+  expect state stats_over == "year"
+
+test "reading stats ask before they go, and say so when they can't":
+  answer call "timeSpent" with {"on": true, "begun": true, "left": "", "since": "3 January 2026", "missed": "", "total": "3 h 5 min", "also": "On 4 days, 3 chapters finished", "most": "Most between 21:00 and 22:00", "spoken": "09:00, 33%. 21:00, 67%", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": [{"id": "1", "title": "Blue Hour", "time": "3 h 5 min", "also": "3 chapters finished"}]}
+  size 466x678
+  clock data
+  tap "other"
+  tap "stats-open"
+  clock settle
+  clock data
+  tap "stats-drop-1"
+  expect tree has "stats-sure"
+  tap "stats-no"
+  expect tree missing "stats-sure"
+  tap "stats-forget"
+  fail call "forgetTime" as unavailable times 1
+  tap "stats-yes"
+  clock data
+  expect tree has "stats-wrong"
+  expect tree has "stats-sure"
+  answer call "forgetTime" with true
+  answer call "timeSpent" with {"on": true, "begun": true, "left": "", "since": "3 January 2026", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
+  tap "stats-yes"
+  clock data
+  clock +10
+  clock data
+  expect tree missing "stats-wrong"
+  expect tree missing "stats-sure"
+  expect tree has "stats-none"
+
+test "what you forgot is said to be there until it's gone, with nothing else left to show":
+  answer call "timeSpent" with {"on": false, "begun": false, "left": "What you forgot is still in Ferry’s files, because something else is using them. Ferry will keep trying to clear it.", "since": "", "missed": "", "total": "", "also": "", "most": "", "spoken": "", "more": "", "hours": [{"at": 0, "part": 0}, {"at": 1, "part": 0}, {"at": 2, "part": 0}, {"at": 3, "part": 0}, {"at": 4, "part": 0}, {"at": 5, "part": 0}, {"at": 6, "part": 0}, {"at": 7, "part": 0}, {"at": 8, "part": 0}, {"at": 9, "part": 0.5}, {"at": 10, "part": 0}, {"at": 11, "part": 0}, {"at": 12, "part": 0}, {"at": 13, "part": 0}, {"at": 14, "part": 0}, {"at": 15, "part": 0}, {"at": 16, "part": 0}, {"at": 17, "part": 0}, {"at": 18, "part": 0}, {"at": 19, "part": 0}, {"at": 20, "part": 0}, {"at": 21, "part": 1}, {"at": 22, "part": 0}, {"at": 23, "part": 0}], "series": []}
+  size 466x678
+  clock data
+  tap "other"
+  tap "stats-open"
+  clock settle
+  clock data
+  expect tree has "stats-off"
+  expect tree has "stats-left"
+
+test "only the chapter in front of you is timed, and never the shelf":
+  size 466x678
+  clock data
+  clock +10
+  clock data
+  expect state timing == ""
+  expect sent meter times == 1
+  tap "other"
+  tap "stats-open"
+  clock settle
+  expect state timing == ""
+
+test "a page you're reading is timed until a sheet covers it":
+  size 466x678
+  at "/read/r2"
+  clock settle
+  clock data
+  expect state timing == "r2"
+  tap "reader-links"
+  tap "reader-discuss"
+  clock settle
+  expect state timing == ""
+
+test "a chapter beside the page is timed while you're on it, and not once it's shut":
+  size 1280x800
+  answer call "editions" with [{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"2","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}]
+  clock data
+  tap "series-1"
+  clock settle
+  clock data
+  tap "others-r5"
+  clock settle
+  clock data
+  answer call "chapter" with {"usual":0.68,"firsts":[],"release":"r5","gaps":[],"asks":false,"id":"1","title":"Chapter 2","label":"Chapter 2","name":"","maker":"Moth","lang":"English","series":"Blue Hour","all":[{"at":1,"print":"p1","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":2,"print":"p2","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":3,"print":"p3","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":4,"print":"p4","wide":2000,"tall":1467,"opens":true,"alt":null},{"at":5,"print":"p5","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":6,"print":"p6","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":7,"print":"p7","wide":1000,"tall":1467,"opens":true,"alt":null},{"at":8,"print":"p8","wide":1000,"tall":1467,"opens":true,"alt":null}],"book":"[]","shift":"","shifted":false,"way":"ltr","leftward":false,"chosen":false,"start":5,"opening":null,"marks":[1],"others":[{"title":"Chapter 2","label":"Chapter 2","name":"","date":"","maker":"Zed","lang":"English","revision":1,"volume":null,"number":"2","release":"r9","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null}],"before":{"title":"Chapter 1","label":"Chapter 1","name":"Fog","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"1","release":"r1","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"after":{"title":"Chapter 5","label":"Chapter 5","name":"","date":"","maker":"Moth","lang":"English","revision":1,"volume":null,"number":"5","release":"r5","page":null,"pages":8,"done":false,"away":"","newer":null,"fixed":null,"note":null,"changed":null},"missing":2,"elsewhere":null}
+  tap "read-beside"
+  clock settle
+  clock data
+  clock +300
+  clock data
+  expect state side_by == true
+  expect state timing == "r5"
+  tap "pane-close"
+  clock settle
+  expect state timing == ""

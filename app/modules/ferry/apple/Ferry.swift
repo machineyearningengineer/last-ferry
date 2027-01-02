@@ -61,6 +61,7 @@ final class FerryModule: ExactModule {
       switch name {
       case "online-reader": try await OnlinePlaces.shared.answer(told)
       case "online-shapes": try Shapes.shared.answer(told)
+      case "stats": try await Reading.shared.ask(told)
       case "online-shape": try await StreamPages.shared.shape(told)
       #if os(macOS)
         case "update-take": await Renewal.take(told)
@@ -90,6 +91,10 @@ final class FerryModule: ExactModule {
     }
   }
 
+  func meter(context: CallContext, args: LocalFerry_MeterArgs) async throws -> Bool {
+    await Reading.shared.hear(args.what, args.release)
+    return true
+  }
   func copying(context: CallContext) -> AsyncStream<String> { device.imports.stream }
 
   func woke(context: CallContext) -> AsyncStream<Int64> {

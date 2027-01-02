@@ -22,6 +22,7 @@ use Bars, Reader, Waiting, asksFirst, bar_across, page_slots from "./screens/rea
 use Feedback, Privacy from "./screens/feedback.contract"
 use Updates from "./screens/updates.contract"
 use has_star from "./screens/keep.contract"
+use Stats from "./screens/stats.contract"
 use NotebookFolder, NotesList, NotesSeek, WritingDesk, no_notes from "./screens/notes.contract"
 use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
@@ -72,6 +73,7 @@ routes nav:
   dress "/dress" modal detents="45%,large" undimmed="45%"
   marks "/marks" modal detents="fit-content,large"
   notes "/notes" modal detents="fit-content,large"
+  stats "/stats" modal detents="fit-content,large"
   copy "/copy" modal detents="fit-content,large"
   devices "/devices" modal detents="fit-content,large"
   servers "/servers" modal detents="fit-content,large"
@@ -111,7 +113,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "updates" => "Updates", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "updates" => "Updates", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "unread" => "Problems", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case "stats" => "Reading stats", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -247,6 +249,7 @@ component App:
   members "./screens/keep.contract"
   members "./screens/end.contract"
   members "./screens/notes.contract"
+  members "./screens/stats.contract"
   members "./screens/discussion.contract"
   members "./screens/servers.contract"
   members "./screens/linked.contract"
@@ -2687,6 +2690,8 @@ component App:
                   elif notes_before == "" && noted_pages.items.isEmpty() && !pending(noted_pages):
                     text(no_notes(notes_words), padding=`0 ${20 + gutter}px 32px 20px`, color=look.sub, testId="no-notes")
                   NotesList(all=noted_pages.items, at=at, edge=(20 + gutter), tall=tall, open=toMark)
+                elif showing == "stats":
+                  Stats(tall=tall, edge=(20 + gutter), it=stats_now, waiting=(pending(stats_now) && stats_now.hours.isEmpty()), lost=failed(stats_now), why=(match failure(stats_now) { case some(f) => f.code, case none => "" }), wrong=stats_wrong, over=stats_over, asking=stats_asking, again=statsAgain, pick=statsOver, count=statsCount, ask=statsAsk, forget=statsForget, save=statsSave)
                 elif showing == "arriving":
                   if failed(traffic):
                     Problem(message="Ferry couldn’t check guest sharing.", code=(match failure(traffic) { case some(f) => f.code, case none => "" }), retry=true, press=checkSharing)
@@ -2894,10 +2899,11 @@ component App:
             column(padding-top=16):
               Wardrobe(tall=min(720, screen.height - 84), edge=20, it=closet, wearing=wearing, wrong=(theme_wrong != "" ? theme_wrong : match failure(styled) { case some(f) => said(f.message), case none => "" }), pick=wearTheme, set_covers=setCovers, set_under=setUnder, set_shelf=setShelf, bring=bring, drop=undress, moves=moves, setMoves=setMoves, inked=inked, setInked=setInked)
         elif menu == "other":
-          Menu(says="More shelf options", wide=menu_width, tall=(43 + (10 + (hidden_parts.isEmpty() ? 0 : 1) + (mac ? 1 : 0)) * row_tall(mac)), id="shelf-menu"):
+          Menu(says="More shelf options", wide=menu_width, tall=(43 + (11 + (hidden_parts.isEmpty() ? 0 : 1) + (mac ? 1 : 0)) * row_tall(mac)), id="shelf-menu"):
             column(padding=8):
               MenuRow(id="marks", says="Starred", icon="icon.star", picked="", off=false, run=toMarks)
               MenuRow(id="notes", says="Your notes", icon="icon.marker", picked="", off=false, run=toNotes)
+              MenuRow(id="stats-open", says="Reading stats", icon="icon.ring", picked="", off=false, run=toStats)
               if !empty:
                 MenuRow(id="batch-open", says="Edit multiple series", icon="icon.tick", picked="", off=false, run=selectSeveral("all"))
               if !hidden_parts.isEmpty():

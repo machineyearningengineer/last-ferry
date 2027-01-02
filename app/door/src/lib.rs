@@ -40,6 +40,9 @@ fn act(name: &str, told: &str) -> R<Value> {
     if name == "checkpoint" {
         return room.checkpoint(told);
     }
+    if name == "stats" {
+        return room.stats(told);
+    }
     if name == "finder-drop" {
         let (folder, pile, names): (PathBuf, String, Vec<String>) = serde_json::from_str(told)?;
         room.dropped(&folder, &pile, &names)?;
@@ -248,6 +251,13 @@ mod tests {
         assert!(
             window(json!({"op":"preview","window":2,"revision":1,"recipient":"b".repeat(64)}))["error"].is_string()
         );
+
+        // How long you read for stays behind it too, so no agent, guest or command can ask.
+        assert!(find("stats").is_none());
+        let stats = |request: Value| say(false, "stats", &request.to_string());
+        assert_eq!(stats(json!({"op":"look","day":"2026-03-02","over":"all"}))["on"], false);
+        assert!(stats(json!({"op":"on","day":"2026-03-02"}))["error"].is_null());
+        assert_eq!(stats(json!({"op":"look","day":"2026-03-02","over":"month"}))["since"], "2026-03-02");
 
         // Somebody else's shelf is copied while the app does other things. Nobody waits for it.
         let (theirs, key) = (dir.join("theirs/Blue Hour/Chapter 1"), dir.join("their-data"));

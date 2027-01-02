@@ -23,6 +23,9 @@ module:
   async discussion(action: string, group: string, told: string) -> string
   // Goes up each time the app comes back to the front.
   stream woke: int latest-value
+  // Times your reading, if you've asked for that. `what` is "at" for the chapter you're reading now, or none, "turn" for a sign
+  // that you're still there, and "done" when you reach its end.
+  async meter(what: string, release: string) -> bool
   stream copying: string latest-value
   // Lets somebody choose files, and says how many were added. Not `present`: Exact refuses those from a menu in the bar.
   async add() -> int

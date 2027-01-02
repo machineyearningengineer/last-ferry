@@ -69,6 +69,7 @@ members App:
   action twoSave(n: number, jump: bool):
     two_saved = n
     send two_place = readTo(two, n, jump)
+    turnedTo(two, n >= two_total && !jump)
   action twoRetry:
     twoSave(two_saved, true)
   action twoFresh(from: number):
