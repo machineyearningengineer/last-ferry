@@ -1,6 +1,6 @@
 //! What everything is called, and finding it again. The work done depends on what was typed, not on how big the shelf is.
 pub(super) mod letters;
-use super::{Shelf, bytes, chapters::Chapter, rows::Series};
+use super::{Shelf, bytes, chapters::Chapter, rows::Series, shown_to::Sees};
 use crate::{
     R,
     about::{self, About, Kind},
@@ -209,29 +209,33 @@ impl Shelf {
         self.chapters(series, out)
     }
 
-    fn with(&self, pieces: &str) -> R<Vec<i64>> {
-        let sql = "select rowid from piece where piece match ? limit ?";
-        self.db.all(sql, params![pieces, FAR as i64], |r| r.get(0))
+    fn with(&self, pieces: &str, sees: Sees) -> R<Vec<i64>> {
+        let only = match sees {
+            Sees::You => String::new(),
+            Sees::App { .. } => format!("and exists(select 1 from name where id = piece.rowid and {})", sees.names()),
+        };
+        let sql = format!("select rowid from piece where piece match ? {only} limit ?");
+        self.db.all(&sql, params![pieces, FAR as i64], |r| r.get(0))
     }
     fn names(&self, ids: impl IntoIterator<Item = i64>) -> R<Vec<Name>> {
         let one = |id| self.db.one(&format!("{NAME} where id = ? and yours >= 0"), [id], Name::read);
         Ok(ids.into_iter().map(one).collect::<R<Vec<_>>>()?.into_iter().flatten().collect())
     }
     /// Names that fit what was typed. A name that begins with it is always among them, however many others there are.
-    fn fitting(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
-        let sql = format!("{NAME} where folded >= ? and folded < ? and yours >= 0 order by folded limit ?");
+    fn fitting(&self, asked: &str, sees: Sees) -> R<Vec<(Fit, Name)>> {
+        let sql = format!("{NAME} where folded >= ? and folded < ? and {} order by folded limit ?", sees.names());
         let end = format!("{asked}\u{10ffff}");
         let begins = self.db.all(&sql, params![asked, end, FAR as i64], Name::read)?;
         let mut had: BTreeSet<i64> = begins.iter().map(|n| n.id).collect();
         let required = needed(asked).iter().map(|p| hex(p.as_bytes())).collect::<Vec<_>>();
         let all = required.join(" AND ");
-        let rest = self.names(self.with(&all)?.into_iter().filter(|id| !had.contains(id)))?;
+        let rest = self.names(self.with(&all, sees)?.into_iter().filter(|id| !had.contains(id)))?;
         let mut hits: Vec<_> =
             begins.into_iter().chain(rest).filter_map(|n| Some((fit(asked, &n.folded)?, n))).collect();
         if eligible(asked) {
             let extra = required.iter().map(|token| format!("r{token}")).collect::<Vec<_>>().join(" AND ");
             had.extend(hits.iter().map(|(_, n)| n.id));
-            for n in self.names(self.with(&extra)?.into_iter().filter(|id| !had.contains(id)))? {
+            for n in self.names(self.with(&extra, sees)?.into_iter().filter(|id| !had.contains(id)))? {
                 if let Some(rank) = reading(asked, &n.shown) {
                     hits.push((rank, n));
                 }
@@ -241,15 +245,20 @@ impl Shelf {
     }
     /// The series with a name of one of these kinds that fits.
     pub(super) fn named(&self, asked: &str, kinds: &[Kind]) -> R<BTreeSet<i64>> {
-        Ok(self.fitting(asked)?.into_iter().filter(|(_, n)| kinds.contains(&n.kind)).map(|(_, n)| n.part).collect())
+        Ok(self
+            .fitting(asked, Sees::You)?
+            .into_iter()
+            .filter(|(_, n)| kinds.contains(&n.kind))
+            .map(|(_, n)| n.part)
+            .collect())
     }
     /// The closest names, for when something was misspelt. The rarest pieces say the most, so those are followed.
-    fn guess(&self, asked: &str) -> R<Vec<(Fit, Name)>> {
+    fn guess(&self, asked: &str, sees: Sees) -> R<Vec<(Fit, Name)>> {
         let mut score: HashMap<i64, f64> = HashMap::new();
         for piece in pieces(asked).iter().take(200) {
             let token = hex(piece.as_bytes());
             let token = if eligible(asked) { format!("{token} OR r{token}") } else { token };
-            let ids = self.with(&token)?;
+            let ids = self.with(&token, sees)?;
             for id in &ids {
                 *score.entry(*id).or_default() += 1.0 / (ids.len() as f64).sqrt();
             }
@@ -261,14 +270,18 @@ impl Shelf {
     }
     /// The series that fit best, and whether that took a guess. Each one is listed once, for its best name.
     pub(crate) fn find(&self, words: &str, most: usize) -> R<(Vec<Hit>, bool)> {
+        self.find_for(words, most, Sees::You)
+    }
+    /// The same, among what somebody may see.
+    pub(crate) fn find_for(&self, words: &str, most: usize, sees: Sees) -> R<(Vec<Hit>, bool)> {
         let asked = query(words);
         if asked.is_empty() {
             return Ok((Vec::new(), false));
         }
-        let mut all = self.fitting(&asked)?;
+        let mut all = self.fitting(&asked, sees)?;
         let guess = all.is_empty();
         if guess {
-            all = self.guess(&asked)?;
+            all = self.guess(&asked, sees)?;
         }
         all.sort_by(|(a, x), (b, y)| {
             let rank = |fit: &Fit, n: &Name| (Reverse(*fit), n.kind, n.folded.len());

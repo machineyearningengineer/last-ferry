@@ -1,13 +1,14 @@
 //! Hands out pages straight from the files they're in. Anyone can ask, so every request is treated as hostile.
 use crate::{
-    R, answers, devices,
+    R, apps, community, devices,
     door::{Door, Seat},
     given::{Body, answer},
     guests::{Guests, write_down},
     handover::{self, Busy, Desk},
     hear::{given, listen},
     invite,
-    limit::{self, Day},
+    limit::Day,
+    opds,
     owner::{self, Pass},
     reading, rounds,
     shelf::Shelf,
@@ -29,6 +30,7 @@ use std::{
     time::Duration,
 };
 
+mod sent;
 pub(crate) const JSON: &str = "application/json";
 const GUESTS: usize = 256;
 const EACH: usize = 32; // Per known guest. A browser uses about six connections and a copy uses five.
@@ -98,30 +100,6 @@ impl Site {
         }
         out
     }
-    /// Whether there's enough of the day left to send them this. With no `who` it isn't counted.
-    fn may_send(&self, who: Option<IpAddr>, n: u64) -> Option<u64> {
-        let Some(who) = who else { return Some(0) };
-        self.with(|shelf| {
-            let most = limit::most(shelf)?;
-            let mut day = lock(&self.day);
-            if day.is_none() {
-                *day = Some(Day::last(shelf)?);
-            }
-            Ok(day.as_mut().and_then(|d| d.take(answers::now(), who, n, most)))
-        })
-        .inspect_err(|e| eprintln!("ferry: {e}"))
-        .ok()
-        .flatten()
-    }
-    /// Writes down what was sent. They never got the last `left` bytes of it.
-    fn sent(&self, day: u64, who: Option<IpAddr>, requested: u64, left: u64) {
-        let Some(who) = who else { return };
-        if let Some(all) = lock(&self.day).as_mut()
-            && let Err(e) = all.finish(&lock(&self.first), day, who, requested, left)
-        {
-            eprintln!("ferry: {e}");
-        }
-    }
 }
 
 fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
@@ -139,7 +117,7 @@ fn serve(site: &Site, s: TcpStream, who: Guest<'_>, guest: Busy<'_>) -> R<()> {
 /// stranger can't learn whose ferry this is, what's on it, or what state it's in.
 fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, guest: Busy<'_>) -> io::Result<()> {
     let (who, mut kept, mut note, mut guest, mut way) = (at.who, vec![], None, Some(guest), None);
-    let mut meeting = None;
+    let (mut meeting, mut seat) = (None, community::Seat::default());
     let near = who.is_loopback();
     loop {
         // The first question is timed from when they came in. Each one after that gets time of its own.
@@ -147,7 +125,25 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
             s.give(PATIENCE);
         }
         let (heard, caller) = match listen(s, &mut kept) {
-            Ok(Some(head)) => owner::who(site, &head, near, line, &mut way),
+            Ok(Some(head)) => {
+                // Another reading app has a password of its own, and only ever gets the catalogue.
+                if line.is_none()
+                    && let Some((asked, app)) = apps::asked(site, &head)
+                {
+                    s.give(PATIENCE);
+                    if crate::disk::sharing(&site.home).is_err() {
+                        return s.write_all(Refusal::Busy.reply().as_bytes());
+                    }
+                    at.known();
+                    let _busy = guest.take().unwrap_or_else(|| site.desk.start());
+                    opds::serve(site, s, &asked, &app)?;
+                    if !asked.stay || site.desk.leaving() {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                owner::who(site, &head, near, line, &mut way)
+            }
             Ok(None) => return Ok(()),
             Err(no) => (Err(no), invite::asking(site, line, None, &mut way)),
         };
@@ -173,15 +169,23 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         if !(site.pass.app && caller == Caller::Owner) && crate::disk::sharing(&site.home).is_err() {
             return s.write_all(Refusal::Busy.reply().as_bytes());
         }
-        if matches!(way.as_ref().map(|way| way.caller), Some(Caller::Mine | Caller::Guest)) {
+        // A member whose invitation has ended only hears that, so they get no better place than anybody.
+        if way.as_ref().is_some_and(|way| match way.caller {
+            Caller::Mine | Caller::Guest => true,
+            Caller::Member => way.scope.is_some(),
+            _ => false,
+        }) {
             at.known();
         }
         // Between two questions they aren't being served, so nobody waits for them.
         let _busy = guest.take().unwrap_or_else(|| site.desk.start());
         // Your own devices aren't guests, so they don't wait for a pause to end or count towards a limit.
-        if line.is_some() {
+        if let Some(secret) = line {
             let given = |size| given(s, &mut kept, size, PATIENCE);
-            let ours = site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given));
+            let ours = match way.as_ref().filter(|way| way.caller == Caller::Member) {
+                Some(way) => community::answer(&site.home, &asked, way, secret, &mut seat, given),
+                None => site.with(|shelf| devices::answer(shelf, &site.home, &asked, caller, &mut note, given)),
+            };
             if let (Some(thing), Some(said)) =
                 (asked.thing, ours.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten())
             {

@@ -3,7 +3,7 @@
 use crate::{
     R,
     answers::now,
-    coming,
+    coming, community,
     copy::{KEEP, busy, sweep, turn},
     repair, scan,
     shelf::{Shelf, own::clear_old},
@@ -29,7 +29,7 @@ const OFTEN: Duration = Duration::from_secs(600);
 /// Starts looking after it, for as long as `open` has somebody holding it. An app looks for new files itself, whenever it
 /// comes to the front.
 pub(crate) fn start<T: Send + Sync + 'static>(shelf: &Shelf, home: &Path, app: bool, open: &Weak<T>) {
-    for job in [keep, watch::keep].into_iter().take(if app { 1 } else { 2 }) {
+    for job in [keep, community::keep, watch::keep].into_iter().take(if app { 2 } else { 3 }) {
         let (home, open) = (home.to_path_buf(), open.clone());
         match shelf.again(&home) {
             Ok(shelf) => drop(spawn(move || job(&shelf, &home, &|| open.strong_count() > 0))),

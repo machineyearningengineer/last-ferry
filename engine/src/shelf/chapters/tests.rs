@@ -85,6 +85,19 @@ fn a_story_never_turns_round_half_way() {
             "your choice comes first, but never shrinks a strip to a sliver"
         );
     }
+    // Reading it as a strip doesn't change which way is on.
+    let said = all.iter().find(|s| s.title == "Said Once").unwrap();
+    let work = shelf.works(&[], 99).unwrap().into_iter().find(|w| w.series.as_deref() == Some("Said Once")).unwrap();
+    for (chosen, way, left) in [
+        (None, "rtl", true),
+        (Some(Way::Down), "down", true),
+        (Some(Way::Ltr), "ltr", false),
+        (Some(Way::Rtl), "rtl", true),
+    ] {
+        shelf.turn(said, chosen).unwrap();
+        let open = crate::reading::chapter(&shelf, &work).unwrap();
+        assert_eq!((&open["way"], &open["leftward"]), (&way.into(), &left.into()));
+    }
 }
 #[test]
 fn gaps_close_as_chapters_arrive() {

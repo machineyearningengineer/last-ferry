@@ -1,19 +1,24 @@
 // Every key Ferry answers to, once. The keys themselves, the Mac's menus and the sheet that lists them all come from
 // `every_key`, so none of them can say something the others don't.
-use Cap from "../look/parts.contract"
+use Pill, Quiet from "../look/parts.contract"
 use Look, Name, Small, Strong from "../look/style.contract"
 use { steer } from "local/ferry"
 
 // `on` is where it works: home, series, there, read, strip, sheet, menu or first. `keys` are chords, written the way
-// `aria-keyshortcuts` writes them. `menu` is the menu it's in on a Mac, if it has a chord with Command.
+// `aria-keyshortcuts` writes them. `KeyW` is the key where W is on an American keyboard, whatever it types on yours, so the
+// four under your left hand are always together. `menu` is the menu it's in on a Mac, if it has a chord with Command.
 type Key = { id: string, says: string, on: string, keys: string, menu: string }
 type KeyGroup = { id: string, says: string }
+// One cap in the list. `slot` is which of the keys you can change it is, or -1 for one that stays put.
+type KeyCap = { word: string, slot: number }
 
-fn every_key() -> Key[] = [
-  Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp k", menu=""),
-  Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown j", menu=""),
-  Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft h", menu=""),
-  Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight l", menu=""),
+fn every_key() -> Key[82] = [
+  Key(id="up", says="Move up", on="home series there sheet menu first", keys="ArrowUp KeyW k", menu=""),
+  Key(id="down", says="Move down", on="home series there sheet menu first", keys="ArrowDown KeyS j", menu=""),
+  Key(id="left", says="Move left", on="home series there sheet menu first", keys="ArrowLeft KeyA h", menu=""),
+  Key(id="right", says="Move right", on="home series there sheet menu first", keys="ArrowRight KeyD l", menu=""),
+  Key(id="part-on", says="The next part of the window", on="home series there sheet menu", keys="Tab", menu=""),
+  Key(id="part-back", says="The part before", on="home series there sheet menu", keys="Shift+Tab", menu=""),
   Key(id="page-up", says="Up a screen", on="home series there sheet", keys="PageUp", menu=""),
   Key(id="page-down", says="Down a screen", on="home series there sheet", keys="PageDown", menu=""),
   Key(id="top", says="The first one", on="home series there sheet", keys="Home g", menu=""),
@@ -21,17 +26,17 @@ fn every_key() -> Key[] = [
   Key(id="start", says="Open", on="home series there sheet menu first", keys="Enter Space", menu=""),
   Key(id="act", says="Everything else you can do with it", on="home series", keys="m Control+Enter", menu=""),
   Key(id="carry", says="Carry on reading", on="home series", keys="c Meta+r", menu="file"),
-  Key(id="turn-left", says="Turn to the left", on="read", keys="ArrowLeft h", menu=""),
-  Key(id="turn-right", says="Turn to the right", on="read", keys="ArrowRight l", menu=""),
-  Key(id="read-on", says="Read on", on="read strip", keys="Space ArrowDown PageDown j", menu=""),
-  Key(id="read-back", says="Read back", on="read strip", keys="Shift+Space ArrowUp PageUp k", menu=""),
+  Key(id="turn-left", says="The page to the left", on="read strip", keys="ArrowLeft KeyA h", menu=""),
+  Key(id="turn-right", says="The page to the right", on="read strip", keys="ArrowRight KeyD l", menu=""),
+  Key(id="read-on", says="Read on", on="read strip", keys="Space ArrowDown PageDown KeyS j", menu=""),
+  Key(id="read-back", says="Read back", on="read strip", keys="Shift+Space ArrowUp PageUp KeyW k", menu=""),
   Key(id="page-first", says="First page", on="read strip", keys="Home g", menu=""),
   Key(id="page-last", says="Last page", on="read strip", keys="End G", menu=""),
   Key(id="page", says="Go to a page", on="read strip", keys="Meta+g", menu="go"),
   Key(id="tenth", says="Go to that many tenths of it", on="read strip", keys="0 1 2 3 4 5 6 7 8 9", menu=""),
   Key(id="return", says="Return after a jump", on="read strip", keys="Meta+Enter", menu="go"),
-  Key(id="chapter-left", says="Chapter to the left", on="read", keys="Shift+ArrowLeft H", menu=""),
-  Key(id="chapter-right", says="Chapter to the right", on="read", keys="Shift+ArrowRight L", menu=""),
+  Key(id="chapter-left", says="The chapter to the left", on="read strip", keys="KeyQ Shift+ArrowLeft Shift+KeyA H", menu=""),
+  Key(id="chapter-right", says="The chapter to the right", on="read strip", keys="KeyE Shift+ArrowRight Shift+KeyD L", menu=""),
   Key(id="next", says="Next chapter", on="read strip", keys="n Meta+ArrowDown", menu="go"),
   Key(id="previous", says="Previous chapter", on="read strip", keys="p Meta+ArrowUp", menu="go"),
   Key(id="bookmark", says="Star this page", on="read strip", keys="b Meta+d", menu="file"),
@@ -44,16 +49,16 @@ fn every_key() -> Key[] = [
   Key(id="beside", says="Open something beside it, or close it", on="home series there read strip", keys="\\ Meta+\\", menu="view"),
   Key(id="just", says="Just the page, or the whole window", on="read strip", keys="v", menu=""),
   Key(id="fill", says="Fill the screen, or stop", on="read strip", keys="f", menu=""),
-  Key(id="how", says="How it reads", on="read strip", keys="a", menu=""),
+  Key(id="how", says="How it reads", on="read strip", keys="r", menu=""),
   Key(id="find", says="Search", on="home series there read strip sheet", keys="/ Meta+f", menu="go"),
   Key(id="filter", says="Filter", on="home", keys="f Meta+Shift+f", menu="view"),
-  Key(id="rail", says="Parts of your shelf", on="home", keys="s Control+Meta+s", menu="view"),
+  Key(id="rail", says="Parts of your shelf", on="home", keys="Control+Meta+s", menu="view"),
   Key(id="all", says="Everything", on="home", keys="Meta+1", menu="view"),
   Key(id="reading", says="Reading now", on="home", keys="Meta+2", menu="view"),
   Key(id="new", says="Not started", on="home", keys="Meta+3", menu="view"),
   Key(id="done", says="Finished", on="home", keys="Meta+4", menu="view"),
-  Key(id="add", says="Add to shelf", on="home", keys="a Meta+o", menu="file"),
-  Key(id="arriving", says="Downloads", on="home", keys="d", menu=""),
+  Key(id="add", says="Add to shelf", on="home", keys="Meta+o", menu="file"),
+  Key(id="arriving", says="Downloads", on="home", keys="Alt+Meta+l", menu="view"),
   Key(id="order", says="Turn the list over", on="series", keys="r", menu=""),
   Key(id="more", says="More", on="home series read strip", keys="o", menu=""),
   Key(id="undo", says="Undo", on="home series", keys="u Meta+z", menu=""),
@@ -64,26 +69,126 @@ fn every_key() -> Key[] = [
 ]
 
 // What was pressed, written the way the list writes it. Shift is already in a letter or a mark, so it's only said for the rest.
-fn chord(key: string, shift: bool, control: bool, option: bool, command: bool) -> string = `${control ? "Control+" : ""}${option ? "Alt+" : ""}${command ? "Meta+" : ""}${shift && (key.length > 1 || key == " " || command) ? "Shift+" : ""}${key == " " ? "Space" : command ? key.toLowerCase() : key}`
+// Caps Lock makes a capital without it, and that's still the small letter.
+fn chord(key: string, shift: bool, control: bool, option: bool, command: bool) -> string = `${control ? "Control+" : ""}${option ? "Alt+" : ""}${command ? "Meta+" : ""}${shift && (key.length > 1 || key == " " || command) ? "Shift+" : ""}${key == " " ? "Space" : command || (key.length == 1 && !shift) ? key.toLowerCase() : key}`
 fn has(words: string, word: string) -> bool = words.split(" ").includes(word)
-fn key_for(place: string, pressed: string) -> string = first(every_key().filter(k => has(k.on, place) && has(k.keys, pressed)).map(k => k.id)) ?? ""
+// Where the key is, written the way the list writes it. Nothing, if it isn't a letter or something else is held with it.
+fn is_letter(key: string) -> bool = key.length == 1 && "abcdefghijklmnopqrstuvwxyz".includes(key.toLowerCase())
+fn spot(key: string, code: string, shift: bool, more: bool) -> string = more ? "" : code.startsWith("Key") ? `${shift ? "Shift+" : ""}${code}` : code == "" && is_letter(key) ? `${shift ? "Shift+" : ""}Key${key.toUpperCase()}` : ""
+// The letter an American keyboard has there, for a keyboard that types nothing in the list.
+fn letter_at(spot: string) -> string = spot == "" ? "" : spot.startsWith("Shift+") ? spot.slice(-1) : spot.slice(-1).toLowerCase()
+// Where it is comes first, then what it types, then what it would type on an American keyboard.
+fn key_for(all: Key[82], place: string, pressed: string, at: string) -> string = first([at, pressed, letter_at(at)].filter(c => c != "").map(c => all.filter(k => has(k.on, place) && has(k.keys, c)).map(k => k.id)).flat()) ?? ""
 // The pages turn themselves, so they're given their part of the list: a chord and what it does, on a line each.
-fn book_keys() -> string = every_key().filter(k => has(k.on, "read")).map(k => k.keys.split(" ").map(c => `${c}\t${k.id}\t${k.says}`)).flat().join("\n")
+fn book_keys(all: Key[82]) -> string = all.filter(k => has(k.on, "read")).map(k => k.keys.split(" ").filter(c => c != "").map(c => `${c}\t${k.id}\t${k.says}`)).flat().join("\n")
 
-fn cap(key: string) -> string = match key { case "ArrowLeft" => "←", case "ArrowRight" => "→", case "ArrowUp" => "↑", case "ArrowDown" => "↓", case "Enter" => "Return", case "Escape" => "Esc", case "PageUp" => "Page Up", case "PageDown" => "Page Down", case "Backspace" => "⌫", case _ => key.length > 1 ? key : key == key.toLowerCase() ? key.toUpperCase() : `⇧${key}` }
-fn spelt(chord: string) -> string = chord.split("+").filter(x => x != "").isEmpty() ? chord : `${chord.includes("Control+") ? "⌃" : ""}${chord.includes("Shift+") ? "⇧" : ""}${chord.includes("Meta+") ? "⌘" : ""}${cap(first(chord.split("+").slice(-1)) ?? "")}`
-fn caps(k: Key) -> string[] = k.id == "tenth" ? ["0–9"] : k.keys.split(" ").map(c => spelt(c))
+// The keys you've changed are kept as `id`, a tab, and then what its letters and marks are now, in order. `none` is one you've
+// emptied. Arrows, Return, Space, Tab, Esc and anything with Command stay put, so you can't lock yourself out. So do numbers.
+fn movable(word: string) -> bool = word.length == 1 ? !"0123456789".includes(word) : word.startsWith("Key") || word.startsWith("Shift+Key")
+fn usual(k: Key) -> string[] = k.keys.split(" ").filter(c => movable(c))
+fn slots(k: Key, changes: string[]) -> string[] = match first(changes.filter(c => c.startsWith(`${k.id}\t`))) { case some(c) => kept(usual(k), c.slice(k.id.length + 1).split(" ")), case none => usual(k) }
+// What was kept can be from another version, with more keys or fewer. One that can't be yours is the same as none.
+fn kept(came: string[], now: string[]) -> string[] = (came.isEmpty() ? ["none"] : came).map((_, i) => movable(nth(now, i)) ? nth(now, i) : "none")
+fn nth(all: string[], n: number) -> string = first(all.slice(n, n + 1)) ?? "none"
+// What the list shows for it. Something that only has a key with Command has room for one of its own.
+fn caps(k: Key, changes: string[]) -> KeyCap[] = laid(k.keys.split(" ").map(c => KeyCap(word=c, slot=(movable(c) ? 0 : -1))), slots(k, changes), k.menu != "")
+fn laid(words: KeyCap[], now: string[], room: bool) -> KeyCap[] = words.map((c, i) => c.slot < 0 ? c : numbered(now, words.slice(0, i).filter(b => b.slot == 0).length)).concat(room && !words.some(c => c.slot == 0) ? [numbered(now, 0)] : [])
+fn numbered(now: string[], n: number) -> KeyCap = KeyCap(word=nth(now, n), slot=n)
+fn resolved(changes: string[]) -> Key[82] = every_key().map(k => changes.isEmpty() ? k : Key(id=k.id, says=k.says, on=k.on, keys=caps(k, changes).filter(c => c.word != "none").map(c => c.word).join(" "), menu=k.menu))
+// The same key, by the letter and by where it is.
+fn twin(word: string) -> string = word.startsWith("Shift+Key") ? word.slice(-1) : word.startsWith("Key") ? word.slice(-1).toLowerCase() : !is_letter(word) ? word : word == word.toLowerCase() ? `Key${word.toUpperCase()}` : `Shift+Key${word}`
+fn hits(word: string, pressed: string, at: string) -> bool = word == pressed || (at != "" && word == at)
+fn meet(one: string, two: string) -> bool = one.split(" ").some(p => has(two, p))
+// Everything else that answers to that key somewhere this one works.
+fn others(all: Key[82], k: Key, pressed: string, at: string) -> Key[] = all.filter(o => o.id != k.id && meet(o.on, k.on) && o.keys.split(" ").some(w => hits(w, pressed, at)))
+// Whether the key you're giving up can go to `o` without meaning two things somewhere `o` works. `ahead` are those that get it first.
+fn spare(all: Key[82], o: Key, was: string, giving: string[], ahead: Key[]) -> string = was == "none" || ahead.some(a => meet(a.on, o.on)) || all.some(a => a.id != o.id && !giving.includes(a.id) && meet(a.on, o.on) && a.keys.split(" ").some(w => hits(w, was, twin(was)))) ? "none" : was
+fn change_of(id: string, now: string[]) -> string[] = every_key().filter(k => k.id == id && usual(k).join(" ") != now.join(" ")).map(k => `${k.id}\t${now.join(" ")}`)
+fn put(now: string[], slot: number, word: string) -> string[] = now.isEmpty() ? [word] : now.map((w, i) => i == slot ? word : w)
+// The list once `k` has the key, and whatever had it has the one `k` gave up.
+fn traded(all: Key[82], changes: string[], k: Key, slot: number, pressed: string, at: string, rest: Key[]) -> string[] = changes.filter(c => !c.startsWith(`${k.id}\t`) && !rest.some(o => c.startsWith(`${o.id}\t`))).concat(change_of(k.id, put(slots_of(k, changes), slot, pressed))).concat(rest.map((o, i) => change_of(o.id, slots_of(o, changes).map(w => hits(w, pressed, at) ? spare(all, o, nth(slots_of(k, changes), slot), rest.map(r => r.id).concat([k.id]), rest.slice(0, i)) : w))).flat())
+// By name, because what's been changed already isn't in the keys it came with.
+fn slots_of(k: Key, changes: string[]) -> string[] = every_key().filter(e => e.id == k.id).map(e => slots(e, changes)).flat()
+
+// `letters` is what each key from A to Z types on this keyboard.
+fn cap(key: string, letters: string) -> string = key.startsWith("Key") && key.length == 4 ? typed_at("ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(key.slice(-1)), key.slice(-1), letters) : match key { case "ArrowLeft" => "←", case "ArrowRight" => "→", case "ArrowUp" => "↑", case "ArrowDown" => "↓", case "Enter" => "Return", case "Escape" => "Esc", case "PageUp" => "Page Up", case "PageDown" => "Page Down", case "Backspace" => "⌫", case _ => key.length > 1 ? key : key == key.toLowerCase() ? key.toUpperCase() : `⇧${key}` }
+fn typed_at(n: number, usual: string, letters: string) -> string = letters.length == 26 ? letters.slice(n, n + 1).toUpperCase() : usual
+fn spelt(chord: string, letters: string) -> string = chord.split("+").filter(x => x != "").isEmpty() ? chord : `${chord.includes("Control+") ? "⌃" : ""}${chord.includes("Alt+") ? "⌥" : ""}${chord.includes("Shift+") ? "⇧" : ""}${chord.includes("Meta+") ? "⌘" : ""}${cap(first(chord.split("+").slice(-1)) ?? "", letters)}`
+fn shown(k: Key, changes: string[]) -> KeyCap[] = k.id == "tenth" ? [KeyCap(word="0–9", slot=-1)] : caps(k, changes)
 
 members App:
   // Where a key would land. Whatever is open on top has it first.
   derive keys_at = front == "menu" ? "menu" : front == "sheet" || front == "bar" ? "sheet" : greeting ? "first" : desk > 0 && top(nav).name == "read" && !(side_by && two_on) ? "desk" : side_by && two_on ? (two_strip ? "strip" : "read") : top(nav).name == "read" ? (strip ? "strip" : "read") : top(nav).name
   mutation key_sent as shape bool queue
+  state key_changes: string[] = [] persist
+  derive keys = resolved(key_changes)
+  // The cap you pressed in the list, as the name of what it does and which of its keys, and then the key you want instead.
+  state changing_key = ""
+  state changing_slot = 0
+  state wanted_key = ""
+  state wanted_at = ""
+  derive key_rivals = wanted_key == "" ? [] : keys.filter(k => k.id == changing_key).map(k => others(keys, k, wanted_key, wanted_at)).flat()
+  // Whether whatever's in the way can have the key you're giving up.
+  derive even_trade = keys.filter(k => k.id == changing_key).every(k => key_rivals.every((o, i) => spare(keys, o, nth(slots_of(k, key_changes), changing_slot), key_rivals.map(r => r.id).concat([k.id]), key_rivals.slice(0, i)) != "none"))
+  action changeKey(id: string, slot: number):
+    let same = changing_key == id && changing_slot == slot
+    wanted_key = ""
+    wanted_at = ""
+    changing_key = same ? "" : id
+    changing_slot = slot
+  action keepKey:
+    changing_key = ""
+    wanted_key = ""
+    wanted_at = ""
+  action takeKey:
+    let all = keys.filter(k => k.id == changing_key)
+    key_changes = first(all.map(k => traded(keys, key_changes, k, changing_slot, wanted_key, wanted_at, key_rivals))) ?? key_changes
+    keepKey()
+  action usualKeys:
+    key_changes = []
+    keepKey()
+  // A key pressed while one's being changed. Nothing else hears it.
+  action wantKey(pressed: string, at: string):
+    let its = keys.filter(k => k.id == changing_key)
+    let rivals = its.map(k => others(keys, k, pressed, at)).flat()
+    if pressed == "Backspace":
+      key_changes = first(its.map(k => traded(keys, key_changes, k, changing_slot, "none", "", []))) ?? key_changes
+      keepKey()
+    elif its.some(k => k.keys.split(" ").some(w => hits(w, pressed, at))):
+      keepKey()
+    elif !movable(pressed) || !rivals.isEmpty():
+      wanted_key = pressed
+      wanted_at = at
+    else:
+      key_changes = first(its.map(k => traded(keys, key_changes, k, changing_slot, pressed, at, []))) ?? key_changes
+      keepKey()
+  // The question has to be there before Return can answer it.
+  task key_asked when wanted_key != "" key=`${wanted_key} ${wanted_at}`:
+    after(60, answerWith)
+  action answerWith:
+    focus("key-take")
+  // What's printed on your keyboard, so the list says the keys you'd look for.
+  resource letters_here = typedHere() as shape string else empty() when showing == "keys" || hinting
   action pressed_key(key: string, e: KeyboardEvent):
     stopPropagation()
-    let its = key_for(keys_at, chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey))
+    let with_it = e.ctrlKey || e.altKey || e.metaKey
+    let types = chord(key, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey)
+    let where_at = spot(key, e.code, e.shiftKey, with_it)
+    if changing_key != "" && showing == "keys" && !with_it && (key == "Escape" || key == "Backspace" || (key.length == 1 && key != " ")):
+      if key == "Escape":
+        keepKey()
+      elif !e.repeat:
+        wantKey(types, where_at)
+    else:
+      answerKey(key, types, where_at, e)
+  action answerKey(key: string, types: string, where_at: string, e: KeyboardEvent):
+    // Anything you move with leaves the key as it was, unless there's a question to answer with it.
+    if wanted_key == "" && !["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(key):
+      changing_key = ""
+    let its = key_for(keys, keys_at, types, where_at)
     // Those with Command are buttons in a menu. A phone's pages take their own keys, and this hears them as well.
     if its != "" && !e.metaKey && !e.isComposing && (mac || keys_at != "read"):
-      if !e.repeat || ["up", "down", "left", "right", "read-on", "read-back", "page-up", "page-down", "turn-left", "turn-right"].includes(its):
+      if !e.repeat || ["up", "down", "left", "right", "read-on", "read-back", "page-up", "page-down"].includes(its) || (["turn-left", "turn-right"].includes(its) && !(two_on && side_by ? two_hopping : hopping)):
         runKey(its == "tenth" ? key : its)
   task into_menu when keyed_menu && menu != "" key=menu:
     after(160, intoMenu)
@@ -95,6 +200,7 @@ members App:
     keyed_menu = true
     toggleMenu(which)
   action runKey(id: string):
+    hintUsed(id)
     if keys_at == "strip" && ["zoom", "fit", "closer", "further"].includes(id):
       if !mac:
         widen(id)
@@ -102,7 +208,9 @@ members App:
         twoNearer(id)
       else:
         nearer(id)
-    elif ["up", "down", "left", "right", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "fit", "closer", "further"].includes(id):
+    elif keys_at == "strip" && ["turn-left", "turn-right", "chapter-left", "chapter-right"].includes(id):
+      stripKey(id)
+    elif ["up", "down", "left", "right", "part-on", "part-back", "page-up", "page-down", "top", "bottom", "start", "act", "turn-left", "turn-right", "chapter-left", "chapter-right", "zoom", "fit", "closer", "further"].includes(id):
       if id == "act":
         keyed_menu = true
       send key_sent = steer(way=id)
@@ -120,6 +228,7 @@ members App:
         bars = true
         more_wanted = true
     elif id == "keys":
+      keepKey()
       openSheet("keys", path("keys"), "")
     elif id == "beside":
       paneToggle()
@@ -144,6 +253,24 @@ members App:
       shelfKey(id)
     elif keys_at == "read" || keys_at == "strip":
       readKey(id)
+  // A strip goes up and down by itself, so left and right go a whole page, the same way as they'd turn it.
+  action stripKey(id: string):
+    let second = side_by && two_on
+    let on_way = id.endsWith("right") != (second ? two_it.leftward : it.leftward) ? 1 : -1
+    if id.startsWith("turn"):
+      if second:
+        twoHop(on_way)
+      else:
+        hop(on_way)
+    elif second:
+      if on_way > 0:
+        twoNext()
+      else:
+        twoPrevious(0)
+    elif on_way > 0:
+      next()
+    else:
+      previous(0)
   action shelfKey(id: string):
     if id == "filter":
       compose()
@@ -241,26 +368,98 @@ component KeyMenus:
       for k in all.filter(k => k.menu == "") key=k.id:
         button(-exact-menu="none", tabindex=-1, press=run(k.id), disabled=!has(k.on, here), aria-label=k.says, aria-keyshortcuts=k.keys, appearance="none", width=1, height=1, testId=`key-${k.id}`)
 
-// The list, with the screen you came from first.
+// The list, with the screen you came from first. Press a key in it and then the one you want instead.
 component KeyList:
   props:
     // The page under the sheet.
     under: string
     edge: number
     tall: number
+    letters: string
+    changes: string[]
+    changing: string
+    slot: number
+    wanted: string
+    rivals: Key[]
+    even: bool
+    change: action
+    take: action
+    keep: action
+    reset: action
   inject:
     look: Look
   derive groups = [KeyGroup(id="read", says="While you read"), KeyGroup(id="home", says="On your shelf"), KeyGroup(id="series", says="In a series")]
   derive mine = groups.filter(g => g.id == under).concat(groups.filter(g => g.id != under))
+  // Something that works in two places is in the list twice, and only the one you pressed opens.
+  state pressed_in = ""
+  action pick(group: string, id: string, n: number):
+    pressed_in = group
+    change(id, n)
   view:
-    scroll(id="key-list", width="100%", max-height=tall, testId="key-list"):
-      column(gap=32, padding=`4px ${edge}px 40px 20px`, width="100%", box-sizing="border-box"):
-        for g in mine key=g.id:
-          column(width="100%", gap=4):
-            text(g.says, role="heading", aria-level=3, class=Strong, color=look.ink, padding="0 0 4px")
-            for k in every_key().filter(k => has(k.on, g.id)) key=k.id:
-              row(width="100%", gap=12, min-height=36, align-items="center", testId=`says-${g.id}-${k.id}`):
-                text(k.says, class=Small, color=look.ink, flex=1, min-width=0)
-                row(gap=4, flex-wrap="wrap", justify-content="flex-end", max-width="60%"):
-                  for c in caps(k) key=c:
-                    Cap(says=c)
+    column(width="100%"):
+      scroll(id="key-list", width="100%", max-height=(changing == "" ? tall : max(120, tall - 140)), testId="key-list"):
+        column(gap=32, padding=`4px ${edge}px 40px 20px`, width="100%", box-sizing="border-box"):
+          row(width="100%", gap=16, min-height=48, align-items="center"):
+            text("Press a key here, then the one you want.", class=Small, color=look.sub, flex=1, min-width=0)
+            if !changes.isEmpty():
+              Quiet(says="Put them all back", press=reset, id="keys-usual")
+          for g in mine key=g.id:
+            column(width="100%", gap=4):
+              text(g.says, role="heading", aria-level=3, class=Strong, color=look.ink, padding="0 0 4px")
+              for k in every_key().filter(k => has(k.on, g.id)) key=k.id:
+                row(width="100%", gap=12, min-height=36, align-items="center", testId=`says-${g.id}-${k.id}`):
+                  text(k.says, class=Small, color=look.ink, flex=1, min-width=0)
+                  row(gap=4, flex-wrap="wrap", justify-content="flex-end", max-width="60%"):
+                    for c in shown(k, changes) key=`${c.slot} ${c.word}`:
+                      if c.slot < 0:
+                        // One that stays put has no edge, so it doesn't look like something to press.
+                        text(spelt(c.word, letters), class=Small, color=look.sub, line-height="28px", padding="0 0 0 8px", white-space="nowrap")
+                      else:
+                        KeyButton(says=(c.word == "none" ? "" : spelt(c.word, letters)), label=`${k.says}, ${c.word == "none" ? "no key" : spelt(c.word, letters)}. Change it`, waiting=(changing == k.id && slot == c.slot && pressed_in == g.id), press=pick(g.id, k.id, c.slot), id=`change-${g.id}-${k.id}-${c.slot}`)
+      for k in every_key().filter(k => k.id == changing) key=k.id:
+        KeyAsk(k=k, edge=edge, wanted=wanted, rivals=rivals, even=even, letters=letters, take=take, keep=keep)
+
+// What to do next, under the list so it's always in sight.
+component KeyAsk:
+  props:
+    k: Key
+    edge: number
+    wanted: string
+    rivals: Key[]
+    even: bool
+    letters: string
+    take: action
+    keep: action
+  inject:
+    look: Look
+  derive cap_says = spelt(wanted, letters)
+  derive theirs = rivals.map(r => r.says).join(" and ")
+  view:
+    column(width="100%", gap=12, min-height=140, justify-content="center", padding=`12px ${edge}px 20px 20px`, box-sizing="border-box", background-color=look.panel, role="status", testId="key-ask"):
+      if wanted == "":
+        text(`Press a key for “${k.says}”. ⌫ leaves it empty.`, class=Small, color=look.sub)
+      elif !movable(wanted):
+        text(`${cap_says} stays where it is. Try another.`, class=Small, color=look.ink)
+      else:
+        text(`${cap_says} is “${theirs}”. ${even ? "Swap them?" : "Use it here instead?"}`, class=Small, color=look.ink)
+        row(gap=12, flex-wrap="wrap"):
+          Pill(says=(even ? "Swap" : "Use it here"), label=(even ? `Swap ${k.says} and ${theirs}` : `Use ${cap_says} for ${k.says}, and leave ${theirs} without it`), press=take, on="main", off=false, id="key-take")
+          Pill(says="Leave it", label="Leave the keys as they are", press=keep, on="other", off=false, id="key-keep")
+
+// A cap you can press. A blank one is waiting for a key.
+component KeyButton:
+  props:
+    says: string
+    label: string
+    waiting: bool
+    press: action
+    id: string
+  inject:
+    look: Look
+  view:
+    button(press=press, appearance="none", min-width=28, height=28, box-sizing="border-box", padding="0 8px", display="flex", align-items="center", justify-content="center", background-color=(waiting ? look.lamp : says == "" ? look.bg : look.panel), border-width=1, border-style="solid", border-color=(waiting ? look.lamp : says == "" ? "transparent" : look.rule), border-radius=look.cover_corner, position="relative", aria-label=label, aria-pressed=waiting, testId=id):
+      if says == "" && !waiting:
+        // Drawn, because a Mac draws a dashed border as a whole line.
+        svg(viewBox="0 0 28 28", width=28, height=28, position="absolute", left=-1, top=-1, color=look.sub, aria-hidden=true, pointer-events="none"):
+          rect(x=1, y=1, width=26, height=26, rx=6, fill="none", stroke="currentColor", stroke-width=1, stroke-dasharray="3 3")
+      text((says == "" ? " " : says), class=Small, color=(waiting ? look.on : look.ink), white-space="nowrap")

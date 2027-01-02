@@ -72,9 +72,10 @@ fn replies(a: &Asked) -> R<Answer> {
                         disk::secret(&marker, b"")?;
                         found = true;
                     } else if !marker.try_exists()? {
+                        let called = folder.shown(&p.name);
                         location(&mut text, p)?;
-                        writeln!(text, "{} · {} replied on {release}\n{}\n{id}", p.name, p.by, p.say)?;
-                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":p.name,"say":p.say}));
+                        writeln!(text, "{called} · {} replied on {release}\n{}\n{id}", p.by, p.say)?;
+                        alerts.push(json!({"id":id,"release":release,"reply":p.reply,"page":p.page,"place":p.place,"by":p.by,"name":called,"say":p.say}));
                     }
                 }
             }
@@ -107,9 +108,12 @@ fn location(text: &mut String, post: &Comment) -> R<()> {
     Ok(())
 }
 
+const WHICH: &str = "Use a release from shelf";
 pub(super) fn comments(a: &Asked) -> R<Answer> {
-    let anchor = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
     let folder = Folder::open(a)?;
+    let all = folder.row.is_some() && a.text("release") == Some("all");
+    let anchor = a.text("release").and_then(Print::read);
+    let me = govern::existing(&folder.identity).ok().map(|key| key.public());
     let h = History::read(&folder)?;
     let review = a.yes("review");
     if review && !govern::existing(&folder.identity).is_ok_and(|k| h.policy.can_review(k.public())) {
@@ -118,12 +122,14 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
     let shelf = a.shelf()?;
     let series = a.yes("series");
     // Membership is local. A series title never becomes an identifier in the signed discussion.
-    let releases = if series {
-        let work = shelf.work_of(&anchor)?.ok_or("Choose a release on this shelf for the series view")?;
+    let releases = if all {
+        folder.files(None)?.into_keys().collect()
+    } else if series {
+        let work = shelf.work_of(&anchor.ok_or(WHICH)?)?.ok_or("Choose a release on this shelf for the series view")?;
         let group = shelf.series_of(work.id)?.ok_or("That release is not in a series")?;
         shelf.all_in(&group)?.into_iter().filter_map(|w| w.release).collect::<Vec<_>>()
     } else {
-        vec![anchor]
+        vec![anchor.ok_or(WHICH)?]
     };
     let selected: BTreeSet<_> = releases.iter().copied().collect();
     let mut files = folder.selected(|p| selected.contains(&p))?;
@@ -133,8 +139,9 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         let Some(paths) = files.remove(&release) else { continue };
         let t = Thread::load(&folder, release, paths)?;
         ignored += t.ignored;
-        let through =
-            shelf.work_of(&release)?.map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+        let work = shelf.work_of(&release)?;
+        let through = work.as_ref().map_or(0, |w| if w.at.done { w.pages } else { u64::from(w.at.page.unwrap_or(0)) });
+        let about = work.map(|w| json!({"series":w.series.unwrap_or(w.title),"label":w.label}));
         let mut totals = BTreeMap::new();
         for (id, voter) in &t.votes {
             if h.policy.banned(*voter) {
@@ -159,7 +166,8 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
                 covered += 1;
                 continue;
             }
-            rows.push((totals.get(id).copied().unwrap_or(0), *id, p.clone(), state));
+            let about = about.clone().unwrap_or_else(|| folder.hint(release, *id));
+            rows.push((totals.get(id).copied().unwrap_or(0), *id, p.clone(), state, about));
         }
     }
     if a.yes("top") {
@@ -167,19 +175,20 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
     }
     let mut text = String::new();
     let mut out = vec![];
-    for (votes, id, p, state) in rows {
+    for (votes, id, p, state, about) in rows {
         if review {
             writeln!(text, "{state}")?;
         }
-        if series {
+        if series || all {
             writeln!(text, "Release {}", p.about)?;
         }
         location(&mut text, &p)?;
         if let Some(reply) = p.reply {
             writeln!(text, "Reply to {reply}")?;
         }
-        writeln!(text, "{} · {} · {votes} votes\n{}\n{id}", p.name, p.by, p.say)?;
-        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":p.name,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state}));
+        let called = folder.shown(&p.name);
+        writeln!(text, "{called} · {} · {votes} votes\n{}\n{id}", p.by, p.say)?;
+        out.push(json!({"release":p.about,"id":id,"by":p.by,"name":called,"say":p.say,"page":p.page,"place":p.place,"reply":p.reply,"votes":votes,"state":state,"mine":me == Some(p.by),"sent":!folder.is_waiting(id),"series":about["series"],"label":about["label"]}));
     }
     if out.is_empty() {
         text.push_str("No visible comments yet\n");
@@ -191,4 +200,15 @@ pub(super) fn comments(a: &Asked) -> R<Answer> {
         writeln!(text, "{} messages could not be verified here", ignored)?;
     }
     Ok(Answer::new(json!({"comments":out,"covered":covered,"ignored":ignored}), text.trim_end().into()))
+}
+impl Folder {
+    /// The name somebody gave themselves. In a folder of your own it stays as written, but it can't turn the words round.
+    fn shown(&self, name: &str) -> String {
+        if self.row.is_some() {
+            return ferry_core::name::clean(name);
+        }
+        let turns =
+            |c| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        name.chars().filter(|c| !c.is_control() && !turns(*c)).collect()
+    }
 }

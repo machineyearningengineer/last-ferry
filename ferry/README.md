@@ -29,6 +29,7 @@ ferry invite Ben ~/Comics             # prints a link for one person
 ferry guests ~/Comics                 # who you’ve invited
 ferry uninvite Ben ~/Comics           # that link stops working at once
 ferry shown ~/Comics                  # what they can see
+ferry password Kobo ~/Comics          # lets KOReader read your shelf. `passwords` lists them, `revoke Kobo` ends one
 ferry private SERIES ~/Comics         # keep one series to yourself and your own devices
 ferry rss https://comics.example releases.xml ~/Comics  # save the public shelf’s newest releases locally
 ```

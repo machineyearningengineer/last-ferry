@@ -10,6 +10,15 @@ struct BookKey: Equatable {
       return bits.count == 3 ? BookKey(chord: bits[0], act: bits[1], says: bits[2]) : nil
     }
   }
+  /// The key for what was pressed: where it is first, then what it types, then what an American keyboard types there.
+  /// The same order as `key_for` in the list.
+  static func find(_ keys: [BookKey], chord: String, spot: String) -> BookKey? {
+    let usual = spot.isEmpty ? "" : spot.hasPrefix("Shift+") ? String(spot.suffix(1)) : spot.suffix(1).lowercased()
+    for one in [spot, chord, usual] where !one.isEmpty {
+      if let key = keys.first(where: { $0.chord == one }) { return key }
+    }
+    return nil
+  }
   /// The key by itself, and what's held down with it. A plus can be the key.
   var parts: (key: String, held: Set<String>) {
     var held: Set<String> = [], rest = chord

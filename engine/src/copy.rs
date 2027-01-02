@@ -82,6 +82,9 @@ pub(crate) fn link(text: &str) -> R<Place> {
         (Some(_), Some((_, rest))) if rest.starts_with("pair=") => {
             return Err("That link pairs two devices of yours. Use `ferry join`".into());
         }
+        (Some(_), Some((_, rest))) if rest.starts_with("member=") => {
+            return Err("That link is for a community. Use `ferry community-join`".into());
+        }
         (Some(_), Some((host, rest))) => {
             let secret = rest.strip_prefix("invite=").and_then(Print::read);
             (host, Some(secret.ok_or("That invitation is damaged. Copy the whole link they gave you")?), false)

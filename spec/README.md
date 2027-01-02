@@ -203,17 +203,18 @@ A browser won’t open these lines, because it only accepts certificates from th
 
 ### Who may come in
 
-**A shelf lets in nobody until somebody says so.** You come in with one of three secrets, 32 bytes each:
+**A shelf lets in nobody until somebody says so.** You come in with one of four secrets, 32 bytes each:
 
 | You are | The secret | `WHO` | `K` |
 |---|---|---|---|
 | Invited | In your link, `ferry://HOST/?invite=SECRET#KEY`, in hex. Each person gets their own | `guest` | SHA-256 of the secret |
 | Another device of the owner | [Shared by their devices](#your-own-devices) | `device` | The secret |
 | A device that’s being paired | `ONCE`, in the pairing link | `pairing` | SHA-256 of the secret |
+| In a community | In your link, `ferry://HOST/?member=SECRET#KEY`, in hex. It opens [the community’s talk](#a-community-somebody-keeps) and nothing on the shelf | `member` | SHA-256 of the secret |
 
 `PROOF` is HMAC-SHA256 with the key `K`, in hex, over the text `ferry line 1 WHO KEY LINE`. `KEY` is the one in the link, and `LINE` is the SHA-256 from step 1, in hex. So a proof fits one line to one ferry. Played again, or passed on, it’s worth nothing. The secret itself is never sent, and the ferry only keeps `K`.
 
-**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. The one exception is [a typed code](#pairing-by-a-typed-code), while one is on the screen. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
+**The guest proves it first. Until then every question gets the same answer,** a `404`, and the ferry hangs up. There are two exceptions: [a typed code](#pairing-by-a-typed-code), while one is on the screen, and [another app’s password](../docs/other-apps.md), sent in the open with a request under `/opds`. That password opens nothing else, and a wrong one gets the same `404`. That goes for `/line` and `/who` as well, for things that don’t exist, for nonsense, and for anything asked in the open. So a stranger can learn that something answers there, and nothing about whose it is or what’s on it.
 
 - **It’s checked again for each question.** When an invitation ends, a line that’s already open ends too.
 - **A public shelf lets in anybody,** so its link needs no secret. The owner has to choose that.
@@ -443,3 +444,19 @@ the same result as doing it once. Arrival order is immaterial when the folder
 is complete. A partial folder can lack a retraction. These local IDs differ
 from the web prototype's fingerprints of raw envelopes. The two transports
 are not interchangeable.
+
+## A community somebody keeps
+
+Whoever starts a community keeps its messages, and members swap with that ferry on a private line. A member can ask for `/line` and the paths here. Nobody else can, and they get the usual `404`.
+
+| | |
+|---|---|
+| `GET /talk` with a new link | `{"community", "name", "about", "proof"}`. `proof` is a signed `line` list for this line, by the community’s key. So nobody can say they keep a community they don’t |
+| `PUT /talk` | A `line` list signed by the writer’s key. `{"in": true}`, or `{"in": false, "no": "used"}` or `"removed"`. The first writer to do this is the only one the link is for. Each new line needs it again |
+| `GET /talk` after that | The same as before, with `members`, `decisions` in order, and `messages`. The last two are lists of ids, with comments before what answers them. Nothing from a banned writer is listed, except to that writer |
+| `GET /talk/ID` | One message or decision |
+| `PUT /talk/ID` | One comment or response. `{"kept": true}` or `{"kept": false}`. A vote or a retraction is only kept once, and only if its comment is here |
+
+Somebody with a link that another writer used hears `{"used": true}` and nothing else. Once an invitation ends, `/talk` says `{"ended": true}`.
+
+A message travels as one line of JSON, up to 1,024 bytes, and then the signed envelope. That line is `{"series", "label"}`, what the writer’s ferry calls the series and the chapter. **Nobody signs it,** so it’s only ever shown as a hint. Both ends treat what they get as hostile: they check the size before reading, then the signature, the community and the writer, and they work out the ID themselves. Decisions only ever come from whoever keeps the community.
