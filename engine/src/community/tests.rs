@@ -10,6 +10,7 @@ use ferry_core::{SecretKey, http::Caller, list};
 use ferry_discussion::{Comment, Response};
 use serde_json::json;
 
+mod appeal;
 mod care;
 mod fair;
 mod many;
