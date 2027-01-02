@@ -1,0 +1,23 @@
+diff --git a/host/macos/swift/RouteHeight.swift b/host/macos/swift/RouteHeight.swift
+index 9bc792efcf..1d187280cb 100644
+--- a/host/macos/swift/RouteHeight.swift
++++ b/host/macos/swift/RouteHeight.swift
+@@ -15,7 +15,8 @@ struct MacRouteHeight {
+   @MainActor mutating func open(_ route: UInt32, _ height: CGFloat, _ parent: NSWindow) -> CGFloat {
+     guard let detent = routeDetent(route) else { return height }
+     let value = detent.resolve(content: height, available: limit(parent))
+-    let initial = PixelGrid(scale: parent.backingScaleFactor).snap(value)
++    // AppKit gives windows whole points. Half a point would read as a height somebody else chose.
++    let initial = value.rounded(.up)
+     request = (detent, initial)
+     return initial
+   }
+@@ -38,7 +39,7 @@ struct MacRouteHeight {
+     let value = detent.resolve(
+       content: CGFloat(node.height), available: limit(parent),
+       clearance: origin.y + max(0, bottom))
+-    let next = PixelGrid(scale: sheet.backingScaleFactor).snap(value)
++    let next = value.rounded(.up)
+     guard next != last else { return }
+     request = (detent, next)
+     size.height = next

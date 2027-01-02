@@ -11,7 +11,7 @@ use ferry_core::{
 };
 use ferry_discussion::Decision;
 use serde_json::Value;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// The most one message and the words beside it can take.
 pub(crate) const MOST: u64 = if Comment::MOST > Decision::MOST { Comment::MOST } else { Decision::MOST } + HINT as u64;
@@ -94,6 +94,11 @@ impl Folder {
             }
             _ => Ok(()),
         }
+    }
+    /// When a message got here. In a folder of your own, a copy made later says when it was copied, so that says nothing.
+    pub(super) fn came(&self, release: Print, id: Print) -> Option<SystemTime> {
+        self.row.as_ref()?;
+        fs::metadata(self.dir.join(format!("{release}-{id}.comment"))).ok()?.modified().ok()
     }
     /// Every message here, by its id. What you said yourself counts as soon as you're let back in, though it may not all
     /// have moved yet.
