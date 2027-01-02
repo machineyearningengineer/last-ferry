@@ -185,7 +185,9 @@ actor StreamPages {
     let data = try Data(contentsOf: file)
     // Only the header is read here. Whoever draws it decodes it once.
     guard let image = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetStatusAtIndex(image, 0) == .statusComplete,
-          CGImageSourceCopyPropertiesAtIndex(image, 0, nil) != nil else { throw URLError(.cannotDecodeContentData) }
+          let info = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+          let wide = info[kCGImagePropertyPixelWidth] as? Int, let tall = info[kCGImagePropertyPixelHeight] as? Int,
+          wide > 0, tall > 0, wide <= 100_000_000 / tall else { throw URLError(.cannotDecodeContentData) }
     return (data, pages)
   }
 }

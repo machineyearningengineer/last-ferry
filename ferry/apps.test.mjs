@@ -4,9 +4,11 @@ import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { request } from "node:http"
+import { connect } from "node:net"
 import { networkInterfaces, tmpdir } from "node:os"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
+import { deflateRawSync } from "node:zlib"
 import { zip } from "../prototype/onefile.mjs"
 import { guest, invite, own } from "./invited.mjs"
 
@@ -40,10 +42,10 @@ T("and one can't be made while nobody could use it", run("password", "Kobo", she
 const share = port => new Promise((ok, no) => {
   const p = spawn(FERRY, ["share", "--network", shelf, "--port", port, "--data", data]); let said = ""
   const end = () => { if (p.exitCode === null) p.kill("SIGKILL") }; stops.push(end)
-  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const page = own(said); if (page) ok(new URL(page).port) })
+  for (const out of [p.stdout, p.stderr]) out.on("data", d => { said += d; const page = own(said); if (page) ok([new URL(page).port, page]) })
   p.on("close", () => no(Error(said)))
 })
-const door = await share("0")
+let [door, near] = await share("0")
 const made = J("password", "Kobo"), open = J("password", "Mine", "--private")
 T("you get an address, a name and a password", new RegExp(`^http://[0-9.]+:${door}/opds$`).test(made.address) && made.user === "ferry" && /^[a-z2-9]{16}$/.test(made.password), JSON.stringify(made.address))
 T("the password isn't kept anywhere", !readFileSync(`${data}/apps.json`, "utf8").includes(made.password) && !run("passwords", shelf).said.includes(made.password))
@@ -193,7 +195,7 @@ write("Low Tide", ["Chapter 4", "Chapter 5", "Chapter 6"]); const tide = await c
 renameSync(`${shelf}/Low Tide/Chapter 5.cbz`, `${shelf}/Low Tide/Chapter 50.cbz`); write("Low Tide", ["Chapter 7", "Chapter 8"]); const room = await sorts(tide); await reach(tide, 8)
 T("new chapters get numbers after one moved away", room.join() === "4,6,7,8,5" && doneIn("Low Tide") === "true,true,true,true,false", `${room} | ${doneIn("Low Tide")}`)
 const kept = [await sorts(roads), await sorts(ships)].join()
-stops[0](); for (const f of readdirSync(data).filter(f => /^[0-9a-f]+-.*\.db/.test(f))) rmSync(`${data}/${f}`); run("look", shelf); await share(door)
+stops[0](); for (const f of readdirSync(data).filter(f => /^[0-9a-f]+-.*\.db/.test(f))) rmSync(`${data}/${f}`); run("look", shelf); [, near] = await share(door)
 T("numbers stay when Ferry starts again with a new index", [await sorts(roads), await sorts(ships)].join() === kept && (await reach(roads, 51)).code === 200 && readIn("Old Roads") === 2)
 { const ben = await guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, "Ben"))
   T("somebody you invited doesn't get it by being invited", (await ben.ask("/opds")).startsWith("HTTP/1.1 404")); ben.end() }
@@ -226,6 +228,23 @@ const end1 = () => run("revoke", "Slow", shelf).code, stranger = r => same(r) &&
   write("Low Tide", ["Chapter 9", "Chapter 10"]); await booksOf(tide)
   const fine = await queued(at, slow, { lastBookNumberSortRead: 9 }, () => 0), was = doneIn("Low Tide"), late = await queued(at, slow, { lastBookNumberSortRead: 10 }, end1)
   T("nor is one from Mihon", fine.code === 200 && fine.waited && was === "true,true,true,true,true,false,false" && stranger(late) && doneIn("Low Tide") === was, `${fine.code} ${fine.waited} ${was} ${late.code} ${late.waited} ${doneIn("Low Tide")}`) }
+// A page that's small on the disk and enormous once it's unpacked. Whoever reads it slowly keeps all of it in memory.
+{ const big = Buffer.concat([picture(), Buffer.alloc(40 << 20)]), little = deflateRawSync(big), plain = zip([["1.png", big]]), at = 30 + 5, tail = Buffer.from(plain.subarray(at + big.length))
+  for (const [b, o] of [[plain, 0], [tail, 2]]) { b.writeUInt16LE(8, o + 8); b.writeUInt32LE(little.length, o + 18) }
+  tail.writeUInt32LE(at + little.length, tail.length - 6); put(`${shelf}/Wide Open/Chapter 1.cbz`, Buffer.concat([plain.subarray(0, at), little, tail])); run("look", shelf)
+  const wide = hrefs((await ask(hrefs((await ask("/opds/all")).text, "subsection").at(-1))).text, "stream")[0].replace("{pageNumber}", 0), small = stream[0].replace("{pageNumber}", 0)
+  const taste = path => new Promise((ok, no) => { const s = connect(door, lan); s.on("error", no); s.once("data", d => { s.pause(); ok({ code: +d.toString("latin1").slice(9, 12), end: () => s.destroy() }) }); s.write(`GET ${path} HTTP/1.1\r\nhost: ${lan}:${door}\r\nauthorization: ${basic(made.password)}\r\n\r\n`) })
+  const slow = await taste(wide), next = await taste(wide), fine = await ask(small)
+  const book = wide.match(/[0-9a-f]{64}/)[0], his1 = await mihon(`/api/v1/books/${book}/pages/1`), few = await mihon(`/api/v1/books/${ofLights[0].id}/pages/1`)
+  T("and Mihon waits its turn for them too", his1.code === 503 && few.code === 200, `${his1.code} ${few.code}`)
+  T("an app that reads slowly can't fill the memory with enormous pages", slow.code === 200 && next.code === 503, `${slow.code} ${next.code}`)
+  T("and ordinary ones still come", fine.code === 200 && sha(fine.body) === sha(pages[0]), String(fine.code))
+  const [ann, bob, cat] = await Promise.all(["Ann", "Bob", "Cat"].map(async name => guest(`${lan}:${door}`, await invite(FERRY, shelf, data, `${lan}:${door}`, name)))), page = `/f/${sha(big)}`
+  const hers = await ann.taste(page), his = await bob.taste(page), hers2 = await cat.taste(`/f/${sha(pages[0])}`)
+  T("guests have room of their own, with the same limit", hers === 200 && his === 503 && hers2 === 200, `${hers} ${his} ${hers2}`)
+  T("you never wait", (await fetch(`${near}${page}`)).status === 200)
+  slow.end(); const again = await taste(wide); T("and the room comes back when they leave", again.code === 200, String(again.code))
+  for (const one of [again, next, ann, bob, cat]) one.end() }
 const ended = run("revoke", "Kobo", shelf)
 T("ending one stops it at once and leaves the other", ended.code === 0 && same(await ask("/opds")) && same(await sync("/opds/users/auth")) && same(await find()) && same(await mihon(path(buses), { cookie })) && same(await ask(stream[0].replace("{pageNumber}", 0))) && (await ask("/opds", { password: open.password })).code === 200, ended.said)
 run("spare", `${tmp}/safe.txt`, shelf); const back = run("restore", `${tmp}/safe.txt`, shelf, "--stolen")

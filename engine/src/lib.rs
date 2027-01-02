@@ -44,6 +44,7 @@ mod liking;
 mod limit;
 mod line;
 mod looks;
+mod memory;
 mod notebook;
 mod opds;
 mod order;

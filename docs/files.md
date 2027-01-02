@@ -10,6 +10,8 @@ The rule: **don’t move bytes you don’t have to.** Speeds are from [one Mac](
 | Skip a file if its size, times and id haven’t moved | Looking again at 240 chapters took 11 ms | **Tested** |
 | Several hands read, one hand writes the index | 1 hand read 1.9 GB/s, 8 read 16 GB/s | **Tested** |
 | A short queue between them | If writing falls behind, reading waits, so memory stays flat | **Tested** by the 17 MB it used sharing 2.5 GB |
+| Ask a file how big it says it is before reading any of it. A list of files inside a comic may take 16 MB, and everything in one comic 8 GB | 100 KB can claim to be anything. A 26 MB file that unpacks to 27 GB used to take 4.4 GB of memory and 46 seconds. Now it’s refused in under a second, in 5 MB | **Tested** |
+| Hands that unpack enormous pages wait for each other, and share 128 MB | Twelve comics with one 63 MB page each used to take 1.1 GB to look at, and now take 139 MB | **Tested** |
 | Biggest file first | Nobody is left finishing a huge file alone | Built |
 | One hand on a spinning disk | It has one arm, and several readers make it jump about | Built, not tried on a real one |
 | On Linux, plain file transfers can send a page straight from disk to the network | Sending 600 MB used a quarter of a second of processor, in a container on the same Mac | Measured |

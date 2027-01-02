@@ -4,12 +4,13 @@ import { registerHooks } from "node:module"
 
 const note = (at, book, more) => ({ id: `online/${at}/${book}`, page: 7, count: 20, done: false, title: "Chapter 3 · Moth", series: "Blue Hour", when: 500, at, ...more })
 const asked = []
-let trouble = null
+let trouble = null, troubles = []
 let notes = [], servers = [{ at: "s1.top", title: "Attic" }], here = [], broken = false, kept = []
 export async function ask({ name, told }) {
   const { list, at } = JSON.parse(told)
   asked.push(name)
   if (name === "online-reader" && list) { if (broken) throw Error("Unreadable"); return JSON.stringify(notes) }
+  if (name === "state") return JSON.stringify({ troubles })
   if (name === "browse" && trouble) return JSON.stringify(trouble)
   // With no place to go, this is only the list of servers. With one, it would ask the server.
   if (name === "browse") { assert.equal(at, undefined); return JSON.stringify({ servers }) }
@@ -29,7 +30,7 @@ async function check() {
       return name === "local/ferry" ? { url: import.meta.url, shortCircuit: true } : next(name, context)
     },
   })
-  const { reading, startedOnline, onlineSeries, chapter, browse, jottings } = await import("../app.ts").finally(() => hook.deregister())
+  const { unread, reading, startedOnline, onlineSeries, chapter, browse, jottings } = await import("../app.ts").finally(() => hook.deregister())
   const shelf = async () => (await reading(0)).map(({ s }) => s.id)
   const mine = { id: "1", title: "Blue Hour", here: 3, chapters: 3, missing: 0, read: 1, cover: "aa", first: "r1", now: null, when: 400_000 }
 
@@ -69,7 +70,14 @@ async function check() {
   assert.deepEqual(await failed(), ["This chapter is unavailable.", "gone"])
   trouble = { books: [{ book: "b1", title: "Chapter 1", stream_pages: null }] }
   assert.deepEqual(await failed(), ["This chapter is unavailable.", undefined], "It's there, but can't be read from there")
-  console.log("ok   what you've started online")
+
+  // Files that something's wrong with. The screen gets a few, and how many there really are.
+  assert.deepEqual(await unread(0), { count: 0, all: [] })
+  troubles = Array.from({ length: 300 }, (_, n) => ({ file: `Old/${n}.cbz`, why: "page 3.jpg: damaged\npage 4.jpg: damaged" }))
+  const wrong = await unread(0)
+  assert.deepEqual([wrong.count, wrong.all.length], [300, 20])
+  assert.deepEqual(wrong.all[1], { file: "Old/1.cbz", name: "1.cbz", why: "Page 3.jpg: damaged", more: 1 })
+  console.log("ok   what you've started online, and files with something wrong")
 
   // A note says its series, unless the chapter's name already starts with it.
   const says = async (series, title) => {

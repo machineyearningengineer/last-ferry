@@ -19,7 +19,7 @@ use crate::{
 use ferry_integrations::komga::{Ask, Asked, COOKIE, Key};
 use numbers::One;
 use serde_json::{Value, json};
-use std::{io, path::Path};
+use std::{io, net::IpAddr, path::Path};
 
 mod numbers;
 
@@ -34,7 +34,14 @@ const LIBRARY: &str = "ferry";
 const LASTS: u32 = 400 * 86_400;
 
 /// Answers an app that showed its password, or the cookie it got for that.
-pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &Asked, app: &App) -> io::Result<()> {
+pub(crate) fn serve(
+    site: &Site,
+    s: &mut impl Wire,
+    who: IpAddr,
+    kept: &mut Vec<u8>,
+    asked: &Asked,
+    app: &App,
+) -> io::Result<()> {
     let Some(raw) = app.rest(site, s, kept, asked.size).map_err(io::Error::other)? else {
         return opds::reply(s, Ok(None), false, "");
     };
@@ -47,9 +54,9 @@ pub(crate) fn serve(site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>, asked: &
         ),
         Key::Token(_) => String::new(),
     };
-    opds::reply(s, said(site, &asked.ask, &raw, app), false, &cookie)
+    opds::reply(s, said(site, who, &asked.ask, &raw, app), false, &cookie)
 }
-fn said(site: &Site, ask: &Ask, raw: &[u8], app: &App) -> R<Option<Said>> {
+fn said(site: &Site, who: IpAddr, ask: &Ask, raw: &[u8], app: &App) -> R<Option<Said>> {
     let all = app.private;
     let found = match ask {
         Ask::Libraries => Some(json!([{ "id": LIBRARY, "name": "Ferry" }])),
@@ -75,8 +82,8 @@ fn said(site: &Site, ask: &Ask, raw: &[u8], app: &App) -> R<Option<Said>> {
             reached(shelf, place, raw, app, &site.home)?;
             progress(shelf, place, all)
         })?,
-        Ask::Cover { place } => return opds::cover(site, place, app, false),
-        Ask::Page { book, page } => return opds::page(site, book, (*page as usize).saturating_sub(1), app, false),
+        Ask::Cover { place } => return opds::cover(site, who, place, app, false),
+        Ask::Page { book, page } => return opds::page(site, who, book, (*page as usize).saturating_sub(1), app, false),
     };
     Ok(found.and_then(json))
 }

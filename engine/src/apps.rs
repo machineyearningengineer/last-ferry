@@ -17,7 +17,7 @@ use ferry_core::{Print, name};
 use ferry_integrations::{apps, komga as mihon, sync as place};
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
-use std::{io, path::Path, time::Duration};
+use std::{io, net::IpAddr, path::Path, time::Duration};
 
 /// Every password, for any shelf. What's kept can't be typed in, but it's as private as the rest.
 const FILE: &str = "apps.json";
@@ -75,11 +75,11 @@ impl Heard {
             Wants::Mihon(asked) => asked.stay,
         }
     }
-    pub(crate) fn answer(&self, site: &Site, s: &mut impl Wire, kept: &mut Vec<u8>) -> io::Result<()> {
+    pub(crate) fn answer(&self, site: &Site, s: &mut impl Wire, who: IpAddr, kept: &mut Vec<u8>) -> io::Result<()> {
         match &self.wants {
-            Wants::Catalogue(asked) => opds::serve(site, s, asked, &self.app),
+            Wants::Catalogue(asked) => opds::serve(site, s, who, asked, &self.app),
             Wants::Place(asked) => sync::serve(site, s, kept, asked, &self.app),
-            Wants::Mihon(asked) => komga::serve(site, s, kept, asked, &self.app),
+            Wants::Mihon(asked) => komga::serve(site, s, who, kept, asked, &self.app),
         }
     }
 }

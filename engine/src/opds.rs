@@ -6,7 +6,7 @@ use crate::{
     answers::{hex, now, unhex},
     apps::App,
     chapter::shown,
-    given::{Body, answer},
+    given::{Body, Reader, answer},
     history::day,
     share::Site,
     shelf::{Chapter, Sees, Series, Shelf, Sift, Sort, Stamp, Work, filter::Asks},
@@ -18,7 +18,7 @@ use ferry_core::{
     http::{Refusal, Thing},
 };
 use ferry_integrations::apps::{Ask, Asked};
-use std::{fmt::Write, fs::File, io};
+use std::{fmt::Write, fs::File, io, net::IpAddr};
 
 /// Where the catalogue starts.
 pub(crate) const PATH: &str = "/opds";
@@ -32,13 +32,16 @@ const CBZ: &str = "application/vnd.comicbook+zip";
 pub(crate) type Said = (Body, String, Option<String>);
 
 /// Answers an app that showed its password.
-pub(crate) fn serve(site: &Site, s: &mut impl Wire, asked: &Asked, app: &App) -> io::Result<()> {
-    reply(s, said(site, asked, app), asked.only_head, "")
+pub(crate) fn serve(site: &Site, s: &mut impl Wire, who: IpAddr, asked: &Asked, app: &App) -> io::Result<()> {
+    reply(s, said(site, who, asked, app), asked.only_head, "")
 }
 /// Sends it, with these lines on top. Whatever went wrong, an app hears what a stranger does.
 pub(crate) fn reply(s: &mut impl Wire, said: R<Option<Said>>, only_head: bool, more: &str) -> io::Result<()> {
     let said = said.inspect_err(|e| eprintln!("ferry: {e}")).ok().flatten();
     let Some((body, kind, name)) = said else { return s.write_all(Refusal::NotHere.reply().as_bytes()) };
+    if matches!(body, Body::Busy) {
+        return s.write_all(Refusal::Busy.reply().as_bytes());
+    }
     let name = name.map(|name| format!("content-disposition: attachment; {}\r\n", named(&name))).unwrap_or_default();
     let head = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n{name}{more}cache-control: no-store\r\n\
@@ -64,7 +67,7 @@ fn named(name: &str) -> String {
     format!("filename=\"{plain}\"; filename*=UTF-8''{all}")
 }
 
-fn said(site: &Site, asked: &Asked, app: &App) -> R<Option<Said>> {
+fn said(site: &Site, who: IpAddr, asked: &Asked, app: &App) -> R<Option<Said>> {
     let all = app.private;
     let feed = |feed: Option<Feed>| Ok(feed.map(|feed| (Body::Bytes(feed.out.into_bytes()), feed.kind, None)));
     match &asked.ask {
@@ -74,27 +77,27 @@ fn said(site: &Site, asked: &Asked, app: &App) -> R<Option<Said>> {
         Ask::Reading => feed(Some(site.with(|shelf| carry_on(shelf, all))?)),
         Ask::Find { words } => feed(Some(site.with(|shelf| found(shelf, words, all))?)),
         Ask::Series { place, after } => feed(site.with(|shelf| chapters(shelf, place, after, all))?),
-        Ask::Cover { place } => cover(site, place, app, asked.only_head),
-        Ask::Page { book, page: n } => page(site, book, *n as usize, app, asked.only_head),
+        Ask::Cover { place } => cover(site, who, place, app, asked.only_head),
+        Ask::Page { book, page: n } => page(site, who, book, *n as usize, app, asked.only_head),
         Ask::Book { book } => site.with(|shelf| whole(shelf, book, all, asked.only_head)),
     }
 }
-fn picture(site: &Site, print: Option<Print>, only_head: bool) -> R<Option<Said>> {
+fn picture(site: &Site, who: IpAddr, print: Option<Print>, only_head: bool) -> R<Option<Said>> {
     let Some(print) = print else { return Ok(None) };
-    let found = answer(site, Thing::File(print), "", true, only_head)?;
+    let found = answer(site, Reader::App(who), Thing::File(print), "", only_head)?;
     Ok(found.map(|(body, kind)| (body, kind.to_string(), None)))
 }
-pub(crate) fn cover(site: &Site, place: &str, app: &App, only_head: bool) -> R<Option<Said>> {
+pub(crate) fn cover(site: &Site, who: IpAddr, place: &str, app: &App, only_head: bool) -> R<Option<Said>> {
     let print = site.with(|shelf| Ok(one(shelf, place, app.private)?.and_then(|series| series.cover)))?;
-    picture(site, print, only_head)
+    picture(site, who, print, only_head)
 }
 /// One page that an app can show. The first is 0.
-pub(crate) fn page(site: &Site, book: &str, n: usize, app: &App, only_head: bool) -> R<Option<Said>> {
+pub(crate) fn page(site: &Site, who: IpAddr, book: &str, n: usize, app: &App, only_head: bool) -> R<Option<Said>> {
     let print = site.with(|shelf| {
         let Some(work) = book_of(shelf, book, app.private)? else { return Ok(None) };
         Ok(shelf.pictures(&work)?.get(n).map(|(_, page)| page.print))
     })?;
-    picture(site, print, only_head)
+    picture(site, who, print, only_head)
 }
 pub(crate) fn one(shelf: &Shelf, place: &str, all: bool) -> R<Option<Series>> {
     let Some(series) = unhex(place).map(|place| shelf.series_at(&place)).transpose()?.flatten() else {
