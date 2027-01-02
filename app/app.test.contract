@@ -9299,6 +9299,44 @@ test "trusting somebody says so where the button was":
   expect layout "member-again-Ann" top == layout LINK top
   expect layout "member-again-Ann" left >= layout LINK left
 
+test "with the largest text, every button and word on the host’s pages stays on the page":
+  answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
+  answer call "syncClub" with "ok"
+  answer call "clubMembers" with [{"id": "m1", "name": "Ann", "joined": true, "twice": false, "by": "b1", "fresh": true, "trusted": false}, {"id": "m2", "name": "Bo", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}, {"id": "m3", "name": "Cat", "joined": false, "twice": false, "by": "", "fresh": false, "trusted": false}]
+  answer call "clubAsks" with []
+  answer call "careFor" with {"key": "k1", "pace": "open", "more": 0, "reports": [{"id": "a", "release": "r2", "name": "Jay", "say": "Rude words", "covered": false, "page": null, "tellers": [{"id": "ta0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}, {"id": "b", "release": "r2", "name": "Kit", "say": "Other words", "covered": false, "page": null, "tellers": [{"id": "tb0", "name": "Ann", "say": "Unkind", "dismissed": 0}]}], "pleas": [{"id": "p1", "decision": "d1", "action": "ban", "name": "Bo", "why": "", "about": "", "covered": false, "page": null, "say": "Sorry"}], "log": [], "sent": []}
+  size 390x844
+  prefer root-font-size "34px"
+  clock data
+  tap "other"
+  clock settle
+  tap "clubs-open"
+  clock settle
+  clock data
+  tap "club-k1"
+  clock data
+  clock settle
+  clock data
+  expect layout "club-reports" right <= 390
+  expect layout "club-guest" top >= layout "club-reports" bottom
+  expect layout "member-remove-Ann" right <= 390
+  expect layout "member-trust-Ann" left >= 0
+  tap "club-reports"
+  clock data
+  clock settle
+  clock data
+  expect layout "report-leave-a" right <= 390
+  expect layout "report-hide-a" left >= 0
+  expect layout "report-leave-a" height >= 48
+  expect layout "plea-leave-d1" right <= 390
+  tap "report-hide-a"
+  clock data
+  clock settle
+  clock data
+  expect layout "care-count" top >= layout "care-why-frame" bottom
+  expect layout "care-why" height >= 44
+  expect layout "care-go" right <= 390
+
 test "taking somebody out who never came says so where they were":
   answer call "clubs" with [{"key": "k1", "name": "One", "about": "", "mine": true, "as": "Wren", "members": 2, "waiting": 0, "refused": 0, "state": "ok", "hidden": 0, "why": "", "ban": "", "appeal": ""}]
   answer call "syncClub" with "ok"

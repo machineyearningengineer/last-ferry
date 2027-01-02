@@ -420,16 +420,17 @@ component Care:
           if rows.isEmpty():
             text("Nothing to look at.", color=look.sub, role="status", testId="care-none")
           for w in rows key=w.id:
-            match w.plea:
-              some(p):
-                Pleading(p=p, did=plea_did(did, p), here=w.here, busy=busy, off=off, acting=acting, do=do, reveal=reveal)
-              none:
-                column(width=0)
-            match w.report:
-              some(r):
-                Complaint(r=r, did=outcome(did, r.id), here=w.here, changed=w.changed, busy=busy, off=off, acting=acting, ask=ask, do=do, reveal=reveal)
-              none:
-                column(width=0)
+            column(width="100%"):
+              match w.plea:
+                some(p):
+                  Pleading(p=p, did=plea_did(did, p), here=w.here, busy=busy, off=off, acting=acting, do=do, reveal=reveal)
+                none:
+                  column(width=0)
+              match w.report:
+                some(r):
+                  Complaint(r=r, did=outcome(did, r.id), here=w.here, changed=w.changed, busy=busy, off=off, acting=acting, ask=ask, do=do, reveal=reveal)
+                none:
+                  column(width=0)
           if care.more > 0:
             text(`${many(care.more, "more comment")} reported. They show once you’ve been through these.`, class=Small, color=look.sub, testId="care-more")
         else:
