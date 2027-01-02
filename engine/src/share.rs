@@ -138,7 +138,7 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                     }
                     at.known();
                     let _busy = guest.take().unwrap_or_else(|| site.desk.start());
-                    asked.answer(site, s, who, &mut kept)?;
+                    asked.answer(site, s, at.who, &mut kept)?;
                     if !asked.stay() || site.desk.leaving() {
                         return Ok(());
                     }
