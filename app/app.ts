@@ -1349,12 +1349,17 @@ export async function clubAsks(communities: string, _visit: number): Promise<{ k
 // Everything a host decides, and the two things anybody else can ask of them.
 export async function careClub(how: string, community: string, target: string, release: string, say: string): Promise<{ how: string; action: string; still: boolean; back: boolean | null; banned: boolean }> {
   const why = say ? { why: say } : {};
+  // Showing a comment again because its writer asked also answers whoever reported it, or the same report would be back.
+  const asked = how !== "undo" ? [] : (await act("community-reports", { community }).catch(() => ({ appeals: [] }))).appeals ?? [];
+  const again = asked.find((a: { decision: string; action: string }) => a.decision === target && a.action === "hide");
   const done = how === "report" ? await act("community-report", { community, comment: target, say })
     : how === "appeal" ? await act("community-appeal", { community, decision: target, say })
     : how === "dismiss" ? await act("community-dismiss", { community, what: target })
     : how === "pace" ? await act("community-pace", { community, pace: target })
     : how === "remove" ? await act("community-remove", { community, name: target, ...why })
     : await act("moderate", { group: community, action: how, target, ...(release ? { release } : {}), ...why });
+  // It may have none, and then there's nothing to close.
+  if (again && !done.still) await act("community-dismiss", { community, what: again.target }).catch(() => {});
   return { how, action: done.undid ?? "", still: done.still ?? false, back: done.back ?? null, banned: done.banned ?? false };
 }
 

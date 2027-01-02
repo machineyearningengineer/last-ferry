@@ -103,6 +103,8 @@ These choices cover both working features and plans. See [Fitting in](fitting-in
 | One appeal for each decision, in up to 500 characters | Enough to say your side, and nobody can wear the host down by asking again |
 | Undoing adds a decision, and never removes one | Everybody can see that a mistake was made and put right |
 | A community’s record says what, when and why, and doesn’t show what was hidden or whose it was | People can judge the host without reading the words again or piling on. It’s only hidden on screen, because the files have both |
+| The app calls the slower pace “Everybody, slowly”, and not “slower for new people” | New people are always limited. This choice makes everybody but the host wait 5 minutes, so saying anything less would surprise the people it slows down |
+| Showing a comment again after its writer asks also closes the reports about it | The host has just read both sides and decided. Otherwise the same report would be back, and they’d have to answer it twice. Taking a decision back that nobody asked about doesn’t close them, because it may only have been a slip |
 | A comment the host won’t keep says why, in our own words | Trying for ever while saying all is well hides it. The host sends one word and not a sentence, because a host is a stranger’s computer too |
 | Talk came before payment | People need a reason to gather before they’d pay, and a mistake with a comment costs nobody money |
 | Communities start with Lively and choose their own moderation filters | First comments appear immediately unless the community changes its rules. Planned controls let communities choose, order, remove and replace filters, including their own text scanner. See [community rules](communities.md). |

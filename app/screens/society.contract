@@ -336,8 +336,9 @@ component Saying:
           none:
             column(width=0)
       text(m.say, color=look.ink, user-select="text")
-      if m.refused != "":
-        text(`${m.refused}.${m.later && open ? " Ferry tries again later." : ""}`, class=Small, color=look.alarm, testId=`said-refused-${m.id}`)
+      if m.refused != "" && (open || !m.later):
+        // One that only has to wait hasn’t gone wrong.
+        text(`${m.refused}.${m.later ? " Ferry tries again later." : ""}`, class=Small, color=(m.later ? look.sub : look.alarm), testId=`said-refused-${m.id}`)
       elif !m.sent:
         text(open ? `Sends when ${here} is open` : "This wasn’t sent", class=Small, color=look.sub, testId=`said-waiting-${m.id}`)
       match told:

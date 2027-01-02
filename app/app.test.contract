@@ -7551,7 +7551,8 @@ test "what wasn’t sent before a community ended is never promised":
   clock settle
   clock data
   expect text "said-waiting-a" == "This wasn’t sent"
-  expect text "said-refused-b" == "Comments are off in this community just now."
+  expect tree missing "said-refused-b"
+  expect text "said-waiting-b" == "This wasn’t sent"
   tap "club-people"
   clock settle
   clock data
