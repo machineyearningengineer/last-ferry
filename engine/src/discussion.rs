@@ -1,8 +1,11 @@
 //! Signed chapter discussions in a folder the readers choose separately from their books.
+mod aside;
 mod govern;
 mod inbox;
 mod kept;
 pub(crate) mod managed;
+mod say;
+pub(crate) mod tidy;
 use crate::{
     R,
     action::{Action, Answer, Asked, Does, Kind, Need, may},
@@ -17,6 +20,8 @@ use ferry_discussion::{Comment, Response};
 use govern::History;
 pub(crate) use govern::{GROUP_ACTION, MODERATE, RULES};
 pub(crate) use inbox::REPLIES;
+pub(crate) use kept::Refused;
+pub(crate) use say::COMMENT;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -50,22 +55,6 @@ pub(crate) const COMMENTS: Action = Action {
     does: Does::Keys,
     run: inbox::comments,
 };
-pub(crate) const COMMENT: Action = Action {
-    name: "comment",
-    says: "Sign a comment in the chosen discussion folder. Anyone with access can read it",
-    needs: &[
-        GROUP,
-        DIR,
-        RELEASE,
-        required("name", "Choose a name up to 40 characters. Empty is the name you joined with"),
-        required("say", "One to 2,000 characters of plain text"),
-        may("page", Kind::Number, "Keep covered until this page"),
-        may("place", Kind::Text, r#"A position instead of a page, such as {"file":1,"seconds":45}"#),
-        may("reply", Kind::Text, "Answer a comment by its id, at the same place"),
-    ],
-    does: Does::Keys,
-    run: comment,
-};
 pub(crate) const RESPOND: Action = Action {
     name: "respond",
     says: "Upvote a comment or take back one of your own",
@@ -87,6 +76,8 @@ struct Thread {
     removed: BTreeSet<Print>,
     ignored: usize,
     candidates: usize,
+    /// Nobody else adds anything to a community here until this is written.
+    _turn: Option<fs::File>,
 }
 
 fn data(path: &Path) -> R<Vec<u8>> {
@@ -124,7 +115,7 @@ impl Folder {
     fn files(&self, only: Option<Print>) -> R<BTreeMap<Print, Vec<PathBuf>>> {
         self.selected(|release| only.is_none_or(|r| r == release))
     }
-    fn selected(&self, keep: impl Fn(Print) -> bool) -> R<BTreeMap<Print, Vec<PathBuf>>> {
+    fn here(&self, keep: impl Fn(Print) -> bool) -> R<BTreeMap<Print, Vec<PathBuf>>> {
         let mut files = BTreeMap::<Print, Vec<PathBuf>>::new();
         for entry in fs::read_dir(&self.dir)? {
             let entry = entry?;
@@ -152,9 +143,10 @@ impl Thread {
         let release = a.text("release").and_then(Print::read).ok_or("Use a release from shelf")?;
         let folder = Folder::open(a)?;
         folder.open_still()?;
+        let turn = folder.row.is_some().then(|| folder.turn()).transpose()?;
         let files = folder.files(Some(release))?.remove(&release).unwrap_or_default();
         let h = History::read(&folder)?;
-        Ok((Self::load(&folder, release, files)?, h, folder))
+        Ok((Self { _turn: turn, ..Self::load(&folder, release, files)? }, h, folder))
     }
     fn load(folder: &Folder, release: Print, files: Vec<PathBuf>) -> R<Self> {
         let group = folder.group;
@@ -168,10 +160,11 @@ impl Thread {
             removed: BTreeSet::new(),
             ignored: 0,
             candidates: files.len(),
+            _turn: None,
         };
         let mut responses = vec![];
         for path in files {
-            let Ok(raw) = data(&path) else {
+            let Ok(raw) = aside::raw(&path) else {
                 t.ignored += 1;
                 continue;
             };
@@ -219,15 +212,21 @@ impl Thread {
         if self.candidates >= CANDIDATES {
             return Err("Too many files for this chapter. Check for duplicate or damaged copies".into());
         }
+        if !retract && f.row.is_some() && self.candidates >= CANDIDATES - ADMISSION {
+            return Err(Refused("chapter").into());
+        }
         // One vote per writer and post. A retraction never competes for the final place.
         let writers = || self.posts.values().map(|post| post.by).chain(self.votes.iter().map(|(_, by)| *by));
         if !retract && writers().filter(|by| !h.policy.banned(*by)).count() >= ADMISSION {
-            return Err("This chapter has reached its 4,096 message limit".into());
+            return Err(Refused("chapter").into());
+        }
+        if !retract && f.row.is_some() {
+            f.kept_by(h.policy.clone())?.room()?;
         }
         let key = disk::key(&self.identity)?;
         // Their Ferry would turn it away, so say it now.
         if !retract && f.joined() && writers().filter(|by| *by == key.public()).count() >= kept::SHARE {
-            return Err("You've said as much as one member can in this chapter".into());
+            return Err(Refused("share").into());
         }
         let _lock = disk::turn(&self.identity, "sequence")?;
         let counter = self.identity.join("number");
@@ -242,89 +241,23 @@ impl Thread {
         disk::secret(&counter, number.to_string().as_bytes())?;
         before(id)?;
         disk::secret(&self.dir.join(format!("{}-{id}.comment", self.release)), &raw)?;
-        Ok(Answer::new(json!({"id":id,"by":key.public()}), format!("Signed {id}")))
+        Ok(signed(id, key.public()))
     }
 }
-/// What goes beside a message in a community: what it's about, for people without that copy, and that it hasn't been sent.
-fn beside(a: &Asked, f: &Folder, release: Print, id: Print) -> R<()> {
-    if f.row.is_none() {
-        return Ok(());
-    }
-    if let Some(work) = a.shelf()?.work_of(&release)? {
-        let (series, label) = (work.series.as_ref().unwrap_or(&work.title), &work.label);
-        f.note(release, id, &json!({ "series": community::called(series), "label": community::called(label) }))?;
-    }
-    f.waits(id, f.joined())
-}
-fn comment(a: &Asked) -> R<Answer> {
-    let (t, h, f) = Thread::open(a)?;
-    let called = f.row.as_ref().and_then(|row| row["as"].as_str()).unwrap_or_default();
-    let called = a.text("name").filter(|name| !name.is_empty()).unwrap_or(called);
-    let reply = a.text("reply").map(|s| Print::read(s).ok_or("Use an id from comments")).transpose()?;
-    let parent = reply.as_ref().map(|id| t.post(id)).transpose()?;
-    let page = a.number("page").or_else(|| parent.and_then(|p| p.page));
-    let place = a
-        .text("place")
-        .map(ferry_core::Place::read)
-        .map(|p| p.ok_or("Use a valid place"))
-        .transpose()?
-        .or_else(|| parent.and_then(|p| p.place.clone()));
-    if let Some(at) = &place {
-        if page.is_some() {
-            return Err("Give either a page or a place".into());
-        }
-        if let Some(raw) = a.shelf()?.release(&t.release)? {
-            let signed = list::open_claimed::<ferry_core::format::Release>(&raw)?;
-            at.target(&signed.files).ok_or("There’s no such place in this release")?;
-        }
-    }
-    if let Some(n) = page
-        && let Some(w) = a.shelf()?.work_of(&t.release)?
-        && n > w.pages
-    {
-        return Err("There's no such page".into());
-    }
-    t.write(
-        &h,
-        &f,
-        false,
-        |id| beside(a, &f, t.release, id),
-        |by, number| {
-            h.policy.check_post(by)?;
-            if let (Some(id), Some(p)) = (reply, parent)
-                && h.policy.visibility(id, p) != Visibility::Shown
-            {
-                return Err("That comment is not visible".into());
-            }
-            let post = Comment {
-                by,
-                number,
-                to: t.group,
-                about: t.release,
-                reply,
-                page,
-                place,
-                pass: None,
-                name: called.into(),
-                say: a.text("say").unwrap_or_default().into(),
-            };
-            if parent.is_some_and(|p| !post.answers(p)) {
-                return Err("A reply stays at the same place".into());
-            }
-            Ok(post)
-        },
-    )
+fn signed(id: Print, by: PublicKey) -> Answer {
+    Answer::new(json!({ "id": id, "by": by }), format!("Signed {id}"))
 }
 fn respond(a: &Asked) -> R<Answer> {
     let (t, h, f) = Thread::open(a)?;
     let comment = a.text("comment").and_then(Print::read).ok_or("Use an id from comments")?;
     let post = t.post(&comment)?;
     let action = a.text("action").unwrap_or_default().to_owned();
-    t.write(
+    let back = (action == "retract").then_some(comment);
+    let done = t.write(
         &h,
         &f,
-        action == "retract",
-        |id| beside(a, &f, t.release, id),
+        back.is_some(),
+        |id| f.beside(a, t.release, id, back),
         |by, number| {
             if action == "vote" && (h.policy.banned(by) || h.policy.visibility(comment, post) != Visibility::Shown) {
                 return Err("You cannot vote on this comment".into());
@@ -338,7 +271,11 @@ fn respond(a: &Asked) -> R<Answer> {
             }
             Ok(response)
         },
-    )
+    )?;
+    if back.is_some() {
+        f.back(comment, done.data["id"].as_str().unwrap_or(""))?;
+    }
+    Ok(done)
 }
 
 #[cfg(test)]
