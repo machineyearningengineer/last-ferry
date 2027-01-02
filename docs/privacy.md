@@ -21,7 +21,7 @@ Open **More → Privacy** to check what guests can copy or to write feedback. Au
 
 Ferry doesn’t time your reading unless you open **More → Reading stats** and start it. Then it writes down, for each hour of each day, how many seconds each chapter was in front of you and whether you reached its end.
 
-- **It stays on the device that counted it.** It isn’t sent to us, your guests, your servers or your other devices. It isn’t in an export, in the folder that carries your notes, or open to a command or an agent. Backups of Ferry’s data folder do contain it.
+- **It stays on the device that counted it.** It isn’t sent to us, your guests, your servers or your other devices. It isn’t in an export, in the folder that carries your notes, or open to a command or an agent. Backups of Ferry’s data folder do contain it. **Save as text** makes a file with your series and times in it, only when you press it, and where that goes is up to you.
 - **It counts a page you can see in an app you’re using.** A shelf, another window or a dark screen counts for nothing. Ten minutes without a turn counts for nothing either, because nobody can tell a slow page from an empty chair. Ferry never looks at which keys you press or where the pointer goes to work this out.
 - **Anybody who can open your account on that device can see it.** Pause it before you read something you’d rather not have counted. You can forget one series, or all of it. Neither comes back.
 
