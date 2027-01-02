@@ -111,7 +111,7 @@ Your app stays where it is while that happens. The new one waits in a folder bes
 | The Mac stops halfway | Carries on from where it was the next time Ferry opens |
 | The disk is full, or fills up later | Changes nothing. The new one tells the helper that it works without writing a file, and a little room is set aside to go back |
 | A second Ferry is open | Nothing moves until it’s closed. Restart says so |
-| A second Ferry is open when the old one has to come back | Ferry asks you to close the other one. Once it’s closed, the old one comes back and opens by itself |
+| A second Ferry is open when the old one has to come back | Ferry asks you to close the other one. Once it’s closed, the old one comes back and opens by itself. If you open Ferry again before that, it says so again |
 | The system won’t say which programs are open | Nothing moves, and Ferry opens again as it was |
 | The new one was damaged while it waited | Throws it away, and you can get it again. If it can’t be thrown away, the one you had still opens |
 | You change from Edge to Stable | Throws a waiting Edge away. A waiting Stable stays, because both channels take it |

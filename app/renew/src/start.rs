@@ -29,7 +29,12 @@ impl Place {
         let Some(mut journal) = self.read() else { return Ok(Found::Fine) };
         // A helper that's watching lets go as soon as it hears this one, so whether there is one has to be known first.
         let held = self.lock(Duration::ZERO);
-        say(Word::Begun);
+        let watched = say(Word::Begun);
+        // Somebody opened this one while a helper waits to put the old one back. One that a helper opened stays, or the
+        // two would take turns for ever.
+        if held.is_none() && !watched && self.returning() && self.may_come_back(&journal, Look::Program).is_some() {
+            return Ok(Found::Leave);
+        }
         if held.is_none() || matches!(journal.phase, Phase::Good | Phase::Returned) {
             return Ok(Found::Fine);
         }

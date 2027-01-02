@@ -10,6 +10,7 @@ use std::{
     fs,
     os::unix::process::CommandExt,
     process::{Command, Stdio},
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
@@ -56,7 +57,7 @@ fn going_back_waits_until_every_copy_has_closed() {
     let mut other = None;
     let all = steps(&place, 2500, |step| match step {
         "GoBack" => {
-            other = Some(lab::open(&place, "").spawn().unwrap());
+            other = Some(lab::open(&place, "stays").spawn().unwrap());
             until("the other one", || lab.trace().len() == 3);
         }
         // This is when it's said that another one is open. It stays open for longer than one that's only closing.
@@ -73,6 +74,48 @@ fn going_back_waits_until_every_copy_has_closed() {
     drop(other.take().map(|mut other| (other.kill(), other.wait())));
     // It's said once, and once that one has closed, the old one comes back without anybody asking.
     assert_eq!(all.iter().filter(|step| *step == "Waiting").count(), 1, "{all:?}");
+    assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Returned, OLD.into()));
+    ends_with_old(&lab);
+}
+/// You may have closed what the first helper said, and then opened Ferry again. That has to say it again.
+#[test]
+fn opening_it_again_while_it_waits_says_so_again() {
+    let lab = Lab::new();
+    let place = staged(&lab, "hangs");
+    let (mut other, mut again, mut left) = (None, None, false);
+    let (heard, hears) = mpsc::channel();
+    steps(&place, 2500, |step| match step {
+        "GoBack" => {
+            other = Some(lab::open(&place, "stays").spawn().unwrap());
+            until("the other one", || lab.trace().len() == 3);
+        }
+        "Waiting" => {
+            // The one in place is known to fail, so it makes way at once and leaves the talking to a helper of its own.
+            let mut third = lab::open(&place, "").spawn().unwrap();
+            until("the third one", || lab.trace().len() > 3);
+            // One that stayed would hang for three times as long.
+            let end = Instant::now() + Duration::from_secs(10);
+            while !left && Instant::now() < end {
+                thread::sleep(Duration::from_millis(50));
+                left = third.try_wait().unwrap().is_some();
+            }
+            drop((third.kill(), third.wait()));
+            let (place, heard) = (place.clone(), heard.clone());
+            let turn = move || {
+                let mut step = |step: &str| heard.send(step.to_string()).unwrap();
+                place.turn(&opening(0).program, &mut step).is_some()
+            };
+            again = Some(thread::spawn(turn));
+            let said = hears.recv_timeout(Duration::from_secs(20));
+            let mut other = other.take().unwrap();
+            drop((other.kill(), other.wait()));
+            assert_eq!(said.as_deref(), Ok("Waiting"));
+        }
+        _ => {}
+    });
+    assert!(left, "it stayed open: {:?}", lab.trace());
+    assert!(!again.unwrap().join().unwrap(), "only the first one goes on");
+    assert!(hears.try_recv().is_err(), "it's said once");
     assert_eq!((place.read().unwrap().phase, version(&place.app)), (Phase::Returned, OLD.into()));
     ends_with_old(&lab);
 }

@@ -58,20 +58,21 @@ impl Line {
     }
 }
 
-/// Says it, if a helper opened this program. Without one there's nobody to tell.
-pub(crate) fn say(word: Word) {
-    drop(tell(stdin().as_fd(), word));
+/// Says it, if a helper opened this program. False, if none did and there's nobody to tell.
+pub(crate) fn say(word: Word) -> bool {
+    // One that has gone since still opened it.
+    tell(stdin().as_fd(), word).unwrap_or(true)
 }
-fn tell(to: BorrowedFd<'_>, word: Word) -> io::Result<()> {
+fn tell(to: BorrowedFd<'_>, word: Word) -> io::Result<bool> {
     let mut to = File::from(to.try_clone_to_owned()?);
     if !to.metadata()?.file_type().is_socket() {
-        return Ok(());
+        return Ok(false);
     }
     // Writing to a helper that has gone would otherwise end the app. Only Apple's systems have this, and only a Mac app
     // replaces itself, but all of this is checked on Linux too.
     #[cfg(target_vendor = "apple")]
     rustix::net::sockopt::set_socket_nosigpipe(&to, true)?;
-    to.write_all(&[word as u8])
+    to.write_all(&[word as u8]).map(|()| true)
 }
 
 #[cfg(test)]
@@ -101,6 +102,6 @@ mod tests {
         assert!(tell(to.as_fd(), Word::Ready).is_err());
         // What a person's terminal or the Finder gives an app isn't a helper, and nothing is written to it.
         let file = File::open("/dev/null").unwrap();
-        tell(file.as_fd(), Word::Ready).unwrap();
+        assert!(!tell(file.as_fd(), Word::Ready).unwrap());
     }
 }

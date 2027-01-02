@@ -81,13 +81,14 @@ pub fn help(mut told: impl Iterator<Item = OsString>, show: &mut dyn FnMut(&OsSt
     if went.recv_timeout(Duration::from_secs(60)).is_err() {
         return Ok(()); // it's still open, so nothing may move
     }
-    let Some(held) = place.lock(Duration::from_secs(10)) else { return Ok(()) };
-    place.keep(held, &opening, &mut |step| match step {
+    let mut step = |step: &str| match step {
         "Front" => show(&app, Show::Front),
         "Waiting" => show(&app, Show::Waiting),
         "Stuck" => show(&app, Show::Stuck),
         _ => {}
-    })
+    };
+    let Some(held) = place.turn(&opening.program, &mut step) else { return Ok(()) };
+    place.keep(held, &opening, &mut step)
 }
 
 /// An app that was just opened.
@@ -103,6 +104,29 @@ impl Opened {
 }
 
 impl Place {
+    /// Waits for its turn to change anything here. Nothing, if another helper has seen to it. If that one is waiting for
+    /// you, `step` hears `Waiting` again, because what it said may be long gone.
+    pub fn turn(&self, program: &Path, step: &mut dyn FnMut(&str)) -> Option<Lock> {
+        if let Some(held) = self.lock(CLOSING) {
+            return Some(held);
+        }
+        let waits = || self.returning() && self.open_elsewhere(program).unwrap_or(false);
+        if !waits() {
+            return self.lock(CLOSING);
+        }
+        step("Waiting");
+        while waits() {
+            thread::sleep(Duration::from_secs(1));
+        }
+        // Only if the other one was stopped halfway is there anything left to do.
+        self.lock(CLOSING).filter(|_| self.returning())
+    }
+    /// Whether the one in place is known to fail, and the one from before is still beside it.
+    pub(crate) fn returning(&self) -> bool {
+        let [at, beside] = self.seals().map(|seal| seal.map(|seal| seal.print));
+        let next = self.read().map(|it| (it.phase, it.next(at.as_deref(), beside.as_deref())));
+        next == Some((Phase::Returning, Step::Exchange))
+    }
     /// Carries an update on from wherever it was, until an app that starts is open. Nobody else may be doing the same.
     /// `step` hears what's about to happen. Three of those are for whoever called: `Front`, when a window has just opened and
     /// may be behind others, `Waiting`, when somebody has to close another copy first, and `Stuck`, when neither app is any
