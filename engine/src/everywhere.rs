@@ -249,6 +249,8 @@ fn carry(root: &Path, home: &Path) -> R<()> {
 }
 
 #[cfg(test)]
+mod before;
+#[cfg(test)]
 mod paid;
 #[cfg(test)]
 mod roomy;

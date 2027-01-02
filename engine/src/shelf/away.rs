@@ -73,6 +73,11 @@ impl Shelf {
         }
         Ok(())
     }
+    /// As an older Ferry left it, for the tests. Says how many were written down.
+    #[cfg(test)]
+    pub(crate) fn never_wrote(&self) -> R<usize> {
+        self.db.run("delete from yours.choice where name glob 'came *'", [])
+    }
     /// One that's still coming, and that nobody wants to come by itself again.
     pub(crate) fn had(&self, release: &Print) -> R<()> {
         let sql = format!("{HAD} where release = ?2 and same is not null");
