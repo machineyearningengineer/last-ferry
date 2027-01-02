@@ -81,7 +81,7 @@ fn a_ban_makes_room_to_write_and_a_member_has_a_share() -> R<()> {
         Ok(t.write(&History::read(f)?, f, false, |_| Ok(()), |by, number| Ok(post(by, number))).is_ok())
     };
     assert!(!writes(&theirs, &f)?, "the chapter is full");
-    f.ban(eve)?;
+    f.ban(eve, None)?;
     assert!(writes(&theirs, &f)?, "a ban makes room");
     assert!(writes(&mine, &f)?, "whoever keeps it has no share");
     f.row = Some(json!({ "mine": false }));

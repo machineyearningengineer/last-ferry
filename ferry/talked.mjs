@@ -57,6 +57,8 @@ const signed = (who, kind, it, hint) => [sha(JSON.stringify(it)), Buffer.from(`$
 /** Something signed for one community, the way it's sent, and its id. */
 export const words = (who, to, about, more = {}) => signed(who, "comment", { by: who.id, to, number: ++number, about, name: "E\u202eve", say: "Hi", ...more }, `{"series":"Night\u202e Garden","label":"1"}`)
 export const answers = (who, to, about, comment, action) => signed(who, "response", { by: who.id, to, number: ++number, about, comment, action }, "{}")
+/** A report or an appeal. */
+export const note = (who, to, action, of, say = "Look at this") => signed(who, "note", { by: who.id, to, number: ++number, action, of, say }, "{}")
 /** Everything the host answered to one message. */
 export const tell = async (l, [id, raw]) => { const said = await l.ask(`/talk/${id}`, "PUT", raw); return said.startsWith("HTTP/1.1 200") ? JSON.parse(body(said)) : { kept: said.slice(0, 12) } }
 export const send = async (l, one) => (await tell(l, one)).kept

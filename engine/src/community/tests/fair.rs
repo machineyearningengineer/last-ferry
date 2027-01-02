@@ -23,7 +23,7 @@ fn a_name_only_ever_removes_one_person() -> R<()> {
         })?;
         Ok(called)
     };
-    let gone = |who: &str| members::remove(&home.0, here, who, |_, _| Ok(()));
+    let gone = |who: &str| members::remove(&home.0, here, who, |_, _, _| Ok(()));
     let left = || -> R<BTreeSet<PublicKey>> { Ok(members::writers(&members::of(&home.0, here)?)) };
     // Ben goes, comes back as Ben B, and somebody else is called Ben now.
     joins("Ben", 1, keys[0])?;
@@ -104,7 +104,7 @@ fn a_banned_writers_files_make_room_and_come_back() -> R<()> {
     let (talk, ben) = (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]));
     let (said, raw) = says(here, &ben, b"one", 1)?;
     talk.store(&said, &raw)?;
-    talk.ban(ben.public())?;
+    talk.ban(ben.public(), None)?;
     assert!(talk.kept()?.all().count() == 0 && talk.messages()?.is_empty());
     let told = json!({ "group": here.to_string(), "action": "unban", "target": ben.public().to_string() });
     let told = told.as_object().cloned().unwrap_or_default();
@@ -118,9 +118,9 @@ fn applying_decisions_has_an_end_and_always_gets_further() -> R<()> {
     let here = home.community("One")?;
     let talk = Folder::managed(&home.0, here)?;
     for n in 1..=3 {
-        talk.ban(SecretKey::from_bytes([[n; 32]; 2]).public())?;
+        talk.ban(SecretKey::from_bytes([[n; 32]; 2]).public(), None)?;
     }
-    let all = talk.decisions()?.into_iter().map(|(_, at)| Ok(std::fs::read(at)?)).collect::<R<Vec<_>>>()?;
+    let all = talk.decisions()?.into_iter().map(|(_, at)| Folder::wrapped(&at)).collect::<R<Vec<_>>>()?;
     change(&other.0, |rows| {
         rows.push(json!({ "community": here.to_string(), "name": "One", "mine": false }));
         Ok(())
@@ -149,7 +149,7 @@ fn a_host_cannot_fill_a_disk_with_what_a_banned_writer_said() -> R<()> {
     let home = Home::new("fills")?;
     let here = home.community("One")?;
     let (talk, eve) = (Folder::managed(&home.0, here)?, SecretKey::from_bytes([[7; 32]; 2]));
-    talk.ban(eve.public())?;
+    talk.ban(eve.public(), None)?;
     let files = || -> R<usize> { Ok(std::fs::read_dir(dir(&home.0, here).join("talk"))?.count()) };
     let (mut kept, before) = (talk.kept()?, files()?);
     for n in 1..=40 {
@@ -177,7 +177,7 @@ fn a_vote_waits_while_its_comment_is_put_aside() -> R<()> {
     let (said, raw) = says(here, &ben, b"one", 1)?;
     talk.store(&said, &raw)?;
     let vote = does(&said, here, &cat, 1, "vote")?.0;
-    talk.ban(ben.public())?;
+    talk.ban(ben.public(), None)?;
     let no = talk.kept()?.admits(&vote, here).err().ok_or("its comment is put aside")?;
     assert!(no.downcast_ref::<Refused>().is_some_and(Refused::passes), "{no}");
     lets_back(&home.0, here, ben.public())?;
@@ -210,6 +210,6 @@ fn a_name_an_older_ferry_wrote_down_is_still_that_name() -> R<()> {
     members::add(&home.0, here, "José", way(4).key(), false)?;
     let text = run(&MEMBERS, json!({ "community": "Café" }))?.text;
     assert_eq!(text.matches("Another one has this name too").count(), 2, "{text}");
-    assert_eq!(members::end(&home.0, here, "José")?.by, PublicKey::read(&writer(7)));
+    assert_eq!(members::end(&home.0, here, "José", "")?.by, PublicKey::read(&writer(7)));
     Ok(())
 }

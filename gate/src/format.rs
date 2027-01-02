@@ -37,7 +37,7 @@ macro_rules! shape {
     };
 }
 "#;
-    let shapes = if discussion { &["comment", "response", "decision"][..] } else { &SHAPES[..] };
+    let shapes = if discussion { &["comment", "response", "decision", "note"][..] } else { &SHAPES[..] };
     for &shape in shapes {
         let fields = format["lists"][shape]["fields"].as_object().ok_or_else(|| format!("{shape} has no fields"))?;
         out += &type_of(shape, &format, fields)?;
@@ -75,7 +75,7 @@ fn type_of(shape: &str, format: &Value, fields: &Map<String, Value>) -> Any<Stri
 
 /// Every limit on this shape, as one Rust expression, or nothing if it has none.
 fn sound(shape: &str, lists: &Value) -> Option<String> {
-    if matches!(shape, "comment" | "response" | "decision") {
+    if matches!(shape, "comment" | "response" | "decision" | "note") {
         return Some("self.valid()".into());
     }
     let mut all = vec![];

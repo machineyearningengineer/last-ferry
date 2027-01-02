@@ -95,7 +95,7 @@ T("and never the one that was taken back", !kept().some(n => n.includes(some[0])
 // Banned, and let back in.
 { const ben = (await comments("ann")).find(c => c.id === some[1]).by, late = await run("ben", "comment", key, release, "", "Before I heard"); await moderate("ban", ben)
   const out = await sync("ben"), list = (await run("ben", "communities")).communities[0], tries = await run("ben", "comment", key, release, "", "Let me in")
-  T("somebody who's banned hears it, and can't write", out.state === "ok" && list.state === "ok" && /banned/.test(tries.error), [out, list, tries])
+  T("somebody who's banned hears it, and can't write", out.state === "ok" && list.state === "ok" && /You were removed/.test(tries.error), [out, list, tries])
   await moderate("unban", ben); const news = await run("ann", "comment", key, release, "", "Welcome back")
   // An open Ferry swaps after five seconds, and then each minute. It hears the decision first, and sends what waited the next time.
   const alone = async (who, id) => { const open = await share("ben"); let there = false; for (let n = 0; n < 40 && !there; n++) { await new Promise(ok => setTimeout(ok, 500)); there = (await comments(who)).some(c => c.id === id) } await open.off(); return there }

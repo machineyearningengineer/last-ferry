@@ -2,7 +2,7 @@
 //! either way. Nobody waits for a host that's away.
 use super::{
     call::{Call, No, place},
-    change, dir, find, here, is, key, rows, set, word,
+    change, dir, find, here, is, key, notes, rows, set, word,
 };
 use crate::{
     R,
@@ -35,6 +35,8 @@ const MOST_TIME: Duration = Duration::from_secs(30);
 /// Looking up a name can take longer than that, and nothing can stop it.
 const GRACE: Duration = Duration::from_secs(5);
 const OFTEN: Duration = Duration::from_secs(60);
+/// One that ended is asked this seldom, in seconds, because the host may have taken that back.
+const SELDOM: u64 = 60 * 60;
 /// The most decisions there can be, so a host can't fill a disk. Messages have a limit of their own.
 const DECISIONS: usize = 4096;
 /// How many of them are fetched before they're kept.
@@ -49,6 +51,8 @@ const AGAIN: usize = 16;
 pub(super) struct Went {
     pub(super) sent: u64,
     pub(super) got: u64,
+    /// How many of our comments are hidden there, once we know.
+    hidden: Option<usize>,
 }
 fn to(row: &Value) -> R<Place> {
     let way = Print::read(word(row, "key")).ok_or("The list of your communities is damaged")?;
@@ -96,8 +100,24 @@ fn one(home: &Path, community: PublicKey) -> R<Went> {
         Err(e) if e.is::<No>() => "ended",
         Err(_) => "away",
     };
-    set(home, community, |row| row["state"] = json!(state))?;
+    let no = done.as_ref().err().and_then(|e| e.downcast_ref::<No>());
+    set(home, community, |row| {
+        (row["state"], row["tried"]) = (json!(state), json!(now()));
+        // Whoever is away says nothing new, and whoever let us in said it already.
+        if let Some(No(_, said)) = no {
+            row["removed"] = said.as_ref().map_or(Value::Null, |said| removal(&said["removed"]));
+        }
+        if let Some(hidden) = went.hidden {
+            row["hidden"] = json!(hidden);
+        }
+    })?;
     done.map(|_| went)
+}
+/// What they say about removing us. An older Ferry only says that it did.
+fn removal(said: &Value) -> Value {
+    let mut all = managed::reasons(said);
+    all["decision"] = json!(notes::print(said, "decision"));
+    all
 }
 /// Says whether everything went both ways.
 fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &mut Went) -> R<bool> {
@@ -109,7 +129,14 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
             return Err("there was no time left".into());
         }
         let mut call = Call::open(&place, left)?;
-        call.sit(&me)?;
+        if let Err(e) = call.sit(&me) {
+            // Somebody who was removed can still ask the host to think again.
+            if let Some(No(_, Some(said))) = e.downcast_ref() {
+                let sent = notes::send(home, &talk, &mut call, said, true);
+                _ = sent.inspect_err(|e| eprintln!("ferry: an appeal wasn't sent: {e}"));
+            }
+            return Err(e);
+        }
         Ok(call)
     };
     let hear = |call: &mut Call| -> R<Value> {
@@ -125,6 +152,9 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
             if let Some(members) = members {
                 row["members"] = json!(members);
             }
+            // Somebody who was banned and still has an invitation hears it here.
+            let removed = &said.all["removed"];
+            row["removed"] = if removed.is_object() { removal(removed) } else { Value::Null };
         })?;
         Ok(said.all)
     };
@@ -132,14 +162,16 @@ fn swap(home: &Path, community: PublicKey, row: &Value, most: Duration, went: &m
     // reached, whatever stops us is carried on with next time.
     let mut line = ring(most / 2)?;
     let said = hear(&mut line)?;
-    let sent = send(&talk, Some(line), &|| ring(most / 2), &said, went);
+    let asked = notes::send(home, &talk, &mut line, &said, false);
+    let line = asked.is_ok().then_some(line);
+    let sent = send(&talk, line, &|| ring(most / 2), &said, went);
     let again = || {
         let mut call = ring(most)?;
         hear(&mut call)?;
         Ok(call)
     };
     let fetched = fetch(&talk, &again, &said, start + most, went);
-    match worst([sent, fetched]) {
+    match worst([asked, sent, fetched]) {
         Ok(()) => Ok(true),
         Err(e) if e.is::<No>() => Err(e),
         Err(e) => {
@@ -192,7 +224,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
         let mut new = vec![];
         let came = each(None, ring, some, |call, id| {
             let sent = call.get(Thing::Talk(Some(*id)), MOST)?.ok_or("a decision is missing")?;
-            new.push(managed::open(&sent).ok_or("a decision is damaged")?.1.to_vec());
+            new.push(sent);
             Ok(())
         });
         decided = worst([came, talk.follow(&new, until.max(Instant::now() + LAST))]);
@@ -210,6 +242,7 @@ fn fetch(talk: &Folder, ring: &dyn Fn() -> R<Call>, said: &Value, until: Instant
         (went.got, not) = (went.got + u64::from(new), not + u64::from(!new));
         Ok(())
     });
+    went.hidden = Some(kept.hidden(talk.key()?.public()));
     // Said once, because a host can list as many as it likes.
     if not > 0 {
         eprintln!("ferry: {not} messages from a community weren't kept");
@@ -225,6 +258,7 @@ fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Va
     let mine = || kept.all().filter(|(m, _)| m.by == me);
     let back: BTreeSet<_> = mine().filter(|(m, _)| m.retracts).filter_map(|(m, _)| m.answers).collect();
     let (mut ours, mut again) = (vec![], vec![]);
+    let slow = |id| talk.refused(id, last).is_some_and(|(why, _)| why.0 == "slow");
     for (m, path) in mine() {
         // Taken back before they ever heard it, so they never hear either.
         let never = if m.retracts { m.answers.is_some_and(|of| !theirs.contains(&of)) } else { back.contains(&m.id) };
@@ -232,6 +266,8 @@ fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Va
         talk.waits(m.id, waits)?;
         match talk.refused(m.id, last).filter(|_| waits) {
             None if waits => ours.push((m.number, *m, path)),
+            // These only have to wait their turn, so the oldest goes first.
+            Some((_, true)) if slow(m.id) => ours.push((m.number, *m, path)),
             Some((_, true)) => again.push((m.number, *m, path)),
             _ => {}
         }
@@ -246,7 +282,7 @@ fn send(talk: &Folder, line: Option<Call>, ring: &dyn Fn() -> R<Call>, said: &Va
             return Ok(());
         }
         // Nothing more is heard for now, so there's no need to ask about each one.
-        if let Some(why) = stop.as_ref().filter(|_| !m.retracts) {
+        if let Some(why) = stop.as_ref().filter(|why| !m.retracts && (why.0 != "slow" || m.answers.is_none())) {
             return talk.refuse(m.id, why, last);
         }
         let answer = call.give(Thing::Talk(Some(m.id)), &Folder::wrapped(path)?)?;
@@ -274,9 +310,13 @@ pub(super) fn put(home: &Path, community: PublicKey, new: Option<Value>) -> R<Op
         Ok(was)
     })
 }
-/// The ones somebody else keeps.
-pub(super) fn theirs(home: &Path, ended: bool) -> R<Vec<PublicKey>> {
-    let all = rows(home)?.into_iter().filter(|row| row["mine"] != true && (ended || word(row, "state") != "ended"));
+/// The ones somebody else keeps. Unless it's all of them, one that ended waits its turn.
+pub(super) fn theirs(home: &Path, all: bool) -> R<Vec<PublicKey>> {
+    let waits = |row: &Value| {
+        let lately = row["tried"].as_u64().is_some_and(|tried| now().abs_diff(tried) < SELDOM);
+        word(row, "state") == "ended" && !row["removed"].is_object() && lately
+    };
+    let all = rows(home)?.into_iter().filter(|row| row["mine"] != true && (all || !waits(row)));
     Ok(all.filter_map(|row| key(&row, "community")).collect())
 }
 /// Swaps now and then, for as long as a folder is open.

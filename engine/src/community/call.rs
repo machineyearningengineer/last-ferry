@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 const QUIET: Duration = Duration::from_secs(10);
 /// The list of everything said: 16,384 messages and 4,096 decisions, by their ids.
 const LIST: u64 = 2 << 20;
+/// The longest answer to something we give them.
+const SAID: u64 = 16 << 10;
 /// What stands before the secret. An older Ferry says that link is damaged, and never looks for a shelf behind it.
 pub(super) const ASKS: &str = "/?member=";
 
@@ -46,6 +48,8 @@ pub(super) struct Call {
     s: Box<dyn Wire + Send>,
     line: Print,
     host: String,
+    /// Whether they know who we are on this line.
+    sat: bool,
     until: Instant,
 }
 impl Call {
@@ -58,7 +62,7 @@ impl Call {
             format!("Couldn't reach the Ferry that keeps this community: {why}")
         };
         let (s, line) = dial(&to.host).and_then(|s| tls::call(Timed::new(s, QUIET.min(most))?)).map_err(away)?;
-        let mut call = Call { s: Box::new(s), line, host: to.host.clone(), until };
+        let mut call = Call { s: Box::new(s), line, host: to.host.clone(), sat: false, until };
         let proof = to.way.as_ref().ok_or("You need an invitation")?.prove(to.by, line)?;
         let raw = call.get(Thing::Line(Some(proof)), 32 << 10)?;
         let raw = raw.ok_or_else(|| format!("Couldn't get in: {}", Way::refused(to.way.as_ref())))?;
@@ -79,18 +83,22 @@ impl Call {
     }
     pub(super) fn give(&mut self, thing: Thing, what: &[u8]) -> R<Value> {
         let head = http::give(thing, &self.host, what.len() as u64);
-        let said = self.say(&[head.as_bytes(), what].concat(), 1 << 10)?;
+        let said = self.say(&[head.as_bytes(), what].concat(), SAID)?;
         Ok(serde_json::from_slice(&said.ok_or("they turned it away")?)?)
     }
     /// What it's called, and everything said there once they know who we are.
     pub(super) fn about(&mut self) -> R<About> {
         let all = self.get(Thing::Talk(None), LIST)?.ok_or("This invitation doesn't work any more")?;
         let all: Value = serde_json::from_slice(&all)?;
+        if all["ended"] == true && self.sat {
+            // It ended while we were talking. They say why to whoever calls again.
+            return Err("This has just ended".into());
+        }
         if all["ended"] == true {
-            return Err(No(ENDED).into());
+            return Err(No(ENDED, None).into());
         }
         if all["used"] == true {
-            return Err(No(USED).into());
+            return Err(No(USED, None).into());
         }
         let wrong = "Whoever answered doesn't keep this community";
         let community = all["community"].as_str().and_then(PublicKey::read).ok_or(wrong)?;
@@ -102,22 +110,25 @@ impl Call {
     /// Shows which writer we are. The first to use an invitation is the only one it's for.
     pub(super) fn sit(&mut self, writer: &SecretKey) -> R<()> {
         let said = self.give(Thing::Talk(None), &tls::prove(self.line, writer)?)?;
-        match said["no"].as_str() {
-            _ if said["in"] == true => Ok(()),
-            _ if said["ended"] == true => Err(No(ENDED).into()),
-            Some("removed") => Err(No(REMOVED).into()),
-            _ if said["in"] == false => Err(No(USED).into()),
+        match () {
+            _ if said["in"] == true => {
+                self.sat = true;
+                Ok(())
+            }
+            _ if said["removed"].is_object() || said["no"] == "removed" => Err(No(REMOVED, Some(said)).into()),
+            _ if said["ended"] == true => Err(No(ENDED, None).into()),
+            _ if said["in"] == false => Err(No(USED, None).into()),
             _ => Err("Whoever answered doesn't keep this community".into()),
         }
     }
 }
 const USED: &str = "Somebody has used this link already. Ask for one of your own";
 const ENDED: &str = "This invitation has ended. Ask them for a new link";
-const REMOVED: &str = "You were removed from this community, so a new link doesn't let you back in";
+const REMOVED: &str = "You were removed from this community, so this link doesn't let you in";
 
-/// They told us themselves that we can't come in. Silence never means that.
+/// They told us themselves that we can't come in. Silence never means that. If we were removed, it's with all they said.
 #[derive(Debug)]
-pub(super) struct No(pub(super) &'static str);
+pub(super) struct No(pub(super) &'static str, pub(super) Option<Value>);
 impl std::fmt::Display for No {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.0)

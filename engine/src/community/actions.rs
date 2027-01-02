@@ -1,7 +1,7 @@
 //! What a person can ask for. None of it is offered to an agent: each one gives somebody a way in, or is somebody's words.
 use super::{
-    CLOSED, MOST, SHORT, Seen, call, change, every, find, here, key, members, mine, named, rows, seen, short, swap,
-    typed, word,
+    CLOSED, MOST, SHORT, Seen, call, care, change, every, find, here, key, members, mine, named, notes, rows, seen,
+    short, swap, typed, word,
 };
 use crate::{
     R,
@@ -11,17 +11,17 @@ use crate::{
     disk, invite,
     way::Way,
 };
-use ferry_core::{Print, http::Caller};
+use ferry_core::{Print, PublicKey, http::Caller};
 use serde_json::{Value, json};
 use std::time::Duration;
 
 /// How long somebody waits for a link to answer.
 const LINK: Duration = Duration::from_secs(20);
 
-const fn must(name: &'static str, says: &'static str) -> Need {
+pub(super) const fn must(name: &'static str, says: &'static str) -> Need {
     Need { name, kind: Kind::Text, must: true, says }
 }
-const WHICH: Need = must("community", "Its key from communities, or its name if only one is called that");
+pub(super) const WHICH: Need = must("community", "Its key from communities, or its name if only one is called that");
 pub(crate) const COMMUNITY: Action = Action {
     name: "community",
     says: "Start a community on this computer. Only people you invite can find it",
@@ -66,20 +66,6 @@ pub(crate) const JOIN: Action = Action {
     needs: &[LINKED, must("name", "The name others see, up to 40 characters")],
     does: Does::Keys,
     run: join,
-};
-pub(crate) const MEMBERS: Action = Action {
-    name: "community-members",
-    says: "Who you've invited to a community, and whether they've joined",
-    needs: &[WHICH],
-    does: Does::Keys,
-    run: list,
-};
-pub(crate) const REMOVE: Action = Action {
-    name: "community-remove",
-    says: "End one person's invitation at once and hide what they said",
-    needs: &[WHICH, must("name", "The name you gave them, or their id from community-members")],
-    does: Does::Keys,
-    run: remove,
 };
 pub(crate) const LEAVE: Action = Action {
     name: "community-leave",
@@ -128,6 +114,15 @@ fn community(a: &Asked) -> R<Answer> {
     );
     Ok(Answer::new(json!({ "community": community, "name": called, "about": about, "as": speaks }), text))
 }
+/// Which decision removed you, and what became of your appeal. One that can't be read never stops the others.
+fn removed(a: &Asked, community: PublicKey, row: &Value) -> Value {
+    let mut said = row["removed"].clone();
+    if said.is_object() {
+        let sent = notes::rows(a.home, community).unwrap_or_default();
+        said["appeal"] = json!(care::appealed(&sent, &said["decision"]));
+    }
+    said
+}
 fn communities(a: &Asked) -> R<Answer> {
     let (mut out, mut text) = (vec![], vec![]);
     for row in rows(a.home)? {
@@ -135,6 +130,7 @@ fn communities(a: &Asked) -> R<Answer> {
         let own = row["mine"] == true;
         let Seen { state, members: n, waiting, refused } = seen(a.home, community, &row);
         let how = match state {
+            _ if row["removed"].is_object() => "you were removed. `community-log` says why",
             "unreadable" => CLOSED,
             "ended" => "ended",
             "away" => "their Ferry is away",
@@ -147,11 +143,16 @@ fn communities(a: &Asked) -> R<Answer> {
         if refused > 0 {
             left.push_str(&format!(", {refused} not kept by their Ferry. `comments` says why"));
         }
+        let hidden = if own { 0 } else { row["hidden"].as_u64().unwrap_or(0) };
+        if hidden > 0 {
+            left.push_str(&format!(", {hidden} of yours hidden. `community-log` says why"));
+        }
         text.push(format!("{} · {how} · {}{left}\n{community}", word(&row, "name"), many(n, "member")));
         out.push(json!({
             "community": row["community"], "name": row["name"], "about": row["about"],
             "as": super::speaks(&row), "mine": own, "members": n, "waiting": waiting, "refused": refused,
             "reached": row["reached"], "state": state,
+            "removed": removed(a, community, &row), "hidden": hidden,
         }));
     }
     if out.is_empty() {
@@ -233,57 +234,6 @@ fn join(a: &Asked) -> R<Answer> {
     let row = find(&home, community)?;
     let text = format!("You've joined {}. Others see you as {who}", word(&row, "name"));
     Ok(Answer::new(said(word(&row, "community"), &row["name"], &row["about"]), text))
-}
-fn list(a: &Asked) -> R<Answer> {
-    let (community, row) = mine(a)?;
-    let all = members::of(a.home, community)?;
-    let mut rows: Vec<(&Value, Vec<&str>)> = vec![];
-    for row in &all {
-        // Another link for the same member is still one member.
-        match rows.iter_mut().find(|(one, _)| members::id(one) == members::id(row)) {
-            Some((one, also)) => also.extend(Some(word(row, "name")).filter(|name| !super::same(one, name))),
-            None => rows.push((row, vec![])),
-        }
-    }
-    let (mut out, mut text) = (vec![], vec![]);
-    for (row, also) in &rows {
-        let (id, name, used) = (members::id(row), word(row, "name"), row["by"].is_string());
-        let twice = used && members::writers(all.iter().filter(|row| super::same(row, name))).len() > 1;
-        let clash = rows.iter().filter(|(row, _)| super::same(row, name)).count() > 1;
-        let how = if used { "joined" } else { "hasn't used the link yet" };
-        text.push(format!(
-            "{name}, {how}{}",
-            if clash { format!(". Another one has this name too\n  {id}") } else { String::new() }
-        ));
-        out.push(json!({
-            "name": name, "joined": used, "made": row["made"], "by": row["by"], "id": id, "since": row["since"],
-            "twice": twice, "also": also, "for": row["for"],
-        }));
-    }
-    if out.is_empty() {
-        text.push(format!("Nobody is invited to {} yet", word(&row, "name")));
-    }
-    Ok(Answer::new(json!({ "members": out }), text.join("\n")))
-}
-fn remove(a: &Asked) -> R<Answer> {
-    let (community, _) = mine(a)?;
-    let talk = Folder::managed(a.home, community)?;
-    // The way in goes first, so nothing more arrives while the rest is written down.
-    let gone = members::remove(
-        a.home,
-        community,
-        &super::called(a.text("name").unwrap_or("")).unwrap_or_default(),
-        |who, by| {
-            let but = |e| format!("{who} can't come in any more, but what they said isn't hidden yet: {e}");
-            Ok(talk.ban(by).map_err(but)?)
-        },
-    )?;
-    let mut text = format!("{} can't come in any more, and what they said is hidden", gone.name);
-    if gone.unused > 0 {
-        text.push_str(". Another link with that name hasn't been used, and it still works");
-    }
-    let data = json!({ "removed": gone.name, "by": gone.by.map(|by| by.to_string()), "unused": gone.unused });
-    Ok(Answer::new(data, text))
 }
 fn leave(a: &Asked) -> R<Answer> {
     let community = named(a, "community")?;
