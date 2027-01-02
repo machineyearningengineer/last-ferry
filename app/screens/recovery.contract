@@ -221,7 +221,7 @@ component Saving:
                 text("Its folder can’t be reached now. Ferry finishes this by itself once it can.", color=look.ink, testId="recovery-pending")
               if c.stolen:
                 text("The stolen device hears nothing new from this one. Now pair each device you still have again.", color=look.ink, testId="recovery-next")
-                text("If it was signed in to your cloud drive, change that password too.", color=look.ink)
+                text("If it was signed in to your cloud drive, change that password too. If another app on it reads your shelf, end its password under “Read in another app”.", color=look.ink)
                 if c.left:
                   text("It may still be able to share under your name.", color=look.ink, testId="recovery-left")
             none:

@@ -266,7 +266,7 @@ fn check(shelf: &Shelf, home: &Path, state: &mut State, code: &Code) -> R<Answer
         if stolen {
             text += ". The device you don't have hears nothing new from your others. Pair each one you still have again with \
                      `ferry pair FOLDER`, because until then they still trust it. Change the password of the cloud drive too, \
-                     if it was signed in there";
+                     if it was signed in there, and if another app on it reads this shelf, end that one with `ferry revoke`";
             text += if moved {
                 ". You have a new key under the same name. Share once, so people hear about it"
             } else {
