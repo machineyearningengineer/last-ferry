@@ -380,6 +380,7 @@ component App:
   mutation renewing as shape bool
     on failed(e):
       newer_wrong = said(e.message)
+      updateGone()
   action restart:
     if !pending(renewing):
       newer_wrong = ""
@@ -2621,7 +2622,7 @@ component App:
                 elif showing == "privacy":
                   Privacy(tall=tall, edge=(20 + gutter), told=update_told)
                 elif showing == "updates":
-                  Updates(tall=tall, edge=(20 + gutter), version=installed.version, channel=update_channel, pick=setUpdateChannel, found=update_here, shown=update_shown, ready=update_ready, looking=pending(update_found), taking=pending(update_got), wrong=update_wrong, checked=update_checked, check=checkUpdates, take=takeNewest, restart=restart, told=update_told, setTold=setUpdateTold)
+                  Updates(tall=tall, edge=(20 + gutter), version=installed.version, channel=update_channel, pick=setUpdateChannel, found=update_here, shown=update_shown, ready=update_ready, looking=pending(update_found), taking=pending(update_got), wrong=(update_wrong != "" ? update_wrong : newer_wrong), checked=update_checked, check=checkUpdates, take=takeNewest, stop=stopTaking, restart=restart, told=update_told, setTold=setUpdateTold)
                 elif showing == "feedback":
                   Feedback(tall=tall, edge=(20 + gutter), discard=discardFeedback, busy=pending(draft_prepared), category=draft_category, observed=draft_observed, expected=draft_expected, steps=draft_steps, workaround=draft_workaround, preview=draft_preview, copied=draft_copied, wrong=draft_wrong, review=draft_review, edit=draft_edit, choose=draft_choose, describe=draft_describe, expectInstead=draft_expectInstead, reproduce=draft_reproduce, worked=draft_worked, copyDraft=draft_copyDraft, saveDraft=draft_save, saving=pending(draft_written), saved=(draft_written ?? false), save_failed=failed(draft_written))
                 elif showing == "settings" || showing == "how":

@@ -2,9 +2,9 @@
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 mod lab;
-use ferry_renew::{Found, Place, about, take, whole};
+use ferry_renew::{Found, Place, about, take};
 use ferry_renewal::{MOST_TRIES, Phase};
-use lab::{Lab, NEW, OLD, key, opening, promise};
+use lab::{Lab, NEW, OLD, key, opening, promise, staged, version};
 use std::{
     env, fs,
     os::unix::process::ExitStatusExt,
@@ -37,12 +37,6 @@ fn a_helper() {
     };
     place.keep(held, &opening(30_000), &mut die).unwrap();
 }
-fn staged(lab: &Lab, how: &str) -> Place {
-    let (place, zip) = lab.pair(how);
-    place.prepare().unwrap();
-    take(&place, &promise(NEW, &zip, &key(1)), zip.as_slice(), &place.lock(Duration::ZERO).unwrap()).unwrap();
-    place
-}
 fn keep(place: &Place, patience: u64) {
     steps(place, patience, |_| {});
 }
@@ -63,10 +57,6 @@ fn until(what: &str, yes: impl Fn() -> bool) {
         assert!(Instant::now() < end, "waited too long for {what}");
         thread::sleep(Duration::from_millis(50));
     }
-}
-fn version(app: &Path) -> String {
-    assert!(whole(app), "{} isn't whole", app.display());
-    about(app, "FerryVersion").unwrap()
 }
 fn back(lab: &Lab, place: &Place) {
     let journal = place.read().unwrap();

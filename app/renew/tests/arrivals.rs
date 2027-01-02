@@ -304,6 +304,25 @@ fn a_download_that_never_ends_is_given_up_and_one_you_stop_stops() {
     assert!(feed.newest(Channel::Edge, TARGET).unwrap_err().to_string().contains("too long"));
 }
 #[test]
+fn the_app_can_stop_what_it_is_getting() {
+    let lab = Lab::new();
+    let (place, zip) = lab.pair("works");
+    let (right, slow) = (key(1), format!("{}/zip", trickle()));
+    let files = listed(NEW, "x").replace("HERE/zip", &slow);
+    let signed = sealed(&promise(NEW, &zip, &right), &right);
+    let (at, _) = page(vec![("list", format!("[{files}]").into()), ("json", signed)]);
+    for (name, says) in [("Key", right.public().to_string()), ("Feed", format!("{at}/list"))] {
+        let list = place.app.join("Contents/Info.plist");
+        run(Command::new("/usr/bin/plutil")
+            .args(["-replace", &format!("FerryUpdate{name}"), "-string", &says])
+            .arg(list));
+    }
+    run(Command::new("/usr/bin/codesign").args(["-fs", "-"]).arg(&place.app));
+    lab::open(&place, "gets and stops").status().unwrap();
+    assert_eq!(lab.trace()[1..], ["getting", "You stopped it. Nothing was changed"]);
+    assert!(place.read().is_none() && !place.beside().exists() && !place.dir.join("arriving").exists());
+}
+#[test]
 fn a_link_or_a_strangers_folder_in_the_way_is_refused() {
     let lab = Lab::new();
     let place = Place::new(Path::new(&lab.0.join("Ferry.app"))).unwrap();

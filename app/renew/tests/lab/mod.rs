@@ -1,7 +1,7 @@
 //! Small apps that are really signed and really run, in a folder of their own. The program in them is this test.
 #![allow(dead_code, unreachable_pub)] // each test uses its own part of this
 use ferry_core::{Print, SecretKey, list};
-use ferry_renew::{Found, Opening, Place, about};
+use ferry_renew::{Found, Opening, Place, about, take, whole};
 use ferry_renewal::{Build, Version};
 use std::{
     env, fs,
@@ -90,6 +90,17 @@ pub fn promise(version: &str, zip: &[u8], key: &SecretKey) -> Build {
 pub fn sealed(build: &Build, key: &SecretKey) -> Vec<u8> {
     list::seal(build, key).unwrap()
 }
+/// The next one, put beside this one.
+pub fn staged(lab: &Lab, how: &str) -> Place {
+    let (place, zip) = lab.pair(how);
+    place.prepare().unwrap();
+    take(&place, &promise(NEW, &zip, &key(1)), zip.as_slice(), &place.lock(Duration::ZERO).unwrap()).unwrap();
+    place
+}
+pub fn version(app: &Path) -> String {
+    assert!(whole(app), "{} isn't whole", app.display());
+    about(app, "FerryVersion").unwrap()
+}
 /// What the old one does when it's opened by hand, if that's more than working.
 pub const DOES: &str = "FERRY_RENEW_DOES";
 /// Opens a stand-in the way a person would.
@@ -130,6 +141,13 @@ pub fn act() {
             restart();
             sleep(Duration::from_secs(6));
             return say("closes");
+        }
+        "gets and stops" => {
+            let getting = std::thread::spawn(|| ferry_renew::ask("update-take", r#"{"channel":"edge"}"#).unwrap());
+            sleep(Duration::from_secs(3));
+            say(if getting.is_finished() { "ended by itself" } else { "getting" });
+            ferry_renew::ask("update-stop", "{}").unwrap().unwrap();
+            return say(&getting.join().unwrap().unwrap_err().to_string());
         }
         _ => {}
     }

@@ -108,11 +108,13 @@ Your app stays where it is while that happens. The new one waits in a folder bes
 | The disk is full, or fills up later | Changes nothing. The new one tells the helper that it works without writing a file, and a little room is set aside to go back |
 | A second Ferry is open | Nothing moves until it’s closed. Restart says so |
 | The new one was damaged while it waited | Throws it away, and you can get it again |
+| You change from Edge to Stable | Throws a waiting Edge away. A waiting Stable stays, because both channels take it |
+| You move or rename Ferry | Brings the waiting one along the next time it opens. On another disk it’s thrown away, and you can get it again |
 | The old one was damaged while it was kept | Leaves it where it is and says to get Ferry again, if the new one doesn’t start either |
 
 Only the app changes places. Your comics, keys, notes and drafts are somewhere else, and no step opens them. A new version may add to the file that holds what’s yours, but it never renames or removes anything there, so the version before can still use it. [A test](../engine/src/shelf/db.rs) asks it everything an older Ferry would.
 
-A download stops when you say so, and by itself after half an hour.
+A download stops when you press Cancel, and by itself after half an hour.
 
 **What it can’t do.** If the helper is stopped and the new version can’t run at all, nothing is left to put the old one back. Move the app from `.Ferry.app.update/other` yourself. A disk that can’t swap two folders, such as one in the older Mac format, can’t update this way. An app that opens but can’t read your library isn’t taken back, because an unplugged disk looks the same.
 

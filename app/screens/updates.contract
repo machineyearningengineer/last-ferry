@@ -1,6 +1,6 @@
 // New versions of the Mac app. Nothing is asked until you press Check now, or turn on being told.
 use Names, Pick, Switch from "../look/choice.contract"
-use Go from "../look/parts.contract"
+use Go, Plain from "../look/parts.contract"
 use Look, Small, Strong from "../look/style.contract"
 use said from "./shapes.contract"
 
@@ -20,14 +20,19 @@ members App:
   state update_heard = "" persist
   state update_wrong = ""
   state update_taken = ""
+  state update_stopped = false
   state failed_heard = false
   resource installed = updateState(update_asked) as shape Installed else empty() when mac
   mutation update_found as shape Update then updateLooked
   mutation update_got as shape string then updateTaken
     on failed(e):
+      update_wrong = update_stopped ? "" : said(e.message)
+  mutation update_stop as shape bool
+  mutation update_follows as shape string then channelFollowed
+    on failed(e):
       update_wrong = said(e.message)
   mutation told_failed as shape bool
-  derive update_busy = pending(update_found) || pending(update_got)
+  derive update_busy = pending(update_found) || pending(update_got) || pending(update_follows)
   derive update_here = update_found ?? Update(channel="", newest="", published=0, notes="", how="", why="", at=0, wrong="")
   // What was found belongs to the channel it was found on.
   derive update_shown = update_here.channel == update_channel && update_here.wrong == ""
@@ -55,12 +60,21 @@ members App:
   action setUpdateTold(on: bool):
     update_told = on
   action setUpdateChannel(to: string):
-    if !update_busy:
-      update_channel = to
+    if !update_busy && to != update_channel:
       update_wrong = ""
+      newer_wrong = ""
+      send update_follows = followUpdate(to)
+  // What was waiting may be gone now.
+  action channelFollowed:
+    update_channel = update_follows ?? update_channel
+    updateGone()
+  action updateGone:
+    update_taken = ""
+    refresh installed
   action checkUpdates:
     if !update_busy:
       update_wrong = ""
+      newer_wrong = ""
       send update_found = lookForUpdate(update_channel)
   action updateLooked:
     update_asked = update_here.at
@@ -73,9 +87,16 @@ members App:
   action takeNewest:
     if !update_busy:
       update_wrong = ""
+      newer_wrong = ""
+      update_stopped = false
       send update_got = takeUpdate(update_channel)
+  action stopTaking:
+    if pending(update_got) && !update_stopped:
+      update_stopped = true
+      send update_stop = stopUpdate()
   action updateTaken:
     update_taken = update_got ?? ""
+    newer_hidden = false
 
 component Updates:
   props:
@@ -93,6 +114,7 @@ component Updates:
     checked: number
     check: action
     take: action
+    stop: action
     restart: action
     told: bool
     setTold: action
@@ -131,6 +153,8 @@ component Updates:
             Go(says="Restart", press=restart, off=false, id="updates-restart")
           elif taking || (shown && found.how == "newer" && found.why == ""):
             Go(says=(taking ? "Getting it…" : "Get this version"), press=take, off=(taking || looking), id="updates-take")
+            if taking:
+              Plain(says="Cancel", press=stop, id="updates-stop")
           else:
             Go(says=(looking ? "Checking…" : "Check now"), press=check, off=looking, id="updates-check")
           if checked > 0:

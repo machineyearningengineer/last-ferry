@@ -11,6 +11,7 @@ answer call "typedHere" with "abcdefghijklmnopqrstuvwxyz"
 answer call "unveil" with false
 answer call "renew" with true
 answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":true,"asked":0}
+answer call "followUpdate" with "stable"
 answer call "staying" with false
 answer call "hug" with false
 answer call "restyle" with true
@@ -6874,6 +6875,7 @@ test "an older Ferry or no Stable one is said, and nothing can be taken":
   expect tree missing "updates-take"
   answer call "lookForUpdate" with {"channel":"stable","newest":"","published":0,"notes":"","how":"","why":"","at":1767312000000,"wrong":""}
   tap "updates-channel-stable"
+  clock data
   clock settle
   expect state update_channel == "stable"
   expect tree missing "updates-newest"
@@ -6953,3 +6955,88 @@ test "a Ferry that was taken back is said once":
   clock data
   expect sent hearFailedUpdate times == 1
   expect tree missing "update-failed"
+
+test "an Edge that was waiting goes when you change to Stable":
+  answer events "renewal" with [at 0 true, at 3000 false]
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"0.1.0-edge.202701020100.g2222222","failed":"","due":true,"asked":0}
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  expect tree has "updates-restart"
+  answer call "updateState" with {"version":"0.1.0 Edge (1111111)","waiting":"","failed":"","due":true,"asked":0}
+  tap "updates-channel-stable"
+  clock data
+  clock +3000
+  clock data
+  expect sent followUpdate times == 1
+  expect state update_channel == "stable"
+  expect tree missing "updates-restart"
+  expect tree has "updates-check"
+
+test "the channel stays as it was if what's waiting couldn't be dropped":
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  fail call "followUpdate" as unavailable times 1
+  tap "updates-channel-stable"
+  clock data
+  expect state update_channel == "edge"
+  expect tree has "updates-wrong"
+
+test "a version that was damaged while it waited can be got again":
+  answer events "renewal" with [at 3000 false]
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
+  answer call "takeUpdate" with "0.1.0 Edge (2222222)"
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-check"
+  clock data
+  tap "updates-take"
+  clock data
+  fail call "renew" as unavailable times 1
+  tap "updates-restart"
+  clock data
+  clock +3000
+  clock data
+  expect tree has "updates-wrong"
+  expect tree missing "updates-restart"
+  tap "updates-take"
+  clock data
+  expect tree missing "updates-wrong"
+  expect sent takeUpdate times == 2
+  expect tree has "updates-restart"
+
+test "you can stop getting a version, and that isn't a mistake":
+  answer call "lookForUpdate" with {"channel":"edge","newest":"0.1.0 Edge (2222222)","published":1767225600000,"notes":"Turns pages faster.","how":"newer","why":"","at":1767312000000,"wrong":""}
+  answer call "stopUpdate" with true
+  size 1120x760
+  clock data
+  tap "other"
+  tap "updates-open"
+  clock settle
+  clock data
+  tap "updates-check"
+  clock data
+  expect tree missing "updates-stop"
+  fail call "takeUpdate" as unavailable times 1
+  defer call "takeUpdate"
+  tap "updates-take"
+  clock settle
+  expect tree has "updates-stop"
+  tap "updates-stop"
+  expect sent stopUpdate times == 1
+  release call "takeUpdate"
+  clock data
+  expect tree missing "updates-stop"
+  expect tree missing "updates-wrong"
+  expect tree has "updates-take"

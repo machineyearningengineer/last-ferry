@@ -77,7 +77,10 @@ private struct CantRestart: Decodable, LocalizedError {
     _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
       ferry_ask("update-quit", "{}").map { ferry_free($0) }
     }
-    guard let answer = ferry_ask("update-begin", "{}") else { return }
+    // An app that was moved finds what was waiting beside it where it used to be.
+    let note = Device.home.deletingLastPathComponent().appending(path: "ferry-update").path(percentEncoded: false)
+    guard let told = try? String(decoding: JSONEncoder().encode(["note": note]), as: UTF8.self),
+          let answer = ferry_ask("update-begin", told) else { return }
     defer { ferry_free(answer) }
     if String(cString: answer) == "true" { exit(0) }
   }
@@ -87,6 +90,13 @@ private struct CantRestart: Decodable, LocalizedError {
   static func take(_ told: String) async -> String {
     let answer = await ask("update-take", told)
     if answer.hasPrefix(#"{"waiting""#) { shared.out.continuation.yield(true) }
+    return answer
+  }
+  /// Another channel may not take what's waiting, and then there's nothing to restart into.
+  static func follow(_ told: String) async -> String {
+    let answer = await ask("update-channel", told)
+    let waits = await waits()
+    shared.out.continuation.yield(shared.told || waits)
     return answer
   }
   private static func waits() async -> Bool { await ask("update-state").contains(#""waiting":""#) }

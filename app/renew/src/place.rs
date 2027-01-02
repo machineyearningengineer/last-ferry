@@ -1,14 +1,17 @@
 //! Where an app is, and the folder beside it where the other one waits. Everything about an update is kept there, on the
 //! same disk, so nothing in your library or your settings is part of it.
-use crate::R;
-use ferry_renewal::{Journal, Phase, Step};
+use crate::{R, stage};
+use ferry_renewal::{Channel, Journal, Phase, Step, Version};
 use rustix::fs::{CWD, FlockOperation, RenameFlags, flock, renameat_with};
 use std::{
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    io::{ErrorKind, Read, Write},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    },
+    path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -16,6 +19,8 @@ use std::{
 
 const ROOM: &str = "room";
 const GIVEN_UP: &str = "given-up";
+/// The longest a path on a Mac can be.
+const MOST_NOTE: u64 = 1024;
 
 /// One app, and the folder beside it.
 #[derive(Clone, Debug)]
@@ -75,7 +80,7 @@ impl Place {
     /// Makes the folder, if it's really ours to use.
     pub fn prepare(&self) -> R<()> {
         if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&self.dir)
-            && e.kind() != std::io::ErrorKind::AlreadyExists
+            && e.kind() != ErrorKind::AlreadyExists
         {
             return Err(e.into());
         }
@@ -147,7 +152,7 @@ impl Place {
         // On a full disk, room that was just given back takes a moment to arrive.
         while let Err(e) = exchange(&self.app, &self.beside()) {
             tries += 1;
-            if tries > 50 || e.kind() != std::io::ErrorKind::StorageFull {
+            if tries > 50 || e.kind() != ErrorKind::StorageFull {
                 return Err(e.into());
             }
             thread::sleep(Duration::from_millis(100));
@@ -178,12 +183,69 @@ impl Place {
         self.settle();
         Ok(fs::remove_dir_all(self.beside())?)
     }
+    /// Drops a waiting version that this channel doesn't take. You changed your mind before it went in.
+    pub fn follow(&self, channel: Channel) -> R<()> {
+        let unwanted = |journal: &Journal| {
+            stage::waiting(journal).is_some_and(|it| Version::read(it).is_none_or(|it| !channel.takes(&it)))
+        };
+        if !self.read().is_some_and(|journal| unwanted(&journal)) {
+            return Ok(());
+        }
+        let _held = self.lock(Duration::from_secs(2)).ok_or("Ferry is already busy with an update")?;
+        // Somebody else may have finished with it in the meantime.
+        if self.read().is_some_and(|journal| unwanted(&journal)) { self.throw_away() } else { Ok(()) }
+    }
+    /// Brings the folder along when the app has been moved or renamed. `note` is where this app was last time, kept with
+    /// everything else of yours, because an app that has moved can't tell where from.
+    pub fn follow_app(&self, note: &Path) -> R<()> {
+        let was = was(note);
+        if let Some(old) = was.as_deref().filter(|was| *was != self.app) {
+            self.bring(&Place::new(old)?)?;
+        }
+        if was.as_deref() != Some(&self.app) && self.ours() {
+            // The first time Ferry opens, nothing of yours is there yet.
+            note.parent().map_or(Ok(()), fs::create_dir_all)?;
+            fs::write(note, self.app.as_os_str().as_bytes())?;
+        }
+        Ok(())
+    }
+    /// Takes over the folder of an app that isn't there any more, if that app was this one.
+    fn bring(&self, old: &Place) -> R<()> {
+        // One that's still there was copied, and the folder is its own.
+        if !fs::symlink_metadata(&old.app).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+            return Ok(());
+        }
+        let Some(_held) = old.lock(Duration::ZERO) else { return Ok(()) };
+        let (Some(journal), Some(me)) = (old.read(), seal(&self.app)) else { return Ok(()) };
+        let ([from, _], [to, _]) = (&journal.from, &journal.to);
+        if me.print != *from && me.print != *to {
+            return Ok(());
+        }
+        let free = fs::symlink_metadata(&self.dir).is_err_and(|e| e.kind() == ErrorKind::NotFound);
+        if free && fs::rename(&old.dir, &self.dir).is_ok() {
+            return Ok(());
+        }
+        // It's on another disk, or there's one here already. An app that may still be needed stays, even there.
+        if matches!(journal.phase, Phase::Staged | Phase::Good | Phase::Returned) {
+            fs::remove_dir_all(&old.dir)?;
+        }
+        Ok(())
+    }
     /// Which app is where.
     pub fn seals(&self) -> [Option<Seal>; 2] {
         [seal(&self.app), seal(&self.beside())]
     }
 }
 
+/// Where the app was, if this is a place an app could be.
+fn was(note: &Path) -> Option<PathBuf> {
+    let mut raw = vec![];
+    File::open(note).ok()?.take(MOST_NOTE + 1).read_to_end(&mut raw).ok()?;
+    let at = PathBuf::from(OsString::from_vec(raw));
+    let plain = at.components().all(|part| matches!(part, Component::RootDir | Component::Normal(_)));
+    let fits = at.as_os_str().len() as u64 <= MOST_NOTE && at.is_absolute() && plain;
+    (fits && at.extension() == Some(OsStr::new("app"))).then_some(at)
+}
 pub(crate) fn exchange(one: &Path, two: &Path) -> std::io::Result<()> {
     Ok(renameat_with(CWD, one, CWD, two, RenameFlags::EXCHANGE)?)
 }
@@ -191,7 +253,7 @@ pub(crate) fn exchange(one: &Path, two: &Path) -> std::io::Result<()> {
 fn sync(dir: &Path) -> R<()> {
     let file = File::open(dir)?;
     match file.sync_all() {
-        Err(e) if !matches!(e.kind(), std::io::ErrorKind::StorageFull) => Ok(rustix::fs::fsync(&file)?),
+        Err(e) if !matches!(e.kind(), ErrorKind::StorageFull) => Ok(rustix::fs::fsync(&file)?),
         other => Ok(other?),
     }
 }

@@ -19,7 +19,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -37,6 +37,9 @@ const KEEPER: &str = "Contents/Helpers/ferry-keeper";
 static HOLD: Mutex<Option<Child>> = Mutex::new(None);
 /// Stops whatever is being fetched now.
 static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+/// Where it's written down which app this was last time.
+static NOTE: OnceLock<PathBuf> = OnceLock::new();
 
 /// What an app says about itself in its own description, which its signature covers.
 struct Mine {
@@ -68,7 +71,8 @@ pub fn ask(name: &str, told: &str) -> Option<R<Value>> {
         },
         "update-heard" => |at, _| keep::heard(at).map(|()| json!(true)),
         "update-restart" => |at, _| restart(at),
-        "update-begin" => |at, _| begin(at),
+        "update-channel" => |at, told| at.follow(channel(told)?).map(|()| json!(true)),
+        "update-begin" => begin,
         "update-ready" => |at, _| at.ready().map(|()| json!(true)),
         "update-quit" => |at, _| at.quit().map(|()| json!(true)),
         _ => return None,
@@ -150,9 +154,12 @@ fn stop() {
 }
 /// Fetches the newest and puts it beside this one. Nothing changes until the app restarts.
 fn fetch(at: &Place, told: &Value) -> R<Value> {
+    // First, so that stopping works from the moment it's offered.
+    let stop = Arc::new(AtomicBool::new(false));
+    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&stop));
     let (channel, mine) = (channel(told)?, Mine::of(&at.app));
-    let feed = Feed::new(&mine.feed)?;
-    *STOP.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&feed.stop));
+    let mut feed = Feed::new(&mine.feed)?;
+    feed.stop = stop;
     let newest = feed.newest(channel, TARGET)?.ok_or("Nothing has been published there yet")?;
     let build = promised(at, &mine, channel, &feed, &newest)?;
     if waiting(at).as_ref() != Some(&build.version) || !whole(&at.beside()) {
@@ -164,6 +171,7 @@ fn fetch(at: &Place, told: &Value) -> R<Value> {
             at.throw_away()?;
             return Err("You stopped it. Nothing was changed".into());
         }
+        remember(at);
     }
     Ok(json!({ "waiting": build.version }))
 }
@@ -183,8 +191,18 @@ fn restart(at: &Place) -> R<Value> {
     }
     keeper(at, &at.app.join(KEEPER)).map(|()| json!(true))
 }
+/// Without this an update is only lost if the app moves, which is no reason not to open or to refuse one.
+fn remember(at: &Place) {
+    if let Some(note) = NOTE.get() {
+        drop(at.follow_app(note));
+    }
+}
 /// Said first thing. True if this version keeps failing and has to close, so that the old one can come back.
-fn begin(at: &Place) -> R<Value> {
+fn begin(at: &Place, told: &Value) -> R<Value> {
+    if let Some(note) = told.get("note").and_then(Value::as_str) {
+        drop(NOTE.set(note.into()));
+        remember(at);
+    }
     if at.begin()? == Found::Fine {
         return Ok(json!(false));
     }

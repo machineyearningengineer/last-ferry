@@ -197,7 +197,9 @@ class Page:
             def log_message(self, *a): pass
             def do_GET(self):
                 page.asked.append(self.path); body = files.get(self.path)
-                self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body or b""))); self.end_headers(); self.wfile.write(body or b"")
+                self.send_response(200 if body else 404); self.send_header("Content-Length", str(len(body or b""))); self.end_headers()
+                try: self.wfile.write(body or b"")
+                except BrokenPipeError: pass
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answers); at = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         for key, value in {"Key": sh(OFFER, "key").strip(), "Feed": at + "/list"}.items(): sh("plutil", "-replace", "FerryUpdate" + key, "-string", value, f"{s.app}/Contents/Info.plist")
@@ -211,7 +213,7 @@ UPDATES = "press:other;wait:500;press:updates-open;wait:1200;"
 def taken(s):
     """All of it from the screen: look, get it, restart."""
     page, before = Page(s), s.yours()
-    for go in range(3):
+    for go in range(8):
         p, _ = s.start(f"old{go}", UPDATES + "press:updates-check;wait-for:updates-take:20000;wait:400;press:updates-take;wait-for:updates-restart:60000;wait:400;press:updates-restart;wait:30000")
         p.wait(120)
         # A script gives up on any answer that takes over five seconds, and a busy Mac can need more to unpack an app.
@@ -220,6 +222,25 @@ def taken(s):
     until("the new one to settle", lambda: s.story()["phase"] == "good", 90)
     assert says(s.app, "FerryVersion") == NEW and page.asked.count("/zip") == go + 1, page.asked
     page.server.shutdown(); return before
+def changed(s):
+    """An Edge is waiting, and you want Stable after all. It goes, and there's nothing left to restart into."""
+    before = s.yours(); s.next(lambda at: None)
+    p, out = s.start("old", UPDATES + "wait-for:updates-restart:5000;press:updates-channel-stable;wait-for:updates-check:10000;wait:400"); p.wait(60)
+    told = json.loads(out.read_text())
+    assert not told["script"]["missed"], told["script"]["missed"]
+    assert not any("when you restart" in str(t) for t in told["texts"]), "it still offers to restart"
+    assert not (s.beside / "other").exists() and s.story()["told"] and says(s.app, "FerryVersion") == OLD
+    return before
+def moved(s):
+    """You rename the app while another is waiting. That one comes along, and no hidden folder stays behind."""
+    before = s.yours(); s.next(lambda at: None)
+    p, _ = s.start("here", "wait:1500"); p.wait(60)
+    was = s.beside
+    os.rename(s.app, s.dir / "My Look.app"); s.app, s.beside = str(s.dir / "My Look.app"), s.dir / ".My Look.app.update"
+    restart(s)
+    until("the new one to settle", lambda: s.beside.exists() and s.story()["phase"] == "good", 90)
+    assert says(s.app, "FerryVersion") == NEW and not was.exists()
+    return before
 def quiet(s):
     """Nobody is asked until you say so, once when you do, and nobody again when you stop."""
     page, before = Page(s), s.yours()
@@ -244,7 +265,7 @@ def one(name, does):
         p, out = s.start("after", "wait:1500"); p.wait(60)
         told = json.loads(out.read_text())
         assert any("Northbound" in str(t) for t in told["texts"]), told["texts"][:20]
-        if s.beside.exists() and s.story()["phase"] == "returned":
+        if s.beside.exists() and s.story()["phase"] == "returned" and not s.story()["told"]:
             said = lambda told: any("didn’t start" in str(t) for t in told["texts"])
             assert said(told), "nobody said it was taken back"
             for run, steps in ("hide", "wait-for:notice-hide:5000;press:notice-hide;wait:1500"), ("again", "wait:1500"):
@@ -258,7 +279,7 @@ def one(name, does):
     finally: s.close()
 
 ways = {"a good one stays, and the old one is kept": good, "one you quit straight away stays, and stays closed": quit_soon, "quitting before the window never uses up a try": quit_early, "one that crashes is taken back": crash, "one that hangs is taken back": hang, "without its helper, the old one still comes back": lost_helper}
-ways |= {"one from the page is taken from the screen": taken, "nobody is asked unless you said so": quiet}
+ways |= {"one from the page is taken from the screen": taken, "nobody is asked unless you said so": quiet, "an Edge that waits goes when you want Stable": changed, "one that waits comes along when the app moves": moved}
 if __name__ == "__main__":
     only = os.environ.get("ONLY", "")
     with ThreadPoolExecutor(2) as pool: done = list(pool.map(lambda w: one(*w), [w for w in ways.items() if only in w[0]]))

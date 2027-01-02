@@ -1244,6 +1244,14 @@ export async function lookForUpdate(channel: string): Promise<Update> {
 export async function takeUpdate(channel: string): Promise<string> {
   return version((await act("update-take", { channel })).waiting);
 }
+export async function stopUpdate(): Promise<boolean> {
+  return act("update-stop", {});
+}
+// What's waiting is dropped if this channel doesn't take it. Only once that's done is it your channel.
+export async function followUpdate(channel: string): Promise<string> {
+  await act("update-channel", { channel });
+  return channel;
+}
 export async function hearFailedUpdate(): Promise<boolean> {
   return act("update-heard", {});
 }

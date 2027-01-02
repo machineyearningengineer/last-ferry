@@ -64,6 +64,7 @@ final class FerryModule: ExactModule {
       case "online-shape": try await StreamPages.shared.shape(told)
       #if os(macOS)
         case "update-take": await Renewal.take(told)
+        case "update-channel": await Renewal.follow(told)
       #endif
       default: await Self.say { ferry_ask(name, told) }
       }
