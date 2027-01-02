@@ -11,10 +11,15 @@ members App:
   state code_copied = false
   state had_devices = 0
   state beat = 0
-  mutation code_made as shape Shown
+  mutation code_made as shape Shown then codeMade
     on failed(e):
+      if code_for != "":
+        code_wrong = said(e.message)
       code_for = ""
-      code_wrong = said(e.message)
+  // It lets somebody in, so one that comes once you've closed this isn't kept.
+  action codeMade:
+    if code_for == "":
+      code_made = none
   derive code = match code_made { case some(c) => code_for == "" ? "" : c.code, case none => "" }
   derive code_typed = match code_made { case some(c) => c.typed ?? "", case none => "" }
   action hideCode:

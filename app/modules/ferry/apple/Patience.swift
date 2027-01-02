@@ -5,7 +5,7 @@ import Foundation
 enum Patience {
   /// These ask a server. The engine gives up on a silent one after a minute, and its reason is better than ours.
   private static let servers: Set<String> = [
-    "browse", "connect", "copy", "covers", "disconnect", "guests", "join", "lookup", "online-shape", "private", "server-progress", "server-sharing", "theme", "uninvite", "update-look",
+    "browse", "community-join", "community-look", "community-sync", "connect", "copy", "covers", "disconnect", "guests", "join", "lookup", "online-shape", "private", "server-progress", "server-sharing", "theme", "uninvite", "update-look",
   ]
   /// These take as long as your library is big, so no number is right.
   private static let long: Set<String> = [
@@ -13,7 +13,7 @@ enum Patience {
   ]
   /// These change nothing, so nobody needs to hear that one finished late.
   private static let looks: Set<String> = [
-    "about", "browse", "coming", "covers", "feedback", "find", "guests", "looking", "lookup", "marks", "notes", "online-shape", "online-shapes", "pages", "pairs", "people",
+    "about", "browse", "coming", "comments", "communities", "community-look", "community-members", "covers", "feedback", "find", "guests", "looking", "lookup", "marks", "notes", "online-shape", "online-shapes", "pages", "pairs", "people",
     "piles", "reading", "series", "shelf", "shown", "state", "tags", "theme", "update-look", "update-state", "views",
   ]
   static func limit(_ name: String) -> Duration? {
