@@ -56,24 +56,8 @@ fn mine(shelf: &Shelf, home: &Path) -> R<Vec<Value>> {
 /// Ends all of them, for every shelf and every community, and says whether there were any. It works even if a list can't
 /// be read, and trouble with one never keeps the other.
 pub(crate) fn end_all(home: &Path) -> R<bool> {
-    let (guests, members) = (end_guests(home), community::end_all(home));
+    let (guests, members) = (disk::end_all(home, FILE, rows), community::end_all(home));
     Ok(guests? | members?)
-}
-fn end_guests(home: &Path) -> R<bool> {
-    let _turn = disk::turn(home, FILE)?;
-    let at = home.join(FILE);
-    match rows(home) {
-        Ok(all) if all.is_empty() => Ok(false),
-        Ok(_) => disk::secret(&at, b"[]").map(|()| true),
-        // After theft all invitations must stop working, even a damaged list.
-        Err(e) => {
-            if !fs::symlink_metadata(&at)?.is_file() {
-                return Err(e);
-            }
-            fs::rename(&at, disk::free_name(home, "guests-damaged.json"))?;
-            Ok(true)
-        }
-    }
 }
 
 /// Everything that lets somebody in just now. If one of them can't be read, the others still work.

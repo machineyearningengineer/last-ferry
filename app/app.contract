@@ -24,11 +24,13 @@ use has_star from "./screens/keep.contract"
 use NotebookFolder, NotesList, WritingDesk from "./screens/notes.contract"
 use Settings from "./screens/settings.contract"
 use KeyList, KeyMenus from "./screens/keys.contract"
+use Hints from "./screens/hints.contract"
 use PaneChoose, PaneNotes, PaneSeries, PaneShelf, PaneStars, Side, SideDrop from "./screens/panes.contract"
 use Beside from "./screens/two.contract"
 use Readout from "./screens/zoom.contract"
 use Wardrobe from "./screens/dress.contract"
 use Yours from "./screens/devices.contract"
+use OtherApps from "./screens/apps.contract"
 use AddButton, AddMenu, First, Ways from "./screens/first.contract"
 use Bin from "./screens/removed.contract"
 use Guests from "./screens/seen.contract"
@@ -73,6 +75,7 @@ routes nav:
   removed "/removed" modal detents="fit-content,large"
   elsewhere "/elsewhere" modal detents="fit-content,large"
   seen "/seen" modal detents="fit-content,large"
+  apps "/apps" modal detents="fit-content,large"
   // From a code somebody scanned. It only fills the link in, because a stranger could have made it.
   join "/join" modal detents="fit-content,large"
   arriving "/arriving" modal detents="fit-content,large"
@@ -104,7 +107,7 @@ keyframes rightOut:
   to translate="100% 0"
 
 // What every sheet is called. A few say something nearer: the series, the chapter, or what's in the link.
-fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
+fn sheet_title(name: string) -> string = match name { case "add" => "Add to shelf", case "details" => "About it", case "topics" => "Choose a chapter to discuss", case "discussion" => "Discussion", case "privacy" => "Privacy", case "feedback" => "Feedback", case "settings" => "Reading settings", case "how" => "Reading settings", case "dress" => "Theme and layout", case "keys" => "Keys", case "marks" => "Starred", case "notes" => "Your notes", case "copy" => "Open a link", case "devices" => "Your devices", case "servers" => "Your servers", case "removed" => "Recently removed", case "elsewhere" => "Import reading history", case "seen" => "Invite someone", case "apps" => "Read in another app", case "arriving" => "Downloads", case "piles" => "Add to a pile", case "sent" => "Reading list", case "batch" => "Edit multiple series", case "pile" => "About this pile", case "rail" => "Your shelf", case "linked" => "Linked title", case _ => "" }
 
 component App:
   // The one menu that's open, and the page it opened on. A page can go while its menu is still coming, and one left open behind it
@@ -251,10 +254,12 @@ component App:
   members "./screens/batch.contract"
   members "./screens/feedback.contract"
   members "./screens/devices.contract"
+  members "./screens/apps.contract"
   members "./screens/keys.contract"
   members "./screens/two.contract"
   members "./screens/panes.contract"
   members "./screens/rail.contract"
+  members "./screens/hints.contract"
   members "./screens/pictures.contract"
 
   // What you're wearing is kept here too, so it's there before the engine has answered.
@@ -276,6 +281,7 @@ component App:
     inked = on
   provide:
     reduced
+    keys
     toServers
     back
     inked
@@ -2275,7 +2281,7 @@ component App:
       copy_screen = ""
       trying_copy = false
   // How far into what it shows you are. A step that asks something of its own has one back.
-  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : ""
+  derive inner_step = showing == "servers" ? (access_at != "" ? "sharing" : server_origin != "" ? "connect" : server_kind != "" ? "address" : connecting && !hosts.isEmpty() ? "kinds" : "") : showing == "elsewhere" ? (showing_jobs ? "jobs" : backup_open ? "backup" : list_from == "" ? "" : offered ? "offer" : "from") : showing == "feedback" ? (draft_preview != "" ? "preview" : "") : showing == "devices" ? (code != "" ? "code" : adding ? "link" : "") : showing == "seen" && code != "" ? "code" : showing == "apps" && app_password != "" ? "password" : ""
   derive deep = staged || inner_step != ""
   derive heading = showing == "editions" ? (first(told.map(x => x.label)) ?? "Editions") : showing == "arriving" && sharing_here ? "Downloads and sharing" : showing == "copy" && comic_link ? "Open a chapter" : showing == "copy" && (portable_name || shelf_copy) ? "Copy a shelf" : inner_step == "sharing" ? "Sharing" : inner_step == "jobs" ? "Past imports" : showing == "linked" && tie_from == "story" ? "Find it" : showing == "devices" && inner_step != "" ? "Pair a device" : showing == "place" ? place_says : sheet_title(showing)
   // These open half way up and scroll inside. Every other sheet is as tall as what it shows.
@@ -2314,6 +2320,8 @@ component App:
       draft_edit()
     elif (showing == "devices" || showing == "seen") && code != "":
       hideCode()
+    elif showing == "apps" && app_password != "":
+      passwordDone()
     elif showing == "devices" && adding:
       adding = false
     else:
@@ -2353,7 +2361,7 @@ component App:
   view:
     // The window has no bar of its own, on a Mac either. Everything runs to its top edge, and the bar across it is ours.
     main(viewport-fit=(mac ? "cover" : "auto"), navigationKey=`${top(nav).id}`, navigationBack="back", navigate=follow, testId="app", width="100%", height="100%", background-color=look.bg, color=look.ink, accent-color=look.tint, font-family=look.font, keydown=pressed_key, -exact-return-presses="descendants"):
-      focus-ring(line=look.lamp, edge=look.night, round=look.card_corner, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
+      focus-ring(line=look.lamp, edge=look.night, round=look.card_corner, felt=hintFelt, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       cover-colours(on=inked, dark=look.night, light=look.pale, position="absolute", left=0, top=0, width=1, height=1, pointer-events="none", aria-hidden=true)
       KeyMenus(here=keys_at, run=runKey)
       if pane_open:
@@ -2671,7 +2679,7 @@ component App:
                 elif showing == "rail":
                   Rail(sources=hosts, browse_source=browseSource, connect=toServers, hold=placeMenu, all=parts_out, show=standing_in, piles=stacks, kept=views_kept, people=people, at=at, sort=sort, mac=false, edge=(20 + gutter), tall=tall, aim="", pick=pickView, adding=making_tab, add=newTab, order=sortBy, enter=enter, leave=leaveIt, land=landIn, off=landOff)
                 elif showing == "keys":
-                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall, letters=letters_here)
+                  KeyList(under=top(below).name, edge=(20 + gutter), tall=tall, letters=letters_here, changes=key_changes, changing=changing_key, slot=changing_slot, wanted=wanted_key, rivals=key_rivals, even=even_trade, change=changeKey, take=takeKey, keep=keepKey, reset=usualKeys)
                 elif showing == "sent":
                   SentList(it=(sent_ready ? sent_preview : none), edge=(20 + gutter), tall=tall, busy=(pending(sent_file) || pending(sent_preview) || pending(sent_kept)), wrong=sent_wrong, choose=pickList, accept=keepList)
                 elif showing == "batch":
@@ -2753,6 +2761,8 @@ component App:
                     Bin(tall=tall, all=bin, asking=pending(bin), sure=sure, edge=(20 + gutter), undo=undoIt, empty=emptyIt)
                 elif showing == "seen":
                   Guests(tall=tall, it=guests, traffic=traffic, asking=pending(guests), edge=(20 + gutter), wrong=veil_wrong, also=stays_here, share=setPrivate, all=invited_now, name=guest_name, typed=typeGuest, invite=inviteGuest, end=endGuest, code=(code_for == "invite" ? code : ""), making=(code_for == "invite" && pending(code_made)), code_wrong=code_wrong, copied=code_copied, copy=copyCode, done=codeDone)
+                elif showing == "apps":
+                  OtherApps(all=other_apps, made=app_made, name=app_name, private=app_private, making=pending(app_made), wrong=app_wrong, lost=failed(other_apps), code=(match failure(other_apps) { case some(f) => f.code, case none => "" }), tall=tall, edge=(20 + gutter), typed=typeApp, see=showAppPrivate, make=makePassword, end=endApp, done=passwordDone, retry=retryApps)
                 elif showing == "copy":
                   column(gap=16, padding=`4px ${20 + gutter}px 32px 20px`):
                     if !portable_name && !shelf_copy:
@@ -2836,6 +2846,9 @@ component App:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says=held_says, wrong=true, does="", press=hideHeld, stays=true, hide=hideHeld, over=waitUndo, behind=(front == "menu"), id="pictures-held")
       elif newer && top(below).name != "read" && !greeting:
         Notice(left=page_x, right=(window.width - page_x - page_wide), says="New version ready", wrong=false, does="Restart", press=restart, stays=true, hide=hideNewer, over=waitUndo, behind=(front == "menu"), id="newer")
+      elif hinting && hint_fits:
+        // In a book they're over the controls, and only there with them.
+        Hints(keys=hint_keys, letters=letters_here, left=(side_by && two_on ? pane_x : page_x), right=(window.width - (side_by && two_on ? pane_x + pane_wide : page_x + page_wide)), bottom=(top(nav).name == "read" ? 128 : 16))
       // Which side the keys go to.
       if side_by && (two_on || top(nav).name == "read"):
         column(position="absolute", z-index=3, left=(two_on ? pane_x : page_x), width=(two_on ? pane_wide : page_wide), top=0, height=3, background-color=look.lamp, pointer-events="none", aria-hidden=true, testId=(two_on ? "keys-two" : "keys-first"))
@@ -2864,6 +2877,7 @@ component App:
               MenuTear()
               MenuRow(id="devices-open", says="Your devices", icon="icon.devices", picked="", off=false, run=toDevices)
               MenuRow(id="seen-open", says="Invite someone", icon="icon.people", picked="", off=false, run=toSeen)
+              MenuRow(id="apps-open", says="Read in another app", icon="icon.devices", picked="", off=false, run=toApps)
               MenuTear()
               MenuRow(id="dress-open", says="Theme and layout", icon="icon.paint", picked="", off=false, run=toDress)
               MenuRow(id="settings-open", says="Reading settings", icon="icon.auto", picked="", off=false, run=toSettings)

@@ -21,6 +21,7 @@ crc32fast = "1"                                        # the checksum inside eve
 deunicode = { version = "1.6.2", default-features = false } # search spellings only, never identity
 getrandom = "0.4"                                      # a new key
 lepton_jpeg = "0.5.9"                                  # makes JPEG pages smaller in a pack, and gives back every byte
+md-5 = "0.11"                                           # how KOReader sends a password and knows a file. Nothing is kept safe by it
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }  # opens a list that was squeezed, with what the core uses
 qrcodegen = "1.8"                                      # a link a phone can read off the screen
 rusqlite = { version = "0.44", features = ["bundled"] }

@@ -1,9 +1,13 @@
 // Asks the engine, and says what shape its answers have. Nothing is decided here.
-import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, uncarry, unveil } from "local/ferry";
+import { ask, bare, carried, discussion, draft, fill, folder, hug, letters, lingers, notebookPlace, open, pointed, save, steer, uncarry, unveil } from "local/ferry";
 
 // What each key from A to Z types here.
 export async function typedHere(): Promise<string> {
   return letters();
+}
+// Whether this Mac is set to stop at every button with Tab, and not at each part of the window as Ferry does.
+export async function everyStop(): Promise<boolean> {
+  return steer({ way: "every-stop" });
 }
 // Where the pointer is in the window, so a menu opens where you clicked. Noughts, if it isn't over it.
 export async function pointedAt(_id: string, _n: number): Promise<{ x: number; y: number; width: number; height: number }> {
@@ -772,6 +776,23 @@ export async function invited(_visit: number): Promise<string[]> {
 }
 export async function uninvite(name: string): Promise<boolean> {
   await act("uninvite", { name });
+  return true;
+}
+// Passwords for other reading apps. A new one is handed over once, for somebody to type in.
+export async function passwords(_visit: number): Promise<{ name: string; private: boolean }[]> {
+  return (await act("passwords", {})).apps.map((a: { name: string; private: boolean }) => ({ name: a.name, private: a.private }));
+}
+export async function newPassword(name: string, all: boolean): Promise<{ name: string; address: string; user: string; password: string }> {
+  try {
+    const { name: app, address, user, password } = await act("password", { name, private: all });
+    return { name: app, address, user, password };
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("has a password already")) throw new Error(`${name} already has a password. End it first.`);
+    throw e;
+  }
+}
+export async function endPassword(name: string): Promise<boolean> {
+  await act("revoke", { name });
   return true;
 }
 export async function join(link: string, again: boolean): Promise<{ with: string | null; heard: number; others: string[] }> {

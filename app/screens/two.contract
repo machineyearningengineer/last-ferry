@@ -255,8 +255,6 @@ members App:
       twoNext()
     elif id == "previous":
       twoPrevious(0)
-    elif id == "page-first" || id == "page-last":
-      twoGo(id == "page-first" ? 1 : two_total)
     elif id == "bookmark":
       twoMark()
     elif id == "bars":
@@ -269,9 +267,10 @@ members App:
       else:
         send key_sent = steer(way=id)
     else:
+      // Anything else is no page, and goes nowhere.
       let digit = parseNumber(id) ?? -1
-      if digit >= 0 && digit <= 9:
-        twoGo(pageAtPercent(two_total, digit * 10))
+      let tenth = digit >= 0 && digit <= 9 ? pageAtPercent(two_total, digit * 10) : 0
+      twoGo(id == "page-first" ? 1 : id == "page-last" ? two_total : tenth)
 
   // A chapter goes beside the page from its own menu, or by pulling it out of the list. Never beside itself.
   derive can_beside = two_fits && aimed != release && !aimed.startsWith("online.")
