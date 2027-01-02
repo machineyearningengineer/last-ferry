@@ -2,14 +2,14 @@
 //! else, so each file is checked first and its name is always worked out again.
 use super::{
     BTreeMap, CANDIDATES, Comment, Folder, History, Path, PathBuf, Print, PublicKey, R, Refused, Response, aside, disk,
-    fs, govern, json,
+    fs, govern, json, sequence, straight,
 };
 use crate::{action::Asked, answers::now, community};
 use ferry_core::{
     SecretKey,
     list::{self, List},
 };
-use ferry_discussion::Decision;
+use ferry_discussion::{Decision, Note, Policy};
 use serde_json::Value;
 use std::time::{Instant, SystemTime};
 
@@ -18,6 +18,8 @@ pub(crate) const MOST: u64 = if Comment::MOST > Decision::MOST { Comment::MOST }
 /// What a message is about, in words: the series and the chapter. Nobody signs it, so it only ever goes beside one message.
 const HINT: usize = 1 << 10;
 const HOUR: u64 = 60 * 60;
+/// Somebody who has to wait their turn is soon allowed again.
+const SOON: u64 = 5 * 60;
 /// The most messages a community can hold.
 pub(crate) const ALL: usize = CANDIDATES;
 
@@ -47,11 +49,23 @@ impl Message {
         (to == group).then_some(message)
     }
 }
-/// The words beside a message and the message, from what was sent.
-pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
+fn split(sent: &[u8]) -> Option<(Value, &[u8])> {
     let end = sent.iter().take(HINT).position(|b| *b == b'\n')?;
     let (hint, raw) = (sent.get(..end)?, sent.get(end + 1..)?);
-    let hint: Value = serde_json::from_slice(hint).ok()?;
+    Some((serde_json::from_slice(hint).ok()?, raw))
+}
+/// When something was decided and why, and the decision, from what was sent.
+pub(super) fn decided(sent: &[u8]) -> Option<(Value, &[u8])> {
+    split(sent).map(|(hint, raw)| (reasons(&hint), raw))
+}
+/// When something was decided and why, as whoever keeps the community says it.
+pub(crate) fn reasons(said: &Value) -> Value {
+    let why = said["why"].as_str().map(|why| straight(why).trim().chars().take(200).collect::<String>());
+    json!({ "when": said["when"].as_u64(), "why": why.filter(|why| !why.is_empty()) })
+}
+/// The words beside a message and the message, from what was sent.
+pub(crate) fn open(sent: &[u8]) -> Option<(Value, &[u8])> {
+    let (hint, raw) = split(sent)?;
     let words = |of: &str| hint[of].as_str().and_then(community::called);
     Some((json!({ "series": words("series"), "label": words("label") }), raw))
 }
@@ -59,6 +73,13 @@ fn close(hint: &Value, raw: &[u8]) -> Vec<u8> {
     // The message matters more than the words beside it.
     let hint = Some(hint.to_string()).filter(|hint| hint.len() < HINT).unwrap_or_else(|| "{}".into());
     [hint.as_bytes(), b"\n", raw].concat()
+}
+impl Refused {
+    /// Whether to ask again: something changed there, or it's been a while.
+    pub(crate) fn again(&self, changed: bool, when: Option<u64>) -> bool {
+        let wait = if self.0 == "slow" { SOON } else { HOUR };
+        self.passes() && (changed || now().abs_diff(when.unwrap_or(0)) >= wait)
+    }
 }
 
 impl Folder {
@@ -89,6 +110,9 @@ impl Folder {
     /// Nothing can be added once it's over.
     pub(crate) fn open_still(&self) -> R<()> {
         match &self.row {
+            Some(row) if row["removed"].is_object() => {
+                Err("You were removed from this community. You can still read what was said".into())
+            }
             Some(row) if row["ended"] == true || row["state"] == "ended" => {
                 Err("This community has ended. You can still read what was said".into())
             }
@@ -133,11 +157,11 @@ impl Folder {
     /// one more than there was before.
     pub(crate) fn follow(&self, some: &[Vec<u8>], until: Instant) -> R<()> {
         let mut h = History::read(self)?;
-        for (n, raw) in some.iter().enumerate() {
+        for (n, sent) in some.iter().enumerate() {
             if n > 0 && Instant::now() >= until {
                 return Err("there was no time left for every decision".into());
             }
-            h.take(self, raw)?;
+            h.take(self, sent)?;
         }
         Ok(())
     }
@@ -153,6 +177,9 @@ impl Folder {
     pub(crate) fn turn(&self) -> R<fs::File> {
         disk::turn(&self.dir, "keep")
     }
+    pub(crate) fn community(&self) -> PublicKey {
+        self.group
+    }
     /// What signs for you here. In a community you started it's the community's own key.
     pub(crate) fn key(&self) -> R<SecretKey> {
         disk::make(&self.identity)?;
@@ -167,9 +194,46 @@ impl Folder {
     pub(crate) fn banned(&self, by: PublicKey) -> R<bool> {
         Ok(History::read(self)?.policy.banned(by))
     }
-    pub(crate) fn ban(&self, by: PublicKey) -> R<()> {
-        let mut h = History::read(self)?;
-        if h.policy.banned(by) { Ok(()) } else { h.decide(self, "ban", by) }
+    pub(crate) fn ban(&self, by: PublicKey, why: Option<String>) -> R<()> {
+        if self.banned(by)? { Ok(()) } else { self.ban_again(by, why) }
+    }
+    /// A decision of its own, also when they're banned already. Taking back the one before leaves this one.
+    pub(crate) fn ban_again(&self, by: PublicKey, why: Option<String>) -> R<()> {
+        History::read(self)?.decide(self, "ban", by.to_string(), why)
+    }
+    pub(crate) fn pace(&self, slow: bool, pause: bool, why: Option<String>) -> R<()> {
+        History::read(self)?.pace(self, slow, pause, why)
+    }
+    /// Every decision that counts, in order, and where that leaves things.
+    pub(crate) fn record(&self) -> R<(Vec<(Print, Decision)>, Policy)> {
+        let h = History::read(self)?;
+        let policy = h.policy.clone();
+        Ok((h.into_all()?, policy))
+    }
+    /// When something was decided here and why. Nobody signs that in a community Ferry looks after, so a Ferry from before
+    /// there were reasons still reads the decision.
+    pub(crate) fn reasons(&self, id: Print, d: &Decision) -> Value {
+        let beside = self.row.as_ref().and_then(|_| fs::read(govern::beside(self, id)).ok());
+        let said = beside.and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        let mut said = reasons(&said);
+        if d.why.is_some() {
+            said["why"] = json!(d.why);
+        }
+        said
+    }
+    /// The words of a comment that's here.
+    pub(crate) fn words(path: &Path) -> Option<Comment> {
+        list::open_claimed(&aside::raw(path).ok()?).ok()
+    }
+    /// Signs something only whoever keeps the community reads, and gives back its id. It has numbers of its own, because
+    /// everybody can read those on comments, and one that's missing would tell them who reported something.
+    pub(crate) fn ask(&self, action: &str, of: Print, say: &str) -> R<(Print, Vec<u8>)> {
+        let key = self.key()?;
+        let (_lock, number) = sequence(&self.identity, "note-number")?;
+        let note = Note { by: key.public(), to: self.group, number, action: action.into(), of, say: say.into() };
+        let raw = list::seal(&note, &key)?;
+        disk::secret(&self.identity.join("note-number"), number.to_string().as_bytes())?;
+        Ok((Print::of(&serde_json::to_vec(&note)?), raw))
     }
 
     fn waiting_at(&self, id: Print) -> PathBuf {
@@ -213,8 +277,7 @@ impl Folder {
     pub(crate) fn refused(&self, id: Print, last: &str) -> Option<(Refused, bool)> {
         let said: Value = serde_json::from_slice(&fs::read(self.waiting_at(id)).ok()?).ok()?;
         let why = Refused::read(said["no"].as_str()?);
-        let again = said["last"] != last || now().abs_diff(said["when"].as_u64().unwrap_or(0)) >= HOUR;
-        let again = again && why.passes();
+        let again = why.again(said["last"] != last, said["when"].as_u64());
         Some((why, again))
     }
     /// Remembers whether the host has one of your messages.
@@ -240,7 +303,8 @@ impl Folder {
         };
         let all = self.messages()?.into_iter().filter(|(id, path)| self.is_waiting(*id) && !back(*id, path));
         let all = all.map(|(id, _)| id);
-        let (refused, waiting): (Vec<_>, Vec<_>) = all.partition(|id| self.refused(*id, "").is_some());
+        let (refused, waiting): (Vec<_>, Vec<_>) =
+            all.partition(|id| self.refused(*id, "").is_some_and(|(why, _)| why.0 != "slow"));
         Ok((waiting.len(), refused.len()))
     }
 }

@@ -1,7 +1,7 @@
 //! Rules for a discussion on one chapter.
 #![allow(clippy::unwrap_used)]
 use ferry_core::{Print, SecretKey, list};
-use ferry_discussion::{Comment, Decision, Response};
+use ferry_discussion::{Comment, Decision, Note, Response};
 
 #[test]
 fn signed_discussion_cases() {
@@ -10,6 +10,7 @@ fn signed_discussion_cases() {
     check::<Comment>(&cases, by);
     check::<Decision>(&cases, by);
     check::<Response>(&cases, by);
+    check::<Note>(&cases, by);
 }
 
 fn check<L: list::List>(cases: &serde_json::Value, by: ferry_core::PublicKey) {
@@ -54,4 +55,25 @@ fn only_the_writer_can_take_words_back_in_the_right_group() {
     assert!(list::seal(&post, &alice).is_ok());
     post.page = Some(0);
     assert!(list::seal(&post, &alice).is_err());
+}
+
+#[test]
+fn a_note_is_short_plain_and_asks_for_one_thing() {
+    let signer = SecretKey::from_bytes([[1; 32]; 2]);
+    let note = |action: &str, say: String| Note {
+        by: signer.public(),
+        to: signer.public(),
+        number: 1,
+        action: action.into(),
+        of: Print::of(b"comment"),
+        say,
+    };
+    for (action, most) in [("report", 200), ("appeal", 500)] {
+        assert!(list::seal(&note(action, "猫".repeat(most)), &signer).is_ok());
+        for bad in [String::new(), " ".into(), "a\x1bb".into(), "two\nlines".into(), "x".repeat(most + 1)] {
+            assert!(list::seal(&note(action, bad), &signer).is_err());
+        }
+    }
+    assert!(list::seal(&note("vote", "Hi".into()), &signer).is_err());
+    assert!(list::seal(&Note { number: 0, ..note("report", "Hi".into()) }, &signer).is_err());
 }

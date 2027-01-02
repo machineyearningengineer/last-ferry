@@ -1,8 +1,9 @@
 //! Who was invited to the communities you started. It's never in the list of guests: an older Ferry turns away a list with
 //! rows it doesn't know, and a member is never a guest.
-use super::{called, is, key, same, word};
-use crate::{R, answers::now, disk, way::Way};
+use super::{called, is, key, notes, same, word};
+use crate::{R, answers::now, discussion::Folder, disk, way::Way};
 use ferry_core::{Print, PublicKey, http::Caller};
+use ferry_discussion::Decision;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -157,10 +158,35 @@ pub(super) struct Gone {
     pub(super) by: Option<PublicKey>,
     /// Links with the same name that somebody else could still use.
     pub(super) unused: usize,
+    /// The last decision there was when each way in was ended, until the ban that says so is written down.
+    owes: Vec<Value>,
+}
+/// Ended because somebody was removed, so letting them back opens it again.
+pub(super) fn put_out(row: &mut Value) {
+    if live(row) {
+        (row["ended"], row["out"]) = (json!(true), json!(now()));
+    }
+}
+/// Opens what ended when this writer was removed, and says whether they have a way in now.
+pub(crate) fn back(home: &Path, community: PublicKey, by: PublicKey) -> R<bool> {
+    change(home, |all| {
+        let theirs = |row: &Value| is(row, community) && belongs(row, Some(by));
+        for row in all.iter_mut().filter(|row| row["out"].is_u64() && theirs(row)) {
+            (row["ended"], row["out"], row["owes"]) = (json!(false), Value::Null, Value::Null);
+        }
+        Ok(all.iter().any(|row| live(row) && theirs(row)))
+    })
+}
+/// When this writer first joined, and the name the host gave them last. Links that ended count too.
+pub(super) fn known(all: &[Value], community: PublicKey, by: PublicKey) -> (Option<u64>, Option<String>) {
+    let theirs = || all.iter().filter(|row| is(row, community) && key(row, "by") == Some(by));
+    // One from before this was written down joined long ago.
+    let since = theirs().map(|row| row["since"].as_u64()).min().flatten();
+    (since, theirs().next_back().map(|row| word(row, "name").to_string()))
 }
 /// Ends one person's invitation and every other one they use. Somebody whose invitation ended already is found again, so it
 /// can be done twice.
-pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
+pub(super) fn end(home: &Path, community: PublicKey, said: &str, last: &str) -> R<Gone> {
     change(home, |all| {
         let ours: Vec<_> = all.iter().filter(|row| is(row, community)).collect();
         let back = writers(ours.iter().copied().filter(|row| live(row)));
@@ -181,11 +207,17 @@ pub(super) fn end(home: &Path, community: PublicKey, said: &str) -> R<Gone> {
         let keys: BTreeSet<_> = some.iter().filter_map(|row| print(row)).collect();
         for row in all.iter_mut().filter(|row| is(row, community)) {
             if print(row).is_some_and(|key| keys.contains(&key)) || belongs(row, by) {
-                row["ended"] = json!(true);
+                // Written down with it, so a removal that stops here is finished when it's done again.
+                if live(row) && by.is_some() {
+                    row["owes"] = json!(last);
+                }
+                put_out(row);
             }
         }
+        let owes = all.iter().filter(|row| is(row, community) && belongs(row, by) && !row["owes"].is_null());
+        let owes = owes.map(|row| row["owes"].clone()).collect();
         let unused = |row: &&Value| is(row, community) && live(row) && same(row, &name) && whose(row).is_none();
-        Ok(Gone { unused: all.iter().filter(unused).count(), name, by })
+        Ok(Gone { unused: all.iter().filter(unused).count(), name, by, owes })
     })
 }
 /// Whether this is a way in for this writer, used or not.
@@ -193,19 +225,31 @@ fn belongs(row: &Value, by: Option<PublicKey>) -> bool {
     by.is_some() && whose(row) == by
 }
 /// Ends what somebody uses, hides what they said, and ends it again. Until they're banned, another link they hold lets
-/// them back in. Only ever that one writer, because somebody else may have the same name.
+/// them back in. Only ever that one writer, because somebody else may have the same name. `hide` hears whether a way in was
+/// ended, because that's a decision of its own even if they were banned before.
 pub(super) fn remove(
     home: &Path,
     community: PublicKey,
     said: &str,
-    hide: impl Fn(&str, PublicKey) -> R<()>,
+    hide: impl Fn(&str, PublicKey, bool) -> R<()>,
 ) -> R<Gone> {
-    let gone = end(home, community, said)?;
+    let (all, policy) = Folder::managed(home, community)?.record()?;
+    let gone = end(home, community, said, &all.last().map(|(id, _)| id.to_string()).unwrap_or_default())?;
     if let Some(by) = gone.by {
-        hide(&gone.name, by)?;
+        // It may have stopped after the ban was written down. That one counts, so undoing it is enough to let them back.
+        let since = |owed: &Value| match owed.as_str() {
+            Some("") => Some(0),
+            Some(last) => all.iter().position(|(id, _)| id.to_string() == last).map(|at| at + 1),
+            None => None,
+        };
+        let bans = |(id, d): &(Print, Decision)| d.action == "ban" && notes::against(d, by) && policy.stands(*id);
+        let said = |owed: &Value| since(owed).is_some_and(|from| all[from..].iter().any(bans));
+        hide(&gone.name, by, !gone.owes.iter().all(said))?;
         change(home, |all| {
-            let theirs = all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by)));
-            theirs.for_each(|row| row["ended"] = json!(true));
+            for row in all.iter_mut().filter(|row| is(row, community) && belongs(row, Some(by))) {
+                put_out(row);
+                row["owes"] = Value::Null;
+            }
             Ok(())
         })?;
     }
@@ -213,7 +257,9 @@ pub(super) fn remove(
 }
 pub(super) fn end_every(home: &Path, community: PublicKey) -> R<()> {
     change(home, |all| {
-        all.iter_mut().filter(|row| is(row, community)).for_each(|row| row["ended"] = json!(true));
+        for row in all.iter_mut().filter(|row| is(row, community)) {
+            (row["ended"], row["out"]) = (json!(true), Value::Null);
+        }
         Ok(())
     })
 }

@@ -22,6 +22,8 @@
 | Fake ferries in a beacon | It calls back before believing one. It still needs a limit for each address | Prototype only |
 | Spam comments and requests | A community chooses who may post: anyone, people with a pass, or invited | Invited only works today. The others are [prototype rules](../prototype/community.test.mjs), with no live spam test |
 | A member sends forged, oversized or endless comments | The size is checked before it’s read, and a comment has to be signed by the one writer that link is for. Each member gets 256 in a chapter and 4,096 in all, so one person can’t fill either. One bad message never stops the rest | Forged and oversized ones are **tested** |
+| Many new members flood a community | Each new person gets 20 comments an hour and all of them together get 100. The rest wait with whoever wrote them. The host can slow everybody down, or only take comments from people they’ve let speak | **Tested** with six on one computer |
+| Members report a comment that’s fine, all at once | Reports hide nothing. The host closes them together, and later ones about that comment close by themselves. One person can have 20 waiting | **Tested** with four people. The limit of 20 has a smaller test of its own |
 | Somebody uses a link meant for somebody else | The host sees two people with one name, and can remove either one without touching the other | **Tested** |
 | Whoever keeps a community goes quiet | Each community gets 30 seconds of its own, so the others carry on. What you wrote is sent next time | **Tested** |
 

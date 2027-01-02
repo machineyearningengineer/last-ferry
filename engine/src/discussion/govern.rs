@@ -1,15 +1,14 @@
 //! Owner identity and the signed, ordered record of decisions for one discussion group.
-use super::{
-    Action, Answer, Asked, DIR, Does, Folder, GROUP, Kind, Print, PublicKey, R, Thread, disk, fs, json, may, required,
-};
+use super::{Action, Answer, Asked, Does, Folder, Print, PublicKey, R, disk, fs, json, managed, required};
+use crate::answers::now;
 use ferry_core::{
     SecretKey,
     list::{self, List},
 };
 use ferry_discussion::{Decision, Policy};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
-    fmt::Write,
     fs::File,
     io::Read,
     path::{Path, PathBuf},
@@ -21,34 +20,6 @@ pub(crate) const GROUP_ACTION: Action = Action {
     needs: &[required("name", "A local name for this group")],
     does: Does::Keys,
     run: group,
-};
-pub(crate) const RULES: Action = Action {
-    name: "rules",
-    says: "Read the signed decisions or replace the group policy as its owner",
-    needs: &[
-        GROUP,
-        DIR,
-        may("expect", Kind::Text, "Require a trusted decision ID in this history"),
-        may("preset", Kind::Text, "quiet, normal or lively. Start again from this preset"),
-        may("blocked", Kind::Text, "Phrases that wait for review, one per line"),
-        may("pause", Kind::Yes, "Pause newcomers"),
-        may("off", Kind::Yes, "Stop new comments without deleting any"),
-    ],
-    does: Does::Keys,
-    run: rules,
-};
-pub(crate) const MODERATE: Action = Action {
-    name: "moderate",
-    says: "Sign one decision as the owner or a moderator",
-    needs: &[
-        GROUP,
-        DIR,
-        required("action", "grant, revoke, ban, unban, approve or hide"),
-        required("target", "Writer key or comment ID"),
-        may("release", Kind::Text, "The release for approve and hide"),
-    ],
-    does: Does::Keys,
-    run: moderate,
 };
 fn personal(home: &Path, group: PublicKey) -> PathBuf {
     home.join("discussion").join(Print::of(group.to_string().as_bytes()).to_string())
@@ -89,23 +60,39 @@ fn group(a: &Asked) -> R<Answer> {
 }
 pub(super) struct History {
     pub(super) policy: Policy,
-    all: Vec<Decision>,
-    ignored: usize,
+    pub(super) all: Vec<Decision>,
+    pub(super) ignored: usize,
     candidates: usize,
-    tip: Option<Print>,
+    pub(super) tip: Option<Print>,
     _guard: File,
 }
 fn id(d: &Decision) -> R<Print> {
-    Ok(Print::of(&serde_json::to_vec(d)?))
+    Ok(d.id()?)
 }
 fn prefix(group: PublicKey) -> String {
     format!("{}-", Print::of(group.to_string().as_bytes()))
+}
+/// Ferrys from before these can't read a group with one of them in it any more, and nobody can tell who still has one.
+fn plain(d: &Decision) -> R<()> {
+    let (what, instead) = match d.action.as_str() {
+        "undo" => ("take a decision back", ". Decide it again the other way instead"),
+        "trust" => ("let somebody speak", ". Approve one of their comments instead"),
+        _ if d.slow.is_some() => ("slow people down", ""),
+        _ if d.why.is_some() => ("give a reason", ""),
+        _ => return Ok(()),
+    };
+    let but = "in a discussion you share yourself, because older Ferrys couldn't read it any more";
+    Err(format!("You can't {what} {but}{instead}").into())
+}
+/// Where it says when something was decided and why.
+pub(super) fn beside(f: &Folder, id: Print) -> PathBuf {
+    f.dir.join(format!("{}{id}.about", prefix(f.group)))
 }
 impl History {
     pub(super) fn read(f: &Folder) -> R<Self> {
         Self::checked(f, None)
     }
-    fn checked(f: &Folder, expected: Option<Print>) -> R<Self> {
+    pub(super) fn checked(f: &Folder, expected: Option<Print>) -> R<Self> {
         disk::make(&f.identity)?;
         let guard = disk::turn(&f.identity, "decisions")?;
         let pin = f.identity.join("latest-decision");
@@ -191,7 +178,7 @@ impl History {
     fn next(&self) -> u64 {
         self.all.len() as u64 + 1
     }
-    fn append(&mut self, f: &Folder, mut d: Decision) -> R<()> {
+    pub(super) fn append(&mut self, f: &Folder, mut d: Decision) -> R<()> {
         if self.candidates >= super::CANDIDATES {
             return Err("Too many decision files. Check for duplicate or damaged copies".into());
         }
@@ -200,21 +187,31 @@ impl History {
         }
         let key = existing(&f.identity)?;
         d.by = key.public();
+        if f.row.is_none() {
+            plain(&d)?;
+        }
+        // Everybody in a community gets these beside the decision. In a folder of your own there's nothing beside it.
+        let beside = f.row.is_some().then(|| json!({ "when": now(), "why": d.why.take() }));
         self.policy.apply(&d)?;
         let raw = list::seal(&d, &key)?;
-        self.put(f, d, &raw)
+        self.put(f, d, &raw, beside)
     }
     /// The next decision, from whoever keeps this community. It has to follow the last one here.
-    pub(super) fn take(&mut self, f: &Folder, raw: &[u8]) -> R<()> {
+    pub(super) fn take(&mut self, f: &Folder, sent: &[u8]) -> R<()> {
+        let (beside, raw) = managed::decided(sent).ok_or("a decision is damaged")?;
         let d = list::open_claimed::<Decision>(raw)?;
         if d.to != f.group || d.number != self.next() || d.previous != self.tip || self.all.len() >= super::ADMISSION {
             return Err("Missing or conflicting group decision".into());
         }
         self.policy.apply(&d)?;
-        self.put(f, d, raw)
+        self.put(f, d, raw, Some(beside))
     }
-    fn put(&mut self, f: &Folder, d: Decision, raw: &[u8]) -> R<()> {
+    fn put(&mut self, f: &Folder, d: Decision, raw: &[u8], said: Option<Value>) -> R<()> {
         let head = id(&d)?;
+        // First, because nobody asks for a decision again once it's here.
+        if let Some(said) = said {
+            disk::secret(&beside(f, head), said.to_string().as_bytes())?;
+        }
         disk::secret(&f.dir.join(format!("{}{head}.decision", prefix(f.group))), raw)?;
         disk::secret(&f.identity.join("latest-decision"), head.to_string().as_bytes())?;
         self.tip = Some(head);
@@ -228,15 +225,28 @@ impl History {
         let d = Decision { preset, off: zero, pause: zero, ..self.draft(f, "rules") };
         self.append(f, d)
     }
-    pub(super) fn decide(&mut self, f: &Folder, action: &str, target: PublicKey) -> R<()> {
-        let d = Decision { target: Some(target.to_string()), ..self.draft(f, action) };
+    pub(super) fn decide(&mut self, f: &Folder, action: &str, target: String, why: Option<String>) -> R<()> {
+        let d = Decision { target: Some(target), why, ..self.draft(f, action) };
         self.append(f, d)
+    }
+    /// The same rules as now, with another pace for members.
+    pub(super) fn pace(&mut self, f: &Folder, slow: bool, pause: bool, why: Option<String>) -> R<()> {
+        let now = self.policy.settings().cloned();
+        let preset = now.as_ref().and_then(|d| d.preset.clone()).or_else(|| Some("lively".into()));
+        let (blocked, off) = now.map_or((None, None), |d| (d.blocked, d.off));
+        let (slow, pause) = (slow.then_some(1), Some(u64::from(pause)));
+        let d = Decision { preset, blocked, off, slow, pause, why, ..self.draft(f, "rules") };
+        self.append(f, d)
+    }
+    /// Every decision that counts, in order.
+    pub(super) fn into_all(self) -> R<Vec<(Print, Decision)>> {
+        self.all.into_iter().map(|d| id(&d).map(|id| (id, d))).collect()
     }
     pub(super) fn files(&self, f: &Folder) -> R<Vec<(Print, PathBuf)>> {
         let at = |d| id(d).map(|id| (id, f.dir.join(format!("{}{id}.decision", prefix(f.group)))));
         self.all.iter().map(at).collect()
     }
-    fn draft(&self, f: &Folder, action: &str) -> Decision {
+    pub(super) fn draft(&self, f: &Folder, action: &str) -> Decision {
         Decision {
             by: f.group,
             to: f.group,
@@ -249,77 +259,11 @@ impl History {
             blocked: None,
             pause: None,
             off: None,
+            slow: None,
+            why: None,
         }
     }
 }
-/// A decision made anywhere but at the host would never reach anybody.
-fn keeps(f: &Folder) -> R<()> {
-    if f.joined() { Err("Only whoever started this community can decide that".into()) } else { f.open_still() }
-}
-fn rules(a: &Asked) -> R<Answer> {
-    let f = Folder::open(a)?;
-    let expected = a.text("expect").map(|s| Print::read(s).ok_or("Use the trusted decision ID")).transpose()?;
-    let mut h = History::checked(&f, expected)?;
-    if let Some(preset) = a.text("preset") {
-        keeps(&f)?;
-        let mut d = h.draft(&f, "rules");
-        d.preset = Some(preset.into());
-        d.blocked = a.text("blocked").map(str::to_owned);
-        d.off = Some(u64::from(a.yes("off")));
-        d.pause = Some(u64::from(a.yes("pause")));
-        h.append(&f, d)?;
-    } else if a.text("blocked").is_some() || a.yes("pause") || a.yes("off") {
-        return Err("Choose a preset for the new rules".into());
-    }
-    let settings = h.policy.settings();
-    let preset = settings.and_then(|s| s.preset.as_deref()).unwrap_or("lively");
-    let blocked = settings.and_then(|s| s.blocked.as_deref()).unwrap_or("");
-    let off = settings.is_some_and(|s| s.off == Some(1));
-    let pause = settings.is_some_and(|s| s.pause == Some(1));
-    let mut text = format!("Review policy · {preset}");
-    if off {
-        text.push_str("\nComments are off");
-    }
-    if pause {
-        text.push_str("\nNewcomers are paused");
-    }
-    if !blocked.is_empty() {
-        write!(text, "\nHold for review\n{blocked}")?;
-    }
-    if let Some(head) = h.tip {
-        write!(text, "\nLatest decision · {head}")?;
-    }
-    if h.ignored > 0 {
-        write!(text, "\nIgnored {} invalid or unauthorised decision files", h.ignored)?;
-    }
-    for d in &h.all {
-        write!(text, "\n{} · {} · {} {}", d.number, d.by, d.action, d.target.as_deref().unwrap_or(""))?;
-    }
-    Ok(Answer::new(
-        json!({"ignored":h.ignored,"preset":preset,"blocked":blocked.lines().collect::<Vec<_>>(),"pause":pause,"off":off,"history":h.all,"latest":h.tip}),
-        text,
-    ))
-}
-fn moderate(a: &Asked) -> R<Answer> {
-    let f = Folder::open(a)?;
-    keeps(&f)?;
-    let mut h = History::read(&f)?;
-    let action = a.text("action").ok_or("Choose a decision")?;
-    let target = a.text("target").ok_or("Choose a writer or comment")?;
-    let mut d = h.draft(&f, action);
-    d.target = Some(target.to_owned());
-    if matches!(action, "approve" | "hide") {
-        let release = a.text("release").and_then(Print::read).ok_or("Choose the release with --release")?;
-        let files = f.files(Some(release))?.remove(&release).unwrap_or_default();
-        let t = Thread::load(&f, release, files)?;
-        d.author = Some(t.post(&Print::read(target).ok_or("Use a comment ID")?)?.by);
-    } else if a.text("release").is_some() {
-        return Err("Only approve and hide take a release".into());
-    }
-    h.append(&f, d)?;
-    Ok(Answer::new(json!({"action":action,"target":target,"latest":h.tip}), format!("Signed {action} for {target}")))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
