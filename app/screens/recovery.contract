@@ -49,12 +49,10 @@ members App:
     recovery_checked = none
     recovered = none
   action recoveryBack:
-    if saving == "home" || saving == "done" || saving == "returned":
+    let to = ["home", "done", "returned"].includes(saving) ? "" : saving == "check" && recovery_code != none ? "show" : "home"
+    if to != "show":
       closeRecovery()
-    elif saving == "check" && recovery_code != none:
-      recoveryStep("show")
-    else:
-      openRecovery()
+    recoveryStep(to)
   action newCode(stolen: bool):
     recovery_code = none
     recoveryStep("make")
