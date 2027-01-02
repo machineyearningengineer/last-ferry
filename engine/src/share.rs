@@ -8,7 +8,6 @@ use crate::{
     hear::{given, listen},
     invite,
     limit::Day,
-    opds,
     owner::{self, Pass},
     reading, rounds,
     shelf::Shelf,
@@ -126,9 +125,9 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
         }
         let (heard, caller) = match listen(s, &mut kept) {
             Ok(Some(head)) => {
-                // Another reading app has a password of its own, and only ever gets the catalogue.
+                // Another reading app has a password of its own, and only ever gets the catalogue and your place.
                 if line.is_none()
-                    && let Some((asked, app)) = apps::asked(site, &head)
+                    && let Some(asked) = apps::asked(site, &head)
                 {
                     s.give(PATIENCE);
                     if crate::disk::sharing(&site.home).is_err() {
@@ -136,8 +135,8 @@ fn talk(site: &Site, mut at: Guest<'_>, line: Option<Print>, s: &mut impl Wire, 
                     }
                     at.known();
                     let _busy = guest.take().unwrap_or_else(|| site.desk.start());
-                    opds::serve(site, s, who, &asked, &app)?;
-                    if !asked.stay || site.desk.leaving() {
+                    asked.answer(site, s, who, &mut kept)?;
+                    if !asked.stay() || site.desk.leaving() {
                         return Ok(());
                     }
                     continue;
