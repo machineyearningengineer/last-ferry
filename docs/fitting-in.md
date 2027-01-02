@@ -277,7 +277,7 @@ The available fields are `title`, `kind`, `state`, `upto`, `began`, `ended`, `st
 | RSS, OPDS | Export [RSS](#follow-new-releases-with-rss) from a public shelf. Read OPDS from a server, and [serve your own shelf as OPDS](other-apps.md) to an app you choose. **Tested with KOReader** |
 | Komga, Kavita, Suwayomi | `ferry connect` it, then `browse` and `keep` a series. In the app, press **+**, then **From a server**. It’s private until you share it. **Tested with all three**, but Suwayomi only as far as browsing. Or share the folder they read |
 | What you read in Mihon, on MyAnimeList, on AniList, on Goodreads, on Letterboxd, in a CSV file or in [any app that writes a list](#my-app-knows-what-somebody-reads) | Bring it in with `ferry import`, or **+**, then **From another app** in the app. You get the names and how far you were, and no comics. `--try` says what it would do first. **Tested** |
-| KOReader | It reads your shelf over Wi-Fi, with a password you can end. [Set it up](other-apps.md). **Tested** |
+| KOReader | It reads your shelf over Wi-Fi, with a password you can end, and your place follows you. [Set it up](other-apps.md). **Tested** |
 | Mihon | It can’t read your shelf yet |
 | BitTorrent | Export public work as a torrent. Step 3 |
 

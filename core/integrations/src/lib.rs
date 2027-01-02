@@ -3,6 +3,7 @@
 //! the selected connection and exact destination before sending anything.
 pub mod apps;
 pub mod relay;
+pub mod sync;
 
 const KAVITA: &str = "opds:kavita-atom:0";
 const MIHON: &str = "history:mihon:0";
